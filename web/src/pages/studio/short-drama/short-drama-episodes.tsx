@@ -536,6 +536,16 @@ export function ShortDramaEpisodesStep({ project, onChange, onEditInChat }: { pr
     const editing = edit?.status === "running";
     const allDone = clips.length > 0 && done === clips.length;
     const people = (project.state?.cast?.entities || []).filter((entity) => !entity.words);
+    const stale = clips.some((clip) => !clip.params && !takeURL(clip));
+
+    const replan = () =>
+        modal.confirm({
+            title: "重新排分镜",
+            content: "用现有的角色和场景重新排每一段的分镜和视频描述，不扣积分，大约 3–6 分钟。已经生成的片段会清掉。",
+            okText: "重新排",
+            cancelText: "取消",
+            onOk: () => act({ action: "replan" }),
+        });
 
     const act = async (action: ShortDramaEpisodeAction) => {
         setActing(true);
@@ -612,8 +622,13 @@ export function ShortDramaEpisodesStep({ project, onChange, onEditInChat }: { pr
             <div className="sd-page-head">
                 <h1>剧集</h1>
                 <div className="sd-page-actions">
-                    {pending.length ? (
-                        <button type="button" className="sd-btn is-accent" disabled={acting} onClick={generateAll}>
+                    {stale ? (
+                        <button type="button" className="sd-btn is-accent" disabled={acting} onClick={replan}>
+                            <RefreshCw aria-hidden />
+                            重新排分镜
+                        </button>
+                    ) : pending.length ? (
+                        <button type="button" className="sd-btn is-accent" disabled={acting || !pendingCost} onClick={generateAll}>
                             生成整集
                             <Sparkles aria-hidden />
                             {money(pendingCost)}
@@ -623,6 +638,9 @@ export function ShortDramaEpisodesStep({ project, onChange, onEditInChat }: { pr
                     <span className="sd-btn-dd is-static">{project.aspectRatio}</span>
                 </div>
             </div>
+            {stale ? (
+                <p className="sd-ep-notice">这一集的生成资料不完整，片段生成不了。按「重新排分镜」，会沿用现有的角色和场景重排，不扣积分。</p>
+            ) : null}
             <article className="sd-episode-card">
                 <div className="sd-episode-top">
                     <div className="sd-episode-info">
@@ -669,7 +687,7 @@ export function ShortDramaEpisodesStep({ project, onChange, onEditInChat }: { pr
                                     <Sparkles aria-hidden />
                                 </button>
                             ) : (
-                                <button type="button" className="sd-btn is-small is-accent" disabled={acting || !pending.length} onClick={generateAll}>
+                                <button type="button" className="sd-btn is-small is-accent" disabled={acting || !pending.length || !pendingCost} onClick={generateAll}>
                                     全部生成
                                     <Sparkles aria-hidden />
                                     {money(pendingCost)}

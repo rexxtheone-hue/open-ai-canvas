@@ -125,7 +125,7 @@ export function startShortDramaEpisodes(id: string) {
     return http.post<ShortDramaProject>(`/short-drama/projects/${encodeURIComponent(id)}/episodes`);
 }
 
-export type ShortDramaEpisodeAction = { action: "generate" | "regenerate" | "use" | "settings"; clip?: number; take?: string; model?: string; quality?: string; count?: number };
+export type ShortDramaEpisodeAction = { action: "generate" | "regenerate" | "use" | "settings" | "replan"; clip?: number; take?: string; model?: string; quality?: string; count?: number };
 
 export function actShortDramaEpisode(id: string, action: ShortDramaEpisodeAction) {
     return http.post<ShortDramaProject>(`/short-drama/projects/${encodeURIComponent(id)}/episodes/act`, action);

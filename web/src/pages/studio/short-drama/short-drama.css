@@ -3748,3 +3748,13 @@
 .sd-agent-dot {
     border-radius: 6px;
 }
+
+.sd-ep-notice {
+    margin: -12px 0 16px;
+    padding: 12px 16px;
+    border-radius: 12px;
+    background: var(--sd-accent-soft);
+    color: var(--sd-text);
+    font-size: 13px;
+    line-height: 20px;
+}

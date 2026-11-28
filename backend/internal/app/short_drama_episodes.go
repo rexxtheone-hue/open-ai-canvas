@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"sort"
@@ -221,6 +222,45 @@ json.dump(p,open('plan.json','w'),ensure_ascii=False,indent=1)
 print('jobs saved')
 `
 
+// ensureShortDramaFolder 沙盒被重置时，用资料库里存的剧本和 plan.json 把项目文件夹写回去。
+func (s *Service) ensureShortDramaFolder(ctx context.Context, user *model.User, item *model.ShortDramaProject, plan json.RawMessage) error {
+	folder := shortDramaFolder(item.ID)
+	check, err := s.SandboxExec(ctx, user, SandboxExecInput{Command: fmt.Sprintf("test -s %s/plan.json && echo HAVE || echo MISSING", folder), TimeoutSeconds: 30})
+	if err != nil {
+		return err
+	}
+	if strings.Contains(check.Stdout, "HAVE") {
+		return nil
+	}
+	if len(plan) == 0 {
+		return errors.New("资料库里没有 plan.json")
+	}
+	files := []struct {
+		name string
+		data []byte
+	}{{"script.user.txt", []byte(item.ScriptText)}, {"plan.json", plan}}
+	if _, err := s.SandboxExec(ctx, user, SandboxExecInput{Command: fmt.Sprintf("mkdir -p %s/args && rm -f %s/script.user.txt.b64 %s/plan.json.b64", folder, folder, folder), TimeoutSeconds: 30}); err != nil {
+		return err
+	}
+	for _, file := range files {
+		encoded := base64.StdEncoding.EncodeToString(file.data)
+		for start := 0; start < len(encoded); start += 60000 {
+			end := min(start+60000, len(encoded))
+			if _, err := s.SandboxExec(ctx, user, SandboxExecInput{Command: fmt.Sprintf("printf '%%s' %s >> %s/%s.b64", encoded[start:end], folder, file.name), TimeoutSeconds: 30}); err != nil {
+				return err
+			}
+		}
+		res, err := s.SandboxExec(ctx, user, SandboxExecInput{Command: fmt.Sprintf("cd %s && base64 -d %s.b64 > %s && rm -f %s.b64", folder, file.name, file.name, file.name), TimeoutSeconds: 30})
+		if err != nil {
+			return err
+		}
+		if res.ExitCode == nil || *res.ExitCode != 0 {
+			return errors.New("写回 " + file.name + " 失败")
+		}
+	}
+	return nil
+}
+
 func (s *Service) runShortDramaClipsPlan(ctx context.Context, user *model.User, projectID string) {
 	fail := func(message string) {
 		s.updateShortDramaEpisode(projectID, user.ID, func(state *ShortDramaState, _ *model.ShortDramaProject) {
@@ -240,6 +280,10 @@ func (s *Service) runShortDramaClipsPlan(ctx context.Context, user *model.User, 
 	}
 	state := readShortDramaState(item)
 	folder := shortDramaFolder(projectID)
+	if err := s.ensureShortDramaFolder(ctx, user, item, state.Plan); err != nil {
+		fail("沙盒里的项目文件不见了，也没法写回：" + err.Error())
+		return
+	}
 	jobs, _ := json.Marshal(s.shortDramaPlanJobs(user, state.Cast))
 	script := base64.StdEncoding.EncodeToString([]byte(shortDramaApplyJobsScript))
 	apply := fmt.Sprintf("cd %s && echo %s | base64 -d > /tmp/apply_jobs.py && python3 /tmp/apply_jobs.py %s", folder, script, shellQuote(string(jobs)))
@@ -404,6 +448,9 @@ func (s *Service) ShortDramaEpisodeAct(ctx context.Context, user *model.User, id
 		return ShortDramaProjectView{}, NotFound("项目不存在")
 	}
 	state := readShortDramaState(item)
+	if action.Action == "replan" {
+		return s.replanShortDramaEpisode(user, item, state)
+	}
 	if state.Episode == nil || state.Episode.Status != "planned" {
 		return ShortDramaProjectView{}, BadAuthRequest("分镜还没排好")
 	}
@@ -629,4 +676,44 @@ func (s *Service) refreshShortDramaEpisode(ctx context.Context, user *model.User
 	if changed {
 		_ = s.saveShortDramaState(item, state)
 	}
+}
+
+// replanShortDramaEpisode 用现有的角色和场景重新排每段分镜（旧项目缺生成参数、或想换分镜时）。
+func (s *Service) replanShortDramaEpisode(user *model.User, item *model.ShortDramaProject, state ShortDramaState) (ShortDramaProjectView, error) {
+	if state.Episode != nil {
+		if state.Episode.Status == "planning" {
+			return shortDramaView(item), nil
+		}
+		for _, clip := range state.Episode.Clips {
+			if shortDramaGenBusy(clip.Take) {
+				return ShortDramaProjectView{}, BadAuthRequest("还有片段在生成，等生成完再重新排分镜")
+			}
+			for _, extra := range clip.Extra {
+				if shortDramaGenBusy(extra) {
+					return ShortDramaProjectView{}, BadAuthRequest("还有片段在生成，等生成完再重新排分镜")
+				}
+			}
+		}
+	}
+	if state.Cast == nil || state.Cast.Status != "ready" {
+		return ShortDramaProjectView{}, BadAuthRequest("角色和场景还没准备好")
+	}
+	settings := ShortDramaEpisodeSettings{}.normalized()
+	if state.Episode != nil {
+		settings = state.Episode.Settings.normalized()
+	}
+	state.Episode = &ShortDramaEpisode{Status: "planning", StartedAt: time.Now().UTC(), Settings: settings}
+	state.Edit = nil
+	item.Phase = "episodes"
+	if err := s.saveShortDramaState(item, state); err != nil {
+		return ShortDramaProjectView{}, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), shortDramaAnalysisTimeout)
+	shortDramaRuns.Store(item.ID, cancel)
+	go func(projectID string, user model.User) {
+		defer cancel()
+		defer shortDramaRuns.Delete(projectID)
+		s.runShortDramaClipsPlan(ctx, &user, projectID)
+	}(item.ID, *user)
+	return shortDramaView(item), nil
 }

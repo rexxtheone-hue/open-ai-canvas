@@ -218,6 +218,10 @@ func (s *Service) runShortDramaEdit(ctx context.Context, user *model.User, proje
 	}
 	state := readShortDramaState(item)
 	folder := shortDramaFolder(projectID)
+	if err := s.ensureShortDramaFolder(ctx, user, item, state.Plan); err != nil {
+		fail("沙盒里的项目文件不见了：" + err.Error())
+		return
+	}
 	if err := s.shortDramaPrepareTakes(ctx, user, folder, state.Episode.Clips); err != nil {
 		fail("下载片段失败：" + err.Error())
 		return
