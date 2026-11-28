@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -13,6 +14,8 @@ import (
 
 // Short Drama Studio 的整集成片：Auto-edit（照说明书 auto-edit.md：剪接、人名卡、字幕）、
 // 原片合成（Download Episode）和 Export ZIP。都在用户沙盒里跑说明书的脚本。
+
+const shortDramaEditTimeLimit = 10 * time.Minute
 
 type ShortDramaFilm struct {
 	ID        string    `json:"id"`
@@ -104,12 +107,24 @@ func (s *Service) StartShortDramaEdit(ctx context.Context, user *model.User, id,
 	s.updateShortDramaEdit(item.ID, user.ID, func(state *ShortDramaState, _ *model.ShortDramaProject) {
 		state.Edit.Status, state.Edit.Task, state.Edit.Error, state.Edit.Kinds = "running", input.Task, "", kinds
 	})
+	limit := 45 * time.Minute
+	if input.Task == "edit" {
+		// 自动剪辑超过 10 分钟算失败（Higgs 约 2 分钟剪完）。
+		limit = shortDramaEditTimeLimit
+	}
 	go func(user model.User) {
-		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Minute)
+		ctx, cancel := context.WithTimeout(context.Background(), limit)
 		defer cancel()
 		shortDramaRuns.Store(item.ID+":edit", cancel)
 		defer shortDramaRuns.Delete(item.ID + ":edit")
 		s.runShortDramaEdit(ctx, &user, item.ID, baseURL, input.Task, kinds, strings.TrimSpace(input.Model))
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			s.updateShortDramaEdit(item.ID, user.ID, func(state *ShortDramaState, _ *model.ShortDramaProject) {
+				if state.Edit.Status == "running" {
+					state.Edit.Status, state.Edit.Error = "failed", "剪辑超过 10 分钟，已停止"
+				}
+			})
+		}
 	}(*user)
 	return s.ShortDramaProjectLive(ctx, user, item.ID)
 }
@@ -278,6 +293,12 @@ func (s *Service) runShortDramaEdit(ctx context.Context, user *model.User, proje
 			state.Edit.Status = "idle"
 		})
 	default:
+		// 每次剪辑从头来：上一次的工作文件夹和结果改名留着，不给这一次沿用。
+		fresh := fmt.Sprintf("cd %s && stamp=$(date +%%s) && if [ -d edit ]; then mv edit edit-old-$stamp; fi && if [ -f web-result.json ]; then mv web-result.json web-result-old-$stamp.json; fi", folder)
+		if _, err := s.SandboxExec(ctx, user, SandboxExecInput{Command: fresh, TimeoutSeconds: 30}); err != nil {
+			fail("沙盒出错：" + err.Error())
+			return
+		}
 		manual, err := s.WorkflowInstructions("short-drama")
 		if err != nil {
 			fail("读不到 short-drama 说明书")
