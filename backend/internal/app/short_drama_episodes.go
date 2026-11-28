@@ -384,6 +384,7 @@ func shortDramaClipsFromPlan(raw []byte, requests map[int]map[string]any) ([]Sho
 		Scenes     []map[string]any `json:"scenes"`
 		Characters []map[string]any `json:"characters"`
 		Locations  []map[string]any `json:"locations"`
+		Props      []map[string]any `json:"props"`
 	}
 	if json.Unmarshal(raw, &plan) != nil {
 		return nil, "", ""
@@ -393,8 +394,10 @@ func shortDramaClipsFromPlan(raw []byte, requests map[int]map[string]any) ([]Sho
 		places[planString(l["id"])] = firstNonEmptyString(planString(l["name"]), planString(l["id"]))
 	}
 	names := map[string]string{}
-	for _, c := range plan.Characters {
-		names[planString(c["id"])] = firstNonEmptyString(planString(c["name"]), planString(c["id"]))
+	for _, list := range [][]map[string]any{plan.Characters, plan.Locations, plan.Props} {
+		for _, c := range list {
+			names[planString(c["id"])] = firstNonEmptyString(planString(c["name"]), planString(c["id"]))
+		}
 	}
 	sceneTitles := map[string]string{}
 	for _, scene := range plan.Scenes {
@@ -407,7 +410,11 @@ func shortDramaClipsFromPlan(raw []byte, requests map[int]map[string]any) ([]Sho
 		seconds, _ := c["seconds"].(float64)
 		clip := ShortDramaClip{N: int(n), Scene: planString(c["scene"]), Seconds: seconds, Prompt: planString(c["prompt"])}
 		clip.Title = firstNonEmptyString(planString(c["title"]), planString(c["summary"]), sceneTitles[clip.Scene])
-		if who, ok := c["who"].([]any); ok {
+		who, ok := c["references"].([]any)
+		if !ok {
+			who, ok = c["who"].([]any)
+		}
+		if ok {
 			for _, w := range who {
 				if name := names[planString(w)]; name != "" {
 					clip.Cast = append(clip.Cast, name)
@@ -599,6 +606,18 @@ func (s *Service) upgradeShortDramaEpisode(ctx context.Context, user *model.User
 					changed = true
 				}
 				if len(clip.Cast) == 0 && len(from.Cast) > 0 {
+					clip.Cast = from.Cast
+					changed = true
+				}
+			}
+		}
+	}
+	if len(state.Plan) > 0 {
+		fresh, _, _ := shortDramaClipsFromPlan(state.Plan, nil)
+		for i := range episode.Clips {
+			clip := &episode.Clips[i]
+			for _, from := range fresh {
+				if from.N == clip.N && len(clip.Cast) == 0 && len(from.Cast) > 0 {
 					clip.Cast = from.Cast
 					changed = true
 				}
