@@ -1228,3 +1228,648 @@
         position: static;
     }
 }
+
+/* 第 2 步：角色与场景 */
+.sd-cast-prep {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 28px;
+}
+
+.sd-cast-prep > svg {
+    width: 28px;
+    height: 28px;
+    color: var(--sd-accent);
+    flex: none;
+}
+
+.sd-cast-prep strong {
+    display: block;
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.sd-cast-prep span {
+    font-size: 13px;
+    color: var(--sd-muted);
+}
+
+.sd-cast-group {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    margin-bottom: 28px;
+}
+
+.sd-cast-group h2 {
+    margin: 4px 0 0;
+    font-size: 17px;
+    font-weight: 600;
+}
+
+.sd-cast-group h2 span {
+    color: var(--sd-muted);
+    font-weight: 500;
+    margin-left: 4px;
+}
+
+.sd-cast-card {
+    padding: 16px 16px 14px;
+}
+
+.sd-cast-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.sd-cast-head strong {
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.sd-pill {
+    height: 22px;
+    padding: 0 9px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border-radius: 999px;
+    background: var(--sd-chip);
+    color: var(--sd-muted);
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.sd-pill svg {
+    width: 12px;
+    height: 12px;
+}
+
+.sd-pill.is-ok {
+    color: var(--sd-accent);
+    background: var(--sd-accent-soft);
+}
+
+.sd-pill.is-warn {
+    color: #f5c46b;
+    background: rgba(245, 196, 107, 0.12);
+}
+
+.sd-cast-desc {
+    margin: 6px 0 0;
+    font-size: 13px;
+    line-height: 19px;
+    color: var(--sd-muted);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.sd-cast-media {
+    display: flex;
+    gap: 12px;
+    margin: 16px 0 14px;
+    min-height: 196px;
+}
+
+.sd-face-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 147px);
+    gap: 8px;
+}
+
+.sd-face-option,
+.sd-face-slot {
+    position: relative;
+    aspect-ratio: 3 / 4;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1.5px solid var(--sd-line);
+    background: var(--sd-card-2);
+    padding: 0;
+}
+
+.sd-face-slot {
+    display: grid;
+    place-items: center;
+    color: var(--sd-faint);
+}
+
+.sd-face-slot svg {
+    width: 20px;
+    height: 20px;
+}
+
+.sd-face-option {
+    cursor: pointer;
+}
+
+.sd-face-option img,
+.sd-face img,
+.sd-sheet img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.sd-face-option span {
+    position: absolute;
+    left: 50%;
+    bottom: 10px;
+    transform: translateX(-50%);
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: #fff;
+    color: #000;
+    font-size: 12px;
+    font-weight: 600;
+    opacity: 0;
+    transition: opacity 0.15s;
+    white-space: nowrap;
+}
+
+.sd-face-option:hover {
+    border-color: var(--sd-accent);
+}
+
+.sd-face-option:hover span {
+    opacity: 1;
+}
+
+.sd-face-empty {
+    width: 147px;
+    aspect-ratio: 3 / 4;
+    border-radius: 12px;
+    border: 1.5px dashed var(--sd-line-strong);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 12px;
+    text-align: center;
+}
+
+.sd-face-empty strong {
+    font-size: 13px;
+}
+
+.sd-face-empty span {
+    font-size: 12px;
+    color: var(--sd-muted);
+}
+
+.sd-face,
+.sd-sheet {
+    margin: 0;
+    position: relative;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid var(--sd-line);
+    background: var(--sd-card-2);
+}
+
+.sd-face {
+    width: 147px;
+    aspect-ratio: 3 / 4;
+    flex: none;
+}
+
+.sd-sheet {
+    aspect-ratio: 16 / 9;
+    height: 196px;
+    display: grid;
+    place-items: center;
+}
+
+.sd-face figcaption,
+.sd-sheet figcaption {
+    position: absolute;
+    left: 8px;
+    bottom: 8px;
+    padding: 2px 8px;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.6);
+    font-size: 11px;
+    color: #ddd;
+}
+
+.sd-gen-pending,
+.sd-gen-empty {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--sd-muted);
+    padding: 0 16px;
+    text-align: center;
+}
+
+.sd-gen-pending svg {
+    width: 16px;
+    height: 16px;
+    color: var(--sd-accent);
+}
+
+.sd-cast-foot {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.sd-btn.is-small {
+    height: 32px;
+    padding: 0 12px;
+    font-size: 13px;
+    gap: 6px;
+}
+
+.sd-btn.is-small svg {
+    width: 14px;
+    height: 14px;
+}
+
+.sd-btn b {
+    font-weight: 600;
+    opacity: 0.7;
+}
+
+@media (max-width: 1100px) {
+    .sd-cast-media {
+        flex-wrap: wrap;
+    }
+    .sd-face-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        width: 100%;
+    }
+    .sd-sheet {
+        height: auto;
+        width: 100%;
+    }
+}
+
+/* 第 3 步：剧集 */
+.sd-episode-card {
+    padding: 20px;
+}
+
+.sd-episode-top {
+    display: grid;
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+    gap: 24px;
+    margin-bottom: 18px;
+}
+
+.sd-episode-info h2 {
+    margin: 14px 0 8px;
+    font-size: 20px;
+    font-weight: 600;
+}
+
+.sd-episode-info p {
+    margin: 0 0 16px;
+    font-size: 14px;
+    line-height: 21px;
+    color: var(--sd-muted);
+}
+
+.sd-clip-strip {
+    display: flex;
+    gap: 10px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    scrollbar-width: none;
+}
+
+.sd-clip-thumb {
+    position: relative;
+    flex: none;
+    width: 132px;
+    aspect-ratio: 9 / 16;
+    max-height: 236px;
+    border-radius: 14px;
+    border: 1.5px solid var(--sd-line);
+    background: var(--sd-card-2);
+    overflow: hidden;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    cursor: pointer;
+    color: var(--sd-faint);
+}
+
+.sd-clip-thumb.is-active {
+    border-color: var(--sd-accent);
+}
+
+.sd-clip-thumb video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.sd-clip-thumb > span {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    min-width: 22px;
+    height: 22px;
+    border-radius: 999px;
+    display: grid;
+    place-items: center;
+    background: rgba(0, 0, 0, 0.6);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.sd-clip-panel {
+    display: grid;
+    grid-template-columns: 248px minmax(0, 1fr);
+    gap: 20px;
+    padding: 16px;
+    border-radius: 18px;
+    background: var(--sd-card-2);
+}
+
+.sd-clip-video {
+    aspect-ratio: 9 / 16;
+    border-radius: 14px;
+    overflow: hidden;
+    background: #000;
+    display: grid;
+    place-items: center;
+}
+
+.sd-clip-video video {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.sd-clip-info {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+}
+
+.sd-clip-info h3 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 600;
+}
+
+.sd-clip-meta {
+    font-size: 13px;
+    color: var(--sd-muted);
+}
+
+.sd-clip-cast {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+}
+
+.sd-clip-cast > span {
+    color: var(--sd-muted);
+}
+
+.sd-clip-cast b {
+    height: 28px;
+    padding: 0 10px;
+    display: inline-flex;
+    align-items: center;
+    border-radius: 8px;
+    background: var(--sd-chip);
+    font-weight: 600;
+}
+
+.sd-prompt {
+    position: relative;
+    border-radius: 12px;
+    background: var(--sd-chip);
+    padding: 12px 14px 34px;
+}
+
+.sd-prompt pre {
+    margin: 0;
+    max-height: 66px;
+    overflow: hidden;
+    white-space: pre-wrap;
+    font-family: var(--studio-ui-font, inherit);
+    font-size: 13px;
+    line-height: 20px;
+    color: #d9dadc;
+}
+
+.sd-prompt.is-open pre {
+    max-height: none;
+}
+
+.sd-prompt button {
+    position: absolute;
+    right: 10px;
+    bottom: 8px;
+    border: 0;
+    background: none;
+    color: #fff;
+    font-size: 13px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    cursor: pointer;
+}
+
+.sd-prompt button svg {
+    width: 14px;
+    height: 14px;
+    transition: transform 0.15s;
+}
+
+.sd-prompt.is-open button svg {
+    transform: rotate(180deg);
+}
+
+.sd-history {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--sd-muted);
+}
+
+.sd-history button {
+    position: relative;
+    width: 48px;
+    aspect-ratio: 9 / 16;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid var(--sd-line-strong);
+    padding: 0;
+    background: #000;
+    cursor: pointer;
+}
+
+.sd-history video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.sd-history small {
+    position: absolute;
+    left: 4px;
+    top: 4px;
+    font-size: 10px;
+    color: #fff;
+}
+
+/* 整集播放器 */
+.sd-player {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    background: #111214;
+}
+
+.sd-player-stage {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.sd-player-video {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    object-fit: contain;
+    background: #111214;
+    cursor: pointer;
+}
+
+.sd-player-bar {
+    padding: 12px 20px 18px;
+}
+
+.sd-player-track {
+    display: flex;
+    gap: 4px;
+    height: 6px;
+    margin-bottom: 14px;
+}
+
+.sd-player-track button {
+    border: 0;
+    padding: 0;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.16);
+    overflow: hidden;
+    cursor: pointer;
+}
+
+.sd-player-track button span {
+    display: block;
+    height: 100%;
+    background: var(--sd-accent);
+}
+
+.sd-player-controls {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 13px;
+}
+
+.sd-player-time {
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: var(--sd-chip);
+    font-variant-numeric: tabular-nums;
+}
+
+.sd-player-clip {
+    color: var(--sd-muted);
+}
+
+.sd-player-side {
+    border-left: 1px solid var(--sd-line);
+    background: #0c0c0d;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.sd-player-side header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+}
+
+.sd-player-side header strong {
+    display: block;
+    font-size: 14px;
+}
+
+.sd-player-side header small {
+    font-size: 12px;
+    color: var(--sd-muted);
+}
+
+.sd-player-list {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    overflow-y: auto;
+}
+
+.sd-player-list button {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 0;
+    border-radius: 12px;
+    background: none;
+    color: var(--sd-text);
+    font-size: 14px;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+}
+
+.sd-player-list button span {
+    color: var(--sd-muted);
+}
+
+.sd-player-list button.is-active,
+.sd-player-list button:hover {
+    background: var(--sd-chip);
+}
+
+@media (max-width: 1100px) {
+    .sd-episode-top,
+    .sd-clip-panel {
+        grid-template-columns: 1fr;
+    }
+    .sd-player {
+        grid-template-columns: 1fr;
+    }
+    .sd-player-side {
+        display: none;
+    }
+}

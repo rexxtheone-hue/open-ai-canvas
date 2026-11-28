@@ -3,12 +3,14 @@ import { App } from "antd";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
 
-import { analyzeShortDramaProject, getShortDramaProject, updateShortDramaProject, type ShortDramaProject } from "@/services/api/short-drama";
+import { analyzeShortDramaProject, getShortDramaProject, startShortDramaCast, startShortDramaEpisodes, updateShortDramaProject, type ShortDramaProject } from "@/services/api/short-drama";
 import { readScriptFile, SCRIPT_ACCEPT } from "@/lib/short-drama/script-import";
 import { useUserStore } from "@/stores/use-user-store";
 import { ArrowRight, Check, ChevronDown, ChevronLeft, Clapperboard, FileText, Layers, Loader2, RefreshCw, Share2, Sparkles } from "../studio-icons";
 import { SHORT_DRAMA_RATIOS, SHORT_DRAMA_STYLES, shortDramaStyle, shortDramaStyleCover } from "./short-drama-styles";
 import { ShortDramaAnalysisStep } from "./short-drama-analysis";
+import { ShortDramaCastStep } from "./short-drama-cast";
+import { ShortDramaEpisodesStep } from "./short-drama-episodes";
 import "./short-drama.css";
 
 const STEPS = [
@@ -216,14 +218,27 @@ function ScriptStep({ project, onChange }: { project: ShortDramaProject; onChang
     );
 }
 
+function projectBusy(project?: ShortDramaProject) {
+    if (!project) return false;
+    if (project.status === "analyzing") return true;
+    const cast = project.state?.cast;
+    if (!cast) return false;
+    if (cast.status === "preparing") return true;
+    const running = (gen?: { status?: string }) => gen?.status === "queued" || gen?.status === "running";
+    const episode = project.state?.episode;
+    if (episode && (episode.status === "planning" || episode.clips.some((clip) => running(clip.take)))) return true;
+    return cast.entities.some((entity) => [entity.face, entity.outfit, entity.sheet, entity.image].some(running));
+}
+
 /** Short Drama Studio 项目页：整页布局，顶部三步导航，对应 Higgs 的 /short-drama/:id。 */
 export default function ShortDramaProjectPage() {
+    const { message } = App.useApp();
     const { projectId = "" } = useParams();
     const queryClient = useQueryClient();
     const query = useQuery({
         queryKey: ["short-drama", "project", projectId],
         queryFn: ({ signal }) => getShortDramaProject(projectId, signal),
-        refetchInterval: (current) => (current.state.data?.status === "analyzing" ? 3000 : false),
+        refetchInterval: (current) => (projectBusy(current.state.data) ? 3000 : false),
     });
     const project = query.data;
 
@@ -247,13 +262,24 @@ export default function ShortDramaProjectPage() {
     }
     const step = project.phase === "cast" || project.phase === "episodes" ? project.phase : "script";
     const setProject = (next: ShortDramaProject) => queryClient.setQueryData(["short-drama", "project", projectId], next);
+    const run = async (call: () => Promise<ShortDramaProject>) => {
+        try {
+            setProject(await call());
+        } catch (cause) {
+            message.error(cause instanceof Error ? cause.message : "操作失败");
+        }
+    };
     return (
         <div className="sd-root">
             <Header project={project} step={step} />
             {project.status === "draft" ? (
                 <ScriptStep project={project} onChange={setProject} />
+            ) : step === "episodes" ? (
+                <ShortDramaEpisodesStep project={project} onChange={setProject} />
+            ) : step === "cast" ? (
+                <ShortDramaCastStep project={project} onChange={setProject} onContinue={() => void run(() => startShortDramaEpisodes(project.id))} />
             ) : (
-                <ShortDramaAnalysisStep project={project} onChange={setProject} onContinue={() => undefined} />
+                <ShortDramaAnalysisStep project={project} onChange={setProject} onContinue={() => void run(() => startShortDramaCast(project.id))} />
             )}
         </div>
     );

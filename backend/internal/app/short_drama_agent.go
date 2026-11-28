@@ -53,6 +53,8 @@ type ShortDramaAnalysis struct {
 
 type ShortDramaState struct {
 	Analysis *ShortDramaAnalysis `json:"analysis,omitempty"`
+	Cast     *ShortDramaCast     `json:"cast,omitempty"`
+	Episode  *ShortDramaEpisode  `json:"episode,omitempty"`
 	Plan     json.RawMessage     `json:"plan,omitempty"`
 }
 
@@ -316,7 +318,13 @@ func shortDramaAgentTools() []map[string]interface{} {
 				"tropes": map[string]any{"type": "array", "items": map[string]any{"type": "string"}}, "setting": map[string]any{"type": "string"}, "time_period": map[string]any{"type": "string"},
 			}},
 		}, []string{"step"}),
-		tool("finish", "Call once check.py plan prints OK and the step check was reported.", map[string]any{
+		tool("estimate_video_cost", "Price one video request without making it: pass the quote file's params (or {\"ref\": \"sandbox:<path>#<pointer>\"}).", map[string]any{
+			"params": map[string]any{"type": "object"},
+		}, []string{"params"}),
+		tool("estimate_image_cost", "Price one image request without making it: pass the quote file's params (or {\"ref\": \"sandbox:<path>#<pointer>\"}).", map[string]any{
+			"params": map[string]any{"type": "object"},
+		}, []string{"params"}),
+		tool("finish", "Call once your task is done and the step check was reported.", map[string]any{
 			"summary": map[string]any{"type": "string"},
 		}, nil),
 	}
@@ -352,76 +360,28 @@ func (s *Service) runShortDramaAnalysis(ctx context.Context, user *model.User, p
 		s.failShortDramaAnalysis(projectID, user.ID, "读不到 short-drama 说明书")
 		return
 	}
-	channel, channelModel, err := s.shortDramaAgentModel()
-	if err != nil {
-		s.failShortDramaAnalysis(projectID, user.ID, err.Error())
-		return
-	}
-	config, err := s.resolveProviderConfig(providerConfig{ChannelID: channel.ID, ChannelModelKey: channelModel.ModelKey})
-	if err != nil {
-		s.failShortDramaAnalysis(projectID, user.ID, err.Error())
-		return
-	}
+	modelKey, _ := s.shortDramaAgentModelKey()
 	s.updateShortDramaAnalysis(projectID, user.ID, func(state *ShortDramaState, _ *model.ShortDramaProject) {
 		state.Analysis.Folder = folder
-		state.Analysis.Model = channelModel.ModelKey
+		state.Analysis.Model = modelKey
 	})
-	system := shortDramaAnalysisPrompt(item, folder) + "\n\n---\n\n# The Short Drama manual\n\n" + manual.Content
-	messages := []map[string]interface{}{{"role": "user", "content": "Start. The script is saved; make the plan."}}
-	stream := true
-	finished := false
-	for round := 0; round < shortDramaAgentMaxRounds && !finished; round++ {
-		if ctx.Err() != nil {
-			return
-		}
-		callCtx, cancel := context.WithTimeout(ctx, shortDramaAgentCallTimeout)
-		callCtx = context.WithValue(callCtx, providerAnalyticsKey{}, providerAnalyticsContext{
-			Service: s, Billing: s.taskBilling(), UserID: user.ID, ChannelID: channel.ID, Capability: "text",
-			Operation: "short_drama_analysis", Model: channelModel.ModelKey, ProxyURL: channel.ProxyURL,
-		})
-		callCtx = withProtocolRegistry(callCtx, s.protocolRegistry())
-		canonical := &canonicalAgentRequest{Messages: messages, Tools: shortDramaAgentTools(), ToolChoice: "auto", SystemPrompt: system, PromptCacheKey: "short-drama-analysis"}
-		result, err := runAgentToolTask(callCtx, canvasGenerationInput{
-			Mode: "text", Config: config, Metadata: map[string]interface{}{},
-			AgentRequests: &agentToolRequests{Canonical: canonical},
-			TextOptions:   canvasTextOptions{Stream: &stream, MaxOutputTokens: 32000},
-		})
-		cancel()
-		if err != nil {
-			if ctx.Err() != nil {
-				return
-			}
-			slog.Warn("short drama analysis model call failed", "project", projectID, "round", round, "error", err)
-			s.failShortDramaAnalysis(projectID, user.ID, "分析模型暂时出错，请稍后重新分析")
-			return
-		}
-		text, _ := result["text"].(string)
-		calls := helpAssistantCalls(result["toolCalls"])
-		if len(calls) == 0 {
-			messages = append(messages, map[string]interface{}{"role": "assistant", "content": text})
-			messages = append(messages, map[string]interface{}{"role": "user", "content": "Nobody reads text here. Continue with the tools, and call finish once check.py plan prints OK."})
-			continue
-		}
-		assistant := map[string]interface{}{"role": "assistant", "content": text}
-		toolCalls := make([]interface{}, 0, len(calls))
-		for _, call := range calls {
-			toolCalls = append(toolCalls, map[string]interface{}{"id": call.ID, "type": "function", "function": map[string]interface{}{"name": call.Function.Name, "arguments": call.Function.Arguments}})
-		}
-		assistant["tool_calls"] = toolCalls
-		messages = append(messages, assistant)
-		for _, call := range calls {
-			output, done := s.runShortDramaTool(ctx, user, projectID, call.Function.Name, call.Function.Arguments)
-			if done {
-				finished = true
-			}
-			messages = append(messages, map[string]interface{}{"role": "tool", "tool_call_id": call.ID, "content": clipAgentToolOutput(output)})
-		}
-		s.updateShortDramaAnalysis(projectID, user.ID, func(state *ShortDramaState, _ *model.ShortDramaProject) {
-			state.Analysis.Rounds = round + 1
-		})
+	system := shortDramaAnalysisPrompt(item, folder) + shortDramaManualHeader + manual.Content
+	finished, failMessage := s.shortDramaAgentLoop(ctx, user, projectID, shortDramaAgentRun{
+		Operation: "short_drama_analysis",
+		System:    system,
+		First:     "Start. The script is saved; make the plan.",
+		Nudge:     "Nobody reads text here. Continue with the tools, and call finish once check.py plan prints OK.",
+		OnRound: func(round int) {
+			s.updateShortDramaAnalysis(projectID, user.ID, func(state *ShortDramaState, _ *model.ShortDramaProject) {
+				state.Analysis.Rounds = round
+			})
+		},
+	})
+	if ctx.Err() != nil {
+		return
 	}
 	if !finished {
-		s.failShortDramaAnalysis(projectID, user.ID, "分析没有在限定步数内完成，请重新分析")
+		s.failShortDramaAnalysis(projectID, user.ID, firstNonEmptyString(failMessage, "分析没有在限定步数内完成，请重新分析"))
 		return
 	}
 	raw, err := s.ReadSandboxFile(ctx, user, folder+"/plan.json", 4<<20)
@@ -522,9 +482,109 @@ func (s *Service) runShortDramaTool(ctx context.Context, user *model.User, proje
 			}
 		})
 		return "ok", false
+	case "estimate_video_cost", "estimate_image_cost":
+		var in struct {
+			Params map[string]any `json:"params"`
+		}
+		if err := json.Unmarshal([]byte(arguments), &in); err != nil || in.Params == nil {
+			return "error: params is required", false
+		}
+		kind := strings.TrimSuffix(strings.TrimPrefix(name, "estimate_"), "_cost")
+		res, err := s.EstimateWorkflowCost(ctx, user, kind, in.Params)
+		if err != nil {
+			return "error: " + err.Error(), false
+		}
+		raw, _ := json.Marshal(res)
+		return string(raw), false
 	case "finish":
 		return "ok", true
 	default:
 		return "error: unknown tool " + name, false
 	}
 }
+
+type shortDramaAgentRun struct {
+	Operation string
+	System    string
+	First     string
+	Nudge     string
+	OnRound   func(round int)
+}
+
+func (s *Service) shortDramaAgentModelKey() (string, error) {
+	_, channelModel, err := s.shortDramaAgentModel()
+	if err != nil {
+		return "", err
+	}
+	return channelModel.ModelKey, nil
+}
+
+// shortDramaAgentLoop 跑一次带工具的 agent 对话，直到它调用 finish；返回是否完成和失败原因。
+func (s *Service) shortDramaAgentLoop(ctx context.Context, user *model.User, projectID string, run shortDramaAgentRun) (bool, string) {
+	channel, channelModel, err := s.shortDramaAgentModel()
+	if err != nil {
+		return false, err.Error()
+	}
+	config, err := s.resolveProviderConfig(providerConfig{ChannelID: channel.ID, ChannelModelKey: channelModel.ModelKey})
+	if err != nil {
+		return false, err.Error()
+	}
+	messages := []map[string]interface{}{{"role": "user", "content": run.First}}
+	stream := true
+	for round := 0; round < shortDramaAgentMaxRounds; round++ {
+		if ctx.Err() != nil {
+			return false, ""
+		}
+		callCtx, cancel := context.WithTimeout(ctx, shortDramaAgentCallTimeout)
+		callCtx = context.WithValue(callCtx, providerAnalyticsKey{}, providerAnalyticsContext{
+			Service: s, Billing: s.taskBilling(), UserID: user.ID, ChannelID: channel.ID, Capability: "text",
+			Operation: run.Operation, Model: channelModel.ModelKey, ProxyURL: channel.ProxyURL,
+		})
+		callCtx = withProtocolRegistry(callCtx, s.protocolRegistry())
+		canonical := &canonicalAgentRequest{Messages: messages, Tools: shortDramaAgentTools(), ToolChoice: "auto", SystemPrompt: run.System, PromptCacheKey: strings.ReplaceAll(run.Operation, "_", "-")}
+		result, err := runAgentToolTask(callCtx, canvasGenerationInput{
+			Mode: "text", Config: config, Metadata: map[string]interface{}{},
+			AgentRequests: &agentToolRequests{Canonical: canonical},
+			TextOptions:   canvasTextOptions{Stream: &stream, MaxOutputTokens: 32000},
+		})
+		cancel()
+		if err != nil {
+			if ctx.Err() != nil {
+				return false, ""
+			}
+			slog.Warn("short drama agent model call failed", "project", projectID, "operation", run.Operation, "round", round, "error", err)
+			return false, "AI 模型暂时出错，请稍后重试"
+		}
+		text, _ := result["text"].(string)
+		calls := helpAssistantCalls(result["toolCalls"])
+		if len(calls) == 0 {
+			messages = append(messages, map[string]interface{}{"role": "assistant", "content": text})
+			messages = append(messages, map[string]interface{}{"role": "user", "content": run.Nudge})
+			continue
+		}
+		assistant := map[string]interface{}{"role": "assistant", "content": text}
+		toolCalls := make([]interface{}, 0, len(calls))
+		for _, call := range calls {
+			toolCalls = append(toolCalls, map[string]interface{}{"id": call.ID, "type": "function", "function": map[string]interface{}{"name": call.Function.Name, "arguments": call.Function.Arguments}})
+		}
+		assistant["tool_calls"] = toolCalls
+		messages = append(messages, assistant)
+		finished := false
+		for _, call := range calls {
+			output, done := s.runShortDramaTool(ctx, user, projectID, call.Function.Name, call.Function.Arguments)
+			if done {
+				finished = true
+			}
+			messages = append(messages, map[string]interface{}{"role": "tool", "tool_call_id": call.ID, "content": clipAgentToolOutput(output)})
+		}
+		if run.OnRound != nil {
+			run.OnRound(round + 1)
+		}
+		if finished {
+			return true, ""
+		}
+	}
+	return false, ""
+}
+
+const shortDramaManualHeader = "\n\n---\n\n# The Short Drama manual\n\n"

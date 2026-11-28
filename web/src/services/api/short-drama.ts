@@ -43,7 +43,29 @@ export type ShortDramaPlan = {
     [key: string]: unknown;
 };
 
-export type ShortDramaState = { analysis?: ShortDramaAnalysis; plan?: ShortDramaPlan };
+export type ShortDramaGen = { job?: string; status?: "queued" | "running" | "succeeded" | "failed"; results?: string[]; error?: string; media?: string; picked?: string; history?: string[] };
+
+export type ShortDramaCastEntity = {
+    id: string;
+    kind: "character" | "location" | "prop";
+    name: string;
+    role?: string;
+    description?: string;
+    drawn?: boolean;
+    words?: boolean;
+    face?: ShortDramaGen;
+    outfit?: ShortDramaGen;
+    sheet?: ShortDramaGen;
+    image?: ShortDramaGen;
+};
+
+export type ShortDramaCast = { status: "preparing" | "ready" | "failed"; error?: string; startedAt: string; rounds: number; entities: ShortDramaCastEntity[] };
+
+export type ShortDramaClip = { n: number; scene?: string; title?: string; seconds: number; prompt?: string; cast?: string[]; params?: Record<string, unknown>; take?: ShortDramaGen; takes?: string[] };
+
+export type ShortDramaEpisode = { status: "planning" | "planned" | "failed"; error?: string; startedAt: string; rounds: number; title?: string; synopsis?: string; clips: ShortDramaClip[] };
+
+export type ShortDramaState = { analysis?: ShortDramaAnalysis; cast?: ShortDramaCast; episode?: ShortDramaEpisode; plan?: ShortDramaPlan };
 
 export type ShortDramaProject = ShortDramaProjectSummary & { scriptText: string; state?: ShortDramaState };
 
@@ -75,4 +97,24 @@ export function analyzeShortDramaProject(id: string) {
 
 export function stopShortDramaAnalysis(id: string) {
     return http.post<ShortDramaProject>(`/short-drama/projects/${encodeURIComponent(id)}/analyze/stop`);
+}
+
+export function startShortDramaCast(id: string) {
+    return http.post<ShortDramaProject>(`/short-drama/projects/${encodeURIComponent(id)}/cast`);
+}
+
+export type ShortDramaCastAction = { entity?: string; action: "faces" | "pick" | "sheet" | "image" | "all"; url?: string; media?: string };
+
+export function actShortDramaCast(id: string, action: ShortDramaCastAction) {
+    return http.post<ShortDramaProject>(`/short-drama/projects/${encodeURIComponent(id)}/cast/act`, action);
+}
+
+export function startShortDramaEpisodes(id: string) {
+    return http.post<ShortDramaProject>(`/short-drama/projects/${encodeURIComponent(id)}/episodes`);
+}
+
+export type ShortDramaEpisodeAction = { action: "generate" | "regenerate" | "use"; clip?: number; take?: string };
+
+export function actShortDramaEpisode(id: string, action: ShortDramaEpisodeAction) {
+    return http.post<ShortDramaProject>(`/short-drama/projects/${encodeURIComponent(id)}/episodes/act`, action);
 }

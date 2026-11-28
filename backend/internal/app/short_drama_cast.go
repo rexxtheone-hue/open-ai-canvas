@@ -1,0 +1,443 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"strings"
+	"time"
+
+	"yingce/backend/internal/model"
+)
+
+// Short Drama Studio 第 2 步「角色与场景」：agent 照说明书 pictures.md 写好每张图的 prompt，
+// 网页上挑脸（Midjourney 一次 4 张）、做服装平铺图、设定图、场景和道具。
+
+const (
+	shortDramaFaceModel    = "MODEL_000250" // Midjourney V8.2：一次 4 张，给用户挑
+	shortDramaOutfitModel  = "nano_banana_2_1"
+	shortDramaPictureModel = "seedream_5_5"
+)
+
+type ShortDramaGen struct {
+	Job     string   `json:"job,omitempty"`
+	Status  string   `json:"status,omitempty"` // queued / running / succeeded / failed
+	Results []string `json:"results,omitempty"`
+	Error   string   `json:"error,omitempty"`
+	Charged bool     `json:"charged,omitempty"`
+	Media   string   `json:"media,omitempty"` // 挑中的脸导入后的素材 ID
+	Picked  string   `json:"picked,omitempty"`
+	History []string `json:"history,omitempty"`
+}
+
+type ShortDramaCastEntity struct {
+	ID          string         `json:"id"`
+	Kind        string         `json:"kind"` // character / location / prop
+	Name        string         `json:"name"`
+	Role        string         `json:"role,omitempty"`
+	Description string         `json:"description,omitempty"`
+	Drawn       bool           `json:"drawn,omitempty"`
+	Words       bool           `json:"words,omitempty"` // 只用文字描述、不出图的路人
+	Prompts     map[string]any `json:"prompts,omitempty"`
+	Face        *ShortDramaGen `json:"face,omitempty"`
+	Outfit      *ShortDramaGen `json:"outfit,omitempty"`
+	Sheet       *ShortDramaGen `json:"sheet,omitempty"`
+	Image       *ShortDramaGen `json:"image,omitempty"`
+}
+
+type ShortDramaCast struct {
+	Status     string                 `json:"status"` // preparing / ready / failed
+	Error      string                 `json:"error,omitempty"`
+	StartedAt  time.Time              `json:"startedAt"`
+	Rounds     int                    `json:"rounds"`
+	Entities   []ShortDramaCastEntity `json:"entities"`
+	UpdatedAt  time.Time              `json:"updatedAt"`
+	PromptNote string                 `json:"promptNote,omitempty"`
+}
+
+func shortDramaPicturesPrompt(item *model.ShortDramaProject, folder string) string {
+	return fmt.Sprintf(`You are running inside OmniMuse Short Drama Studio, a web app. There is no chat: nobody reads your text and nobody answers questions. Work only through the tools.
+
+The plan for this film is done and checked: %s/plan.json (style_id %q, aspect ratio %s). The user pressed "Continue to cast" on the web page.
+
+Your task now is ONLY to write the picture prompts, following the "Reference pictures" reference (read it first with read_reference references/pictures.md, and references/styles.md for the look's picture words):
+1. Cast read and line-up check: fill every character's role, profile, wardrobe and voice; mark picture "sheet" or "words" as the reference says.
+2. Write characters[].prompts (face, outfit, sheet; a drawn look: sheet only), locations[].prompt and props[].prompt exactly as the reference's templates say, and save them in plan.json.
+3. Run: cd %s && python3 "$HF_WORKFLOWS/short-drama/scripts/check.py" plan plan.json --script script.txt, then check.py pictures plan.json. Fix every problem it prints about a prompt, a profile or a wardrobe. When it stops only because the plan screen, the price or plan_shown is missing, that is expected here: do not write prices or plan_shown, and stop there.
+4. Never send, price or generate anything.
+
+Report progress with report_progress step "catalog" when the prompts are saved and "check" when the checks print no prompt problems, then call finish.`, folder, item.Style, item.AspectRatio, folder)
+}
+
+// StartShortDramaCast 进入「角色与场景」：后台让 agent 写好每张图的 prompt。
+func (s *Service) StartShortDramaCast(user *model.User, id string) (ShortDramaProjectView, error) {
+	item, err := s.repo.ShortDramaProject(user.ID, strings.TrimSpace(id))
+	if err != nil {
+		return ShortDramaProjectView{}, err
+	}
+	if item == nil {
+		return ShortDramaProjectView{}, NotFound("项目不存在")
+	}
+	state := readShortDramaState(item)
+	if item.Phase == "cast" && state.Cast != nil && state.Cast.Status != "failed" {
+		return shortDramaView(item), nil
+	}
+	if item.Status != "analyzed" {
+		return ShortDramaProjectView{}, BadAuthRequest("剧本还没分析完")
+	}
+	now := time.Now().UTC()
+	state.Cast = &ShortDramaCast{Status: "preparing", StartedAt: now, UpdatedAt: now}
+	item.Phase = "cast"
+	if err := s.saveShortDramaState(item, state); err != nil {
+		return ShortDramaProjectView{}, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), shortDramaAnalysisTimeout)
+	shortDramaRuns.Store(item.ID, cancel)
+	go func(projectID string, user model.User) {
+		defer cancel()
+		defer shortDramaRuns.Delete(projectID)
+		s.runShortDramaCastPrompts(ctx, &user, projectID)
+	}(item.ID, *user)
+	return shortDramaView(item), nil
+}
+
+func (s *Service) updateShortDramaCast(projectID, userID string, change func(*ShortDramaState, *model.ShortDramaProject)) {
+	item, err := s.repo.ShortDramaProject(userID, projectID)
+	if err != nil || item == nil {
+		return
+	}
+	state := readShortDramaState(item)
+	if state.Cast == nil {
+		return
+	}
+	change(&state, item)
+	state.Cast.UpdatedAt = time.Now().UTC()
+	if err := s.saveShortDramaState(item, state); err != nil {
+		slog.Warn("short drama cast save failed", "project", projectID, "error", err)
+	}
+}
+
+func (s *Service) runShortDramaCastPrompts(ctx context.Context, user *model.User, projectID string) {
+	fail := func(message string) {
+		s.updateShortDramaCast(projectID, user.ID, func(state *ShortDramaState, _ *model.ShortDramaProject) {
+			state.Cast.Status = "failed"
+			state.Cast.Error = message
+		})
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			slog.Error("short drama cast panic", "project", projectID, "panic", r)
+			fail("准备角色出错了，请重试")
+		}
+	}()
+	item, err := s.repo.ShortDramaProject(user.ID, projectID)
+	if err != nil || item == nil {
+		return
+	}
+	folder := shortDramaFolder(projectID)
+	manual, err := s.WorkflowInstructions("short-drama")
+	if err != nil {
+		fail("读不到 short-drama 说明书")
+		return
+	}
+	finished, failMessage := s.shortDramaAgentLoop(ctx, user, projectID, shortDramaAgentRun{
+		Operation: "short_drama_pictures",
+		System:    shortDramaPicturesPrompt(item, folder) + shortDramaManualHeader + manual.Content,
+		First:     "Start. Write the picture prompts.",
+		Nudge:     "Nobody reads text here. Continue with the tools, and call finish once the prompts are saved and checked.",
+		OnRound: func(round int) {
+			s.updateShortDramaCast(projectID, user.ID, func(state *ShortDramaState, _ *model.ShortDramaProject) { state.Cast.Rounds = round })
+		},
+	})
+	if ctx.Err() != nil {
+		return
+	}
+	if !finished {
+		fail(firstNonEmptyString(failMessage, "准备角色没有在限定步数内完成，请重试"))
+		return
+	}
+	raw, err := s.ReadSandboxFile(ctx, user, folder+"/plan.json", 4<<20)
+	if err != nil || !json.Valid(raw) {
+		fail("读不到 plan.json")
+		return
+	}
+	entities, err := shortDramaCastFromPlan(raw, item.Style)
+	if err != nil {
+		fail(err.Error())
+		return
+	}
+	s.updateShortDramaCast(projectID, user.ID, func(state *ShortDramaState, _ *model.ShortDramaProject) {
+		state.Plan = json.RawMessage(raw)
+		state.Cast.Entities = entities
+		state.Cast.Status = "ready"
+	})
+}
+
+func planString(value any) string {
+	text, _ := value.(string)
+	return strings.TrimSpace(text)
+}
+
+func shortDramaCastFromPlan(raw []byte, style string) ([]ShortDramaCastEntity, error) {
+	var plan struct {
+		Characters []map[string]any `json:"characters"`
+		Locations  []map[string]any `json:"locations"`
+		Props      []map[string]any `json:"props"`
+	}
+	if err := json.Unmarshal(raw, &plan); err != nil {
+		return nil, fmt.Errorf("plan.json 格式不对")
+	}
+	drawn := shortDramaStyleKind(style) != "live action"
+	out := []ShortDramaCastEntity{}
+	for _, c := range plan.Characters {
+		prompts, _ := c["prompts"].(map[string]any)
+		entity := ShortDramaCastEntity{ID: planString(c["id"]), Kind: "character", Name: firstNonEmptyString(planString(c["name"]), planString(c["id"])), Role: planString(c["role"]), Drawn: drawn, Prompts: prompts}
+		if age, ok := c["age"].(float64); ok && age > 0 {
+			entity.Description = fmt.Sprintf("%d", int(age))
+		}
+		if wardrobe, ok := c["wardrobe"].([]any); ok {
+			parts := []string{}
+			for _, w := range wardrobe {
+				if text := planString(w); text != "" {
+					parts = append(parts, text)
+				}
+			}
+			if len(parts) > 0 {
+				entity.Description = strings.TrimSpace(strings.Join([]string{entity.Description, strings.Join(parts, ", ")}, " · "))
+			}
+		}
+		entity.Description = strings.Trim(entity.Description, " ·")
+		if planString(c["picture"]) == "words" {
+			entity.Words = true
+		}
+		out = append(out, entity)
+	}
+	for _, group := range []struct {
+		kind  string
+		items []map[string]any
+	}{{"location", plan.Locations}, {"prop", plan.Props}} {
+		for _, l := range group.items {
+			prompt := planString(l["prompt"])
+			entity := ShortDramaCastEntity{ID: planString(l["id"]), Kind: group.kind, Name: firstNonEmptyString(planString(l["name"]), planString(l["id"])), Description: planString(l["look"])}
+			if prompt != "" {
+				entity.Prompts = map[string]any{"image": prompt}
+			} else {
+				entity.Words = true
+			}
+			out = append(out, entity)
+		}
+	}
+	return out, nil
+}
+
+type ShortDramaCastAction struct {
+	Entity string `json:"entity"`
+	Action string `json:"action"` // faces / pick / sheet / image / all
+	URL    string `json:"url,omitempty"`
+	Media  string `json:"media,omitempty"`
+}
+
+func castPromptOf(entity *ShortDramaCastEntity, key string) string {
+	if entity.Prompts == nil {
+		return ""
+	}
+	return planString(entity.Prompts[key])
+}
+
+func (s *Service) submitShortDramaGen(ctx context.Context, user *model.User, params map[string]any) *ShortDramaGen {
+	jobs := s.SubmitWorkflowBatch(ctx, user, "image", []WorkflowBatchItem{{Index: 0, Params: params}})
+	if len(jobs) == 0 {
+		return &ShortDramaGen{Status: "failed", Error: "送出失败"}
+	}
+	job := jobs[0]
+	if job.JobID == "" {
+		return &ShortDramaGen{Status: "failed", Error: firstNonEmptyString(job.Error, "送出失败")}
+	}
+	return &ShortDramaGen{Job: job.JobID, Status: "queued"}
+}
+
+func shortDramaGenBusy(gen *ShortDramaGen) bool {
+	return gen != nil && (gen.Status == "queued" || gen.Status == "running")
+}
+
+// ShortDramaCastAct 处理角色与场景卡片上的按钮。
+func (s *Service) ShortDramaCastAct(ctx context.Context, user *model.User, id string, action ShortDramaCastAction) (ShortDramaProjectView, error) {
+	item, err := s.repo.ShortDramaProject(user.ID, strings.TrimSpace(id))
+	if err != nil {
+		return ShortDramaProjectView{}, err
+	}
+	if item == nil {
+		return ShortDramaProjectView{}, NotFound("项目不存在")
+	}
+	state := readShortDramaState(item)
+	if state.Cast == nil || state.Cast.Status != "ready" {
+		return ShortDramaProjectView{}, BadAuthRequest("角色和场景还在准备中")
+	}
+	targets := []int{}
+	for i := range state.Cast.Entities {
+		if action.Action == "all" || state.Cast.Entities[i].ID == action.Entity {
+			targets = append(targets, i)
+		}
+	}
+	if len(targets) == 0 {
+		return ShortDramaProjectView{}, BadAuthRequest("找不到这个角色或场景")
+	}
+	for _, index := range targets {
+		entity := &state.Cast.Entities[index]
+		if entity.Words {
+			continue
+		}
+		switch {
+		case action.Action == "all":
+			s.castGenerateNext(ctx, user, entity, false)
+		case action.Action == "faces" && entity.Kind == "character" && !entity.Drawn:
+			if shortDramaGenBusy(entity.Face) {
+				continue
+			}
+			history := []string{}
+			if entity.Face != nil {
+				history = append(entity.Face.History, entity.Face.Results...)
+			}
+			entity.Face = s.submitShortDramaGen(ctx, user, map[string]any{"model": shortDramaFaceModel, "prompt": castPromptOf(entity, "face"), "aspect_ratio": "3:4"})
+			entity.Face.History = history
+			entity.Sheet = nil
+		case action.Action == "pick" && entity.Kind == "character":
+			media := strings.TrimSpace(action.Media)
+			picked := strings.TrimSpace(action.URL)
+			if media == "" {
+				if picked == "" || entity.Face == nil || !containsString(append(entity.Face.Results, entity.Face.History...), picked) {
+					return ShortDramaProjectView{}, BadAuthRequest("请从候选的脸里挑一张")
+				}
+				imported, err := s.ImportMediaURL(user, picked)
+				if err != nil {
+					return ShortDramaProjectView{}, err
+				}
+				media = imported.MediaID
+			}
+			if entity.Face == nil {
+				entity.Face = &ShortDramaGen{Status: "succeeded"}
+			}
+			entity.Face.Media, entity.Face.Picked = media, picked
+			entity.Sheet = nil
+			s.castGenerateNext(ctx, user, entity, true)
+		case action.Action == "sheet" || action.Action == "image":
+			s.castGenerateNext(ctx, user, entity, true)
+		}
+	}
+	if err := s.saveShortDramaState(item, state); err != nil {
+		return ShortDramaProjectView{}, err
+	}
+	return shortDramaView(item), nil
+}
+
+// castGenerateNext 送出这个卡片的下一步：脸 → 服装 → 设定图；场景和道具直接出图。
+func (s *Service) castGenerateNext(ctx context.Context, user *model.User, entity *ShortDramaCastEntity, redo bool) {
+	if entity.Kind != "character" {
+		if shortDramaGenBusy(entity.Image) || (entity.Image != nil && entity.Image.Status == "succeeded" && !redo) {
+			return
+		}
+		history := []string{}
+		if entity.Image != nil {
+			history = append(entity.Image.History, entity.Image.Results...)
+		}
+		entity.Image = s.submitShortDramaGen(ctx, user, map[string]any{"model": shortDramaPictureModel, "prompt": castPromptOf(entity, "image"), "aspect_ratio": "16:9", "resolution": "2k"})
+		entity.Image.History = history
+		return
+	}
+	if entity.Drawn {
+		if shortDramaGenBusy(entity.Sheet) || (entity.Sheet != nil && entity.Sheet.Status == "succeeded" && !redo) {
+			return
+		}
+		entity.Sheet = s.submitShortDramaGen(ctx, user, map[string]any{"model": shortDramaPictureModel, "prompt": castPromptOf(entity, "sheet"), "aspect_ratio": "16:9", "resolution": "2k"})
+		return
+	}
+	if entity.Face == nil || entity.Face.Media == "" {
+		if entity.Face == nil && !redo {
+			entity.Face = s.submitShortDramaGen(ctx, user, map[string]any{"model": shortDramaFaceModel, "prompt": castPromptOf(entity, "face"), "aspect_ratio": "3:4"})
+		}
+		return
+	}
+	if entity.Outfit == nil || entity.Outfit.Status == "failed" {
+		entity.Outfit = s.submitShortDramaGen(ctx, user, map[string]any{"model": shortDramaOutfitModel, "prompt": castPromptOf(entity, "outfit"), "aspect_ratio": "3:4", "resolution": "2k"})
+		return
+	}
+	if entity.Outfit.Status != "succeeded" || shortDramaGenBusy(entity.Sheet) {
+		return
+	}
+	if entity.Sheet != nil && entity.Sheet.Status == "succeeded" && !redo {
+		return
+	}
+	history := []string{}
+	if entity.Sheet != nil {
+		history = append(entity.Sheet.History, entity.Sheet.Results...)
+	}
+	entity.Sheet = s.submitShortDramaGen(ctx, user, map[string]any{
+		"model": shortDramaPictureModel, "prompt": castPromptOf(entity, "sheet"), "aspect_ratio": "16:9", "resolution": "2k",
+		"medias": []any{map[string]any{"role": "image_references", "value": entity.Face.Media}, map[string]any{"role": "image_references", "value": entity.Outfit.Job}},
+	})
+	entity.Sheet.History = history
+}
+
+// RefreshShortDramaCast 读项目时更新还在跑的图，并接着送服装和设定图。
+func (s *Service) RefreshShortDramaCast(ctx context.Context, user *model.User, item *model.ShortDramaProject) {
+	state := readShortDramaState(item)
+	if state.Cast == nil || state.Cast.Status != "ready" {
+		return
+	}
+	changed := false
+	for i := range state.Cast.Entities {
+		entity := &state.Cast.Entities[i]
+		for _, gen := range []*ShortDramaGen{entity.Face, entity.Outfit, entity.Sheet, entity.Image} {
+			if !shortDramaGenBusy(gen) {
+				continue
+			}
+			statuses := s.WorkflowJobStatuses(ctx, user, []WorkflowJob{{Index: 0, JobID: gen.Job}})
+			if len(statuses) == 0 {
+				continue
+			}
+			status := statuses[0]
+			next := status.Status
+			if next == "pending" || next == "submitted" || next == "processing" {
+				next = "running"
+			}
+			if status.Terminal && next != "succeeded" {
+				next = "failed"
+			}
+			if next != gen.Status {
+				gen.Status, gen.Results, gen.Error = next, status.Results, status.Error
+				if next == "succeeded" && !gen.Charged {
+					gen.Charged = true
+					item.UsageMicrocredit += int64(status.Credits * 1_000_000)
+				}
+				changed = true
+			}
+		}
+		before, _ := json.Marshal(entity)
+		if entity.Kind == "character" && !entity.Drawn && entity.Face != nil && entity.Face.Media != "" {
+			s.castGenerateNext(ctx, user, entity, false)
+		}
+		after, _ := json.Marshal(entity)
+		if string(before) != string(after) {
+			changed = true
+		}
+	}
+	if changed {
+		state.Cast.UpdatedAt = time.Now().UTC()
+		_ = s.saveShortDramaState(item, state)
+	}
+}
+
+// ShortDramaProjectLive 读项目，顺便更新还在跑的图。
+func (s *Service) ShortDramaProjectLive(ctx context.Context, user *model.User, id string) (ShortDramaProjectView, error) {
+	item, err := s.repo.ShortDramaProject(user.ID, strings.TrimSpace(id))
+	if err != nil {
+		return ShortDramaProjectView{}, err
+	}
+	if item == nil {
+		return ShortDramaProjectView{}, NotFound("项目不存在")
+	}
+	s.RefreshShortDramaCast(ctx, user, item)
+	s.refreshShortDramaEpisode(ctx, user, item)
+	return shortDramaView(item), nil
+}

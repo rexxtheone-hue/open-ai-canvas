@@ -11,3 +11,5 @@ type (
 )
 
 type ShortDramaProjectInput = app.ShortDramaProjectInput
+type ShortDramaCastAction = app.ShortDramaCastAction
+type ShortDramaEpisodeAction = app.ShortDramaEpisodeAction

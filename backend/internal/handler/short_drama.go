@@ -44,7 +44,7 @@ func RegisterShortDramaRoutes(r *gin.RouterGroup, svc *service.Service) {
 		respond(c, item, err)
 	}))
 	r.GET("/short-drama/projects/:id", withUser(func(c *gin.Context, user *model.User) {
-		item, err := svc.ShortDramaProject(user.ID, c.Param("id"))
+		item, err := svc.ShortDramaProjectLive(c.Request.Context(), user, c.Param("id"))
 		respond(c, item, err)
 	}))
 	r.PATCH("/short-drama/projects/:id", withUser(func(c *gin.Context, user *model.User) {
@@ -63,6 +63,32 @@ func RegisterShortDramaRoutes(r *gin.RouterGroup, svc *service.Service) {
 	}))
 	r.POST("/short-drama/projects/:id/analyze/stop", withUser(func(c *gin.Context, user *model.User) {
 		item, err := svc.StopShortDramaAnalysis(user.ID, c.Param("id"))
+		respond(c, item, err)
+	}))
+	r.POST("/short-drama/projects/:id/cast", withUser(func(c *gin.Context, user *model.User) {
+		item, err := svc.StartShortDramaCast(user, c.Param("id"))
+		respond(c, item, err)
+	}))
+	r.POST("/short-drama/projects/:id/cast/act", withUser(func(c *gin.Context, user *model.User) {
+		var req service.ShortDramaCastAction
+		if err := c.ShouldBindJSON(&req); err != nil {
+			fail(c, http.StatusBadRequest, err)
+			return
+		}
+		item, err := svc.ShortDramaCastAct(c.Request.Context(), user, c.Param("id"), req)
+		respond(c, item, err)
+	}))
+	r.POST("/short-drama/projects/:id/episodes", withUser(func(c *gin.Context, user *model.User) {
+		item, err := svc.StartShortDramaEpisodes(user, c.Param("id"))
+		respond(c, item, err)
+	}))
+	r.POST("/short-drama/projects/:id/episodes/act", withUser(func(c *gin.Context, user *model.User) {
+		var req service.ShortDramaEpisodeAction
+		if err := c.ShouldBindJSON(&req); err != nil {
+			fail(c, http.StatusBadRequest, err)
+			return
+		}
+		item, err := svc.ShortDramaEpisodeAct(c.Request.Context(), user, c.Param("id"), req)
 		respond(c, item, err)
 	}))
 	r.DELETE("/short-drama/projects/:id", withUser(func(c *gin.Context, user *model.User) {
