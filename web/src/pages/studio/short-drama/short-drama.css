@@ -3216,7 +3216,7 @@
     display: inline-flex;
 }
 
-.sd-clip-bar > .sd-dd.sd-bar-seg:not(.is-lit) {
+.sd-clip-bar > .sd-dd.sd-bar-seg {
     border-radius: 0 10px 10px 0;
 }
 

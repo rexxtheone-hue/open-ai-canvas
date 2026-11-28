@@ -15,13 +15,8 @@ import { translateKnownText } from "@/lib/i18n/runtime";
 import { Check, ChevronDown, ChevronRight, Copy, Download, Loader2, Maximize2, MessageSquareText, Play, RefreshCw, Crop, Sparkles, Video, Volume2, X } from "../studio-icons";
 import type { ShortDramaChatTarget } from "./short-drama-agent";
 
-export const VIDEO_MODELS = [
-    { id: "seedance_2_5", label: "Seedance 2.5" },
-    { id: "seedance_2_5_flash", label: "Seedance 2.5 Flash" },
-    { id: "wan_3_0", label: "Wan 3.0" },
-];
 export const VIDEO_QUALITIES = [
-    { id: "480p", label: "480p 草稿" },
+    { id: "480p", label: "480p" },
     { id: "720p", label: "720p" },
 ];
 
@@ -482,7 +477,6 @@ function ClipPanel({
                     </button>
                     <span className="sd-bar-seg">{project.aspectRatio}</span>
                     <Dropdown className="sd-bar-seg is-lit" label={VIDEO_QUALITIES.find((item) => item.id === settings.quality)?.label || settings.quality} value={settings.quality} options={VIDEO_QUALITIES} onChange={(quality) => act({ action: "settings", quality })} />
-                    <Dropdown className="sd-bar-seg" label={VIDEO_MODELS.find((item) => item.id === settings.model)?.label || settings.model} value={settings.model} options={VIDEO_MODELS} onChange={(model) => act({ action: "settings", model })} />
                     <fieldset className="sd-bar-seg sd-bar-count" aria-label="一次生成几个版本">
                         <button type="button" aria-label="少一个" disabled={settings.count <= 1} onClick={() => act({ action: "settings", count: settings.count - 1 })}>
                             −
@@ -575,7 +569,7 @@ export function ShortDramaEpisodesStep({ project, onChange, onEditInChat }: { pr
     const generateAll = () =>
         modal.confirm({
             title: "生成整集",
-            content: `生成 ${pending.length} 段（${VIDEO_MODELS.find((item) => item.id === settings.model)?.label}，${settings.quality}${settings.count > 1 ? `，每段 ${settings.count} 个版本` : ""}），约 ${money(pendingCost)} 积分。`,
+            content: `生成 ${pending.length} 段（${settings.quality}${settings.count > 1 ? `，每段 ${settings.count} 个版本` : ""}），约 ${money(pendingCost)} 积分。`,
             okText: "生成",
             cancelText: "取消",
             onOk: () => act({ action: "generate" }),
@@ -626,7 +620,6 @@ export function ShortDramaEpisodesStep({ project, onChange, onEditInChat }: { pr
                         </button>
                     ) : null}
                     <Dropdown className="sd-btn-dd" label={VIDEO_QUALITIES.find((item) => item.id === settings.quality)?.label || settings.quality} value={settings.quality} options={VIDEO_QUALITIES} onChange={(quality) => void act({ action: "settings", quality })} />
-                    <Dropdown className="sd-btn-dd" label={VIDEO_MODELS.find((item) => item.id === settings.model)?.label || settings.model} value={settings.model} options={VIDEO_MODELS} onChange={(model) => void act({ action: "settings", model })} />
                     <span className="sd-btn-dd is-static">{project.aspectRatio}</span>
                 </div>
             </div>

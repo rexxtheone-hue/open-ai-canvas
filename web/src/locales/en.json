@@ -11620,6 +11620,7 @@
   "生成 5x5 连贯分镜联系表": "Generate a 5x5 continuous storyboard contact sheet",
   "生成 {0} 个子节点": "Generate {0} child nodes",
   "生成 {0} 段 480p 草稿，约 {1} 积分。": "Generate {0} clips as 480p drafts, about {1} credits.",
+  "生成 {0} 段（{1}{2}），约 {3} 积分。": "Generate {0} clips ({1}{2}), about {3} credits.",
   "生成 {0} 段（{1}，{2}{3}），约 {4} 积分。": "Generate {0} clips ({1}, {2}{3}), about {4} credits.",
   "生成{0}": "Generate {0}",
   "生成{0}《{1}》": "Generate {0} \"{1}\"",
