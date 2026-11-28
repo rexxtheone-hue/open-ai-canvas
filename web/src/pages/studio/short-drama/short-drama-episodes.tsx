@@ -122,7 +122,7 @@ function EpisodePlayer({
     const [time, setTime] = useState(0);
     const [paused, setPaused] = useState(false);
     const [menu, setMenu] = useState(Boolean(openMenu));
-    const [kinds, setKinds] = useState<string[]>(["montage"]);
+    const [kinds, setKinds] = useState<string[]>(["montage", "screen_text", "subtitles"]);
     const [showAll, setShowAll] = useState(false);
     const videoRef = useRef<HTMLVideoElement>(null);
     const total = film?.seconds || playable.reduce((sum, clip) => sum + clip.seconds, 0);
