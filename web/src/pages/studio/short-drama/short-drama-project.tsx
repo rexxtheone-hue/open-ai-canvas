@@ -1,0 +1,260 @@
+import { useEffect, useRef, useState } from "react";
+import { App } from "antd";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useParams } from "react-router";
+
+import { analyzeShortDramaProject, getShortDramaProject, updateShortDramaProject, type ShortDramaProject } from "@/services/api/short-drama";
+import { readScriptFile, SCRIPT_ACCEPT } from "@/lib/short-drama/script-import";
+import { useUserStore } from "@/stores/use-user-store";
+import { ArrowRight, Check, ChevronDown, ChevronLeft, Clapperboard, FileText, Layers, Loader2, RefreshCw, Share2, Sparkles } from "../studio-icons";
+import { SHORT_DRAMA_RATIOS, SHORT_DRAMA_STYLES, shortDramaStyle, shortDramaStyleCover } from "./short-drama-styles";
+import { ShortDramaAnalysisStep } from "./short-drama-analysis";
+import "./short-drama.css";
+
+const STEPS = [
+    { id: "script", label: "剧本" },
+    { id: "cast", label: "角色与场景" },
+    { id: "episodes", label: "剧集" },
+] as const;
+
+function credits(micro: number) {
+    const value = micro / 1_000_000;
+    return value.toLocaleString("zh-CN", { maximumFractionDigits: 2 });
+}
+
+function RatioIcon({ ratio }: { ratio: string }) {
+    const [w, h] = ratio.split(":").map(Number);
+    const scale = 14 / Math.max(w, h);
+    return <span className="sd-ratio-icon" style={{ width: Math.max(6, w * scale), height: Math.max(6, h * scale) }} aria-hidden />;
+}
+
+function Header({ project, step }: { project: ShortDramaProject; step: string }) {
+    const user = useUserStore((state) => state.user);
+    const style = shortDramaStyle(project.style);
+    const current = STEPS.findIndex((item) => item.id === step);
+    return (
+        <header className="sd-header">
+            <div className="sd-header-left">
+                <Link to="/studio/short-drama" className="sd-back" aria-label="返回项目列表">
+                    <ChevronLeft aria-hidden />
+                    <span className="sd-logo">
+                        <Clapperboard aria-hidden />
+                    </span>
+                </Link>
+                <div className="sd-header-title">
+                    <strong>
+                        {project.title}
+                        <ChevronDown aria-hidden />
+                    </strong>
+                    <small>
+                        {project.aspectRatio}
+                        <i aria-hidden />
+                        {style.label}
+                    </small>
+                </div>
+            </div>
+            <nav className="sd-stepper" aria-label="制作步骤">
+                {STEPS.map((item, index) => (
+                    <span key={item.id} className="sd-stepper-item">
+                        {index > 0 ? <span className={`sd-stepper-line${index <= current ? " is-done" : ""}`} aria-hidden /> : null}
+                        <span className={`sd-step${index === current ? " is-active" : index < current ? " is-done" : ""}`} aria-current={index === current ? "step" : undefined}>
+                            <span className="sd-step-num">{index < current ? <Check aria-hidden /> : index + 1}</span>
+                            {item.label}
+                        </span>
+                    </span>
+                ))}
+            </nav>
+            <div className="sd-header-right">
+                <button type="button" className="sd-usage" title="这个项目到目前花了多少积分">
+                    <Layers aria-hidden />
+                    用量 <b>{credits(project.usageMicrocredits)}</b>
+                </button>
+                <button type="button" className="sd-export" disabled title="生成剧集后可以导出">
+                    <Share2 aria-hidden />
+                    导出
+                </button>
+                <span className="sd-avatar" aria-hidden>
+                    {user?.avatarUrl ? <img src={user.avatarUrl} alt="" /> : (user?.displayName || user?.username || "?").slice(0, 1).toUpperCase()}
+                </span>
+            </div>
+        </header>
+    );
+}
+
+function ScriptStep({ project, onChange }: { project: ShortDramaProject; onChange: (next: ShortDramaProject) => void }) {
+    const { message } = App.useApp();
+    const [text, setText] = useState(project.scriptText);
+    const [saving, setSaving] = useState<"idle" | "saving" | "saved">("idle");
+    const fileRef = useRef<HTMLInputElement>(null);
+    const timer = useRef<number | undefined>(undefined);
+    const locked = project.status !== "draft";
+
+    const save = async (input: Parameters<typeof updateShortDramaProject>[1]) => {
+        setSaving("saving");
+        try {
+            onChange(await updateShortDramaProject(project.id, input));
+            setSaving("saved");
+        } catch (cause) {
+            setSaving("idle");
+            message.error(cause instanceof Error ? cause.message : "保存失败");
+        }
+    };
+
+    useEffect(() => () => window.clearTimeout(timer.current), []);
+
+    const [starting, setStarting] = useState(false);
+    const analyze = async () => {
+        window.clearTimeout(timer.current);
+        setStarting(true);
+        try {
+            if (text !== project.scriptText) await updateShortDramaProject(project.id, { scriptText: text });
+            onChange(await analyzeShortDramaProject(project.id));
+        } catch (cause) {
+            message.error(cause instanceof Error ? cause.message : "开始分析失败");
+        } finally {
+            setStarting(false);
+        }
+    };
+
+    const edit = (value: string) => {
+        setText(value);
+        window.clearTimeout(timer.current);
+        timer.current = window.setTimeout(() => void save({ scriptText: value }), 800);
+    };
+
+    const replace = async (file: File | undefined) => {
+        if (!file) return;
+        try {
+            const scriptText = await readScriptFile(file);
+            setText(scriptText);
+            await save({ scriptText, scriptFileName: file.name });
+        } catch (cause) {
+            message.error(cause instanceof Error ? cause.message : "读取剧本失败");
+        }
+    };
+
+    return (
+        <main className="sd-page sd-script">
+            <div className="sd-page-head">
+                <h1>{project.title}</h1>
+                <div className="sd-page-actions">
+                    <button type="button" className="sd-btn is-accent-soft" disabled title="下一阶段上线">
+                        全自动生成
+                        <Sparkles aria-hidden />
+                    </button>
+                    <button type="button" className="sd-btn is-accent" disabled={starting || !text.trim()} onClick={() => void analyze()}>
+                        分析剧本
+                        {starting ? <Loader2 className="sd-spin" aria-hidden /> : <ArrowRight aria-hidden />}
+                    </button>
+                </div>
+            </div>
+            <div className="sd-script-grid">
+                <section className="sd-card sd-editor-card">
+                    <div className="sd-file-row">
+                        <span className="sd-file-icon">
+                            <FileText aria-hidden />
+                        </span>
+                        <div className="sd-file-meta">
+                            <strong>{project.scriptFileName || "剧本"}</strong>
+                            <small>{saving === "saving" ? "保存中…" : "自动保存"}</small>
+                        </div>
+                        {locked ? null : (
+                            <button type="button" className="sd-round-btn" aria-label="换一个剧本文件" title="换一个剧本文件" onClick={() => fileRef.current?.click()}>
+                                <RefreshCw aria-hidden />
+                            </button>
+                        )}
+                        <input
+                            ref={fileRef}
+                            type="file"
+                            accept={SCRIPT_ACCEPT}
+                            hidden
+                            onChange={(event) => {
+                                const file = event.target.files?.[0];
+                                event.target.value = "";
+                                void replace(file);
+                            }}
+                        />
+                    </div>
+                    <textarea className="sd-screenplay" value={text} readOnly={locked} spellCheck={false} aria-label="剧本" onChange={(event) => edit(event.target.value)} />
+                </section>
+                <div className="sd-side-col">
+                    <section className="sd-card">
+                        <h2>选择画面比例</h2>
+                        <div className="sd-ratio-grid">
+                            {SHORT_DRAMA_RATIOS.map((ratio) => (
+                                <button key={ratio} type="button" className={`sd-ratio${project.aspectRatio === ratio ? " is-active" : ""}`} disabled={locked} aria-pressed={project.aspectRatio === ratio} onClick={() => void save({ aspectRatio: ratio })}>
+                                    <RatioIcon ratio={ratio} />
+                                    {ratio}
+                                </button>
+                            ))}
+                        </div>
+                    </section>
+                    <section className="sd-card">
+                        <h2>选择画风</h2>
+                        <div className="sd-style-grid">
+                            {SHORT_DRAMA_STYLES.map((style) => {
+                                const active = project.style === style.id;
+                                return (
+                                    <button key={style.id} type="button" className={`sd-style${active ? " is-active" : ""}`} disabled={locked} aria-pressed={active} onClick={() => void save({ style: style.id })}>
+                                        <span className="sd-style-art" style={{ background: `linear-gradient(165deg, ${style.tint}, #0b0b0c 85%)` }}>
+                                            <img src={shortDramaStyleCover(style.id)} alt="" loading="lazy" />
+                                            {active ? (
+                                                <span className="sd-style-check">
+                                                    <Check aria-hidden />
+                                                </span>
+                                            ) : null}
+                                        </span>
+                                        <strong>{style.label}</strong>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </section>
+                </div>
+            </div>
+        </main>
+    );
+}
+
+/** Short Drama Studio 项目页：整页布局，顶部三步导航，对应 Higgs 的 /short-drama/:id。 */
+export default function ShortDramaProjectPage() {
+    const { projectId = "" } = useParams();
+    const queryClient = useQueryClient();
+    const query = useQuery({
+        queryKey: ["short-drama", "project", projectId],
+        queryFn: ({ signal }) => getShortDramaProject(projectId, signal),
+        refetchInterval: (current) => (current.state.data?.status === "analyzing" ? 3000 : false),
+    });
+    const project = query.data;
+
+    useEffect(() => {
+        document.documentElement.classList.add("studio-active");
+        return () => document.documentElement.classList.remove("studio-active");
+    }, []);
+
+    if (!project) {
+        return (
+            <div className="sd-root sd-loading">
+                {query.isError ? (
+                    <p>
+                        找不到这个项目。<Link to="/studio/short-drama">回到项目列表</Link>
+                    </p>
+                ) : (
+                    <Loader2 className="sd-spin" aria-label="加载中" />
+                )}
+            </div>
+        );
+    }
+    const step = project.phase === "cast" || project.phase === "episodes" ? project.phase : "script";
+    const setProject = (next: ShortDramaProject) => queryClient.setQueryData(["short-drama", "project", projectId], next);
+    return (
+        <div className="sd-root">
+            <Header project={project} step={step} />
+            {project.status === "draft" ? (
+                <ScriptStep project={project} onChange={setProject} />
+            ) : (
+                <ShortDramaAnalysisStep project={project} onChange={setProject} onContinue={() => undefined} />
+            )}
+        </div>
+    );
+}

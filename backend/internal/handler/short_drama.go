@@ -1,0 +1,71 @@
+package handler
+
+import (
+	"net/http"
+
+	"yingce/backend/internal/model"
+	"yingce/backend/internal/service"
+
+	"github.com/gin-gonic/gin"
+)
+
+// RegisterShortDramaRoutes 注册 Short Drama Studio 的项目接口。
+func RegisterShortDramaRoutes(r *gin.RouterGroup, svc *service.Service) {
+	withUser := func(handle func(c *gin.Context, user *model.User)) gin.HandlerFunc {
+		return func(c *gin.Context) {
+			user, err := currentUser(c, svc)
+			if err != nil {
+				failService(c, err)
+				return
+			}
+			handle(c, user)
+		}
+	}
+	respond := func(c *gin.Context, value any, err error) {
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, value)
+	}
+
+	r.GET("/short-drama/projects", withUser(func(c *gin.Context, user *model.User) {
+		items, err := svc.ShortDramaProjects(user.ID)
+		respond(c, gin.H{"items": items}, err)
+	}))
+	r.POST("/short-drama/projects", withUser(func(c *gin.Context, user *model.User) {
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 2<<20)
+		var req service.ShortDramaProjectInput
+		if err := c.ShouldBindJSON(&req); err != nil {
+			fail(c, http.StatusBadRequest, err)
+			return
+		}
+		item, err := svc.CreateShortDramaProject(user.ID, req)
+		respond(c, item, err)
+	}))
+	r.GET("/short-drama/projects/:id", withUser(func(c *gin.Context, user *model.User) {
+		item, err := svc.ShortDramaProject(user.ID, c.Param("id"))
+		respond(c, item, err)
+	}))
+	r.PATCH("/short-drama/projects/:id", withUser(func(c *gin.Context, user *model.User) {
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 2<<20)
+		var req service.ShortDramaProjectInput
+		if err := c.ShouldBindJSON(&req); err != nil {
+			fail(c, http.StatusBadRequest, err)
+			return
+		}
+		item, err := svc.UpdateShortDramaProject(user.ID, c.Param("id"), req)
+		respond(c, item, err)
+	}))
+	r.POST("/short-drama/projects/:id/analyze", withUser(func(c *gin.Context, user *model.User) {
+		item, err := svc.StartShortDramaAnalysis(user, c.Param("id"))
+		respond(c, item, err)
+	}))
+	r.POST("/short-drama/projects/:id/analyze/stop", withUser(func(c *gin.Context, user *model.User) {
+		item, err := svc.StopShortDramaAnalysis(user.ID, c.Param("id"))
+		respond(c, item, err)
+	}))
+	r.DELETE("/short-drama/projects/:id", withUser(func(c *gin.Context, user *model.User) {
+		respond(c, gin.H{"deleted": true}, svc.DeleteShortDramaProject(user.ID, c.Param("id")))
+	}))
+}

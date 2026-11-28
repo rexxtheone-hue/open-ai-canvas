@@ -230,6 +230,14 @@ docker compose -f docker-compose.deploy.yml up -d backend web
 - `idx_project_asset_candidates_project_unit_status`、`idx_project_asset_candidates_project_status_category`：章节候选和待确认分类队列。
 - `idx_tasks_user_project_created`：项目任务恢复读取。
 
+## Short Drama Studio
+
+版本 88 `short_drama_studio` 新增 `short_drama_projects`，保存 Short Drama Studio（`/studio/short-drama`）的项目。
+
+| 表 | 用途 | 关键边界 |
+| --- | --- | --- |
+| `short_drama_projects` | 保存一部剧的剧本正文、原文件名、画面比例、画风、状态、当前步骤、流程状态 JSON、累计用量和海报地址 | 只属于 `user_id`；`aspect_ratio` 限 `9:16`、`21:9`、`16:9`、`4:3`、`3:4`、`1:1`，`style` 限 short-drama 说明书 `styles.md` 的 15 个画风 id；剧本最长 20 万字；`status` 离开 `draft` 后剧本、比例和画风不能再改，剧名仍可改；列表接口不返回剧本正文和 `state_json` |
+
 ## 支付与插件版本
 
 | 表 | 用途 | 关键边界 |

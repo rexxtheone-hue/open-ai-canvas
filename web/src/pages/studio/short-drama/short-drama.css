@@ -1,0 +1,1230 @@
+/* Short Drama Studio：版面照 Higgs 的 Short Drama，颜色用 OmniMuse Studio 的。 */
+.sd-root,
+.sd-home {
+    --sd-bg: #000;
+    --sd-header: #080808;
+    --sd-card: #111213;
+    --sd-card-2: #1a1b1d;
+    --sd-chip: #232426;
+    --sd-chip-hover: #2c2d30;
+    --sd-line: rgba(255, 255, 255, 0.08);
+    --sd-line-strong: rgba(255, 255, 255, 0.14);
+    --sd-text: #f7f7f8;
+    --sd-muted: #8a8c91;
+    --sd-faint: #5d5f64;
+    --sd-accent: var(--studio-accent, #d65cff);
+    --sd-accent-ink: var(--studio-accent-ink, #0b0b0c);
+    --sd-accent-soft: color-mix(in oklab, var(--sd-accent) 16%, transparent);
+    --sd-mono: "Geist Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: var(--sd-text);
+    font-family: var(--studio-ui-font, Inter, ui-sans-serif, system-ui, sans-serif);
+}
+
+.sd-root {
+    min-height: 100vh;
+    background: var(--sd-bg);
+    display: flex;
+    flex-direction: column;
+}
+
+.sd-loading {
+    align-items: center;
+    justify-content: center;
+}
+
+.sd-spin {
+    animation: sd-spin 0.9s linear infinite;
+}
+
+@keyframes sd-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* 顶栏 */
+.sd-header {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    height: 57px;
+    flex: none;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    padding: 0 12px;
+    background: var(--sd-header);
+    border-bottom: 1px solid var(--sd-line);
+}
+
+.sd-header-left,
+.sd-header-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.sd-header-right {
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.sd-back {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 4px 4px 6px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--sd-muted);
+}
+
+.sd-back:hover {
+    color: var(--sd-text);
+}
+
+.sd-back > svg {
+    width: 14px;
+    height: 14px;
+}
+
+.sd-logo {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    display: grid;
+    place-items: center;
+    background: var(--sd-accent);
+    color: var(--sd-accent-ink);
+}
+
+.sd-logo svg {
+    width: 18px;
+    height: 18px;
+}
+
+.sd-header-title {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.sd-header-title strong {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.sd-header-title strong svg {
+    width: 12px;
+    height: 12px;
+    color: var(--sd-muted);
+    flex: none;
+}
+
+.sd-header-title small {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 10px;
+    line-height: 14px;
+    font-weight: 500;
+    letter-spacing: 0.2px;
+    color: var(--sd-faint);
+}
+
+.sd-header-title small i {
+    width: 1px;
+    height: 9px;
+    background: var(--sd-line-strong);
+}
+
+.sd-stepper {
+    display: flex;
+    align-items: center;
+}
+
+.sd-stepper-item {
+    display: flex;
+    align-items: center;
+}
+
+.sd-stepper-line {
+    width: 18px;
+    height: 3px;
+    margin: 0 10px;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.16);
+}
+
+.sd-stepper-line.is-done {
+    background: #fff;
+}
+
+.sd-step {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--sd-muted);
+    white-space: nowrap;
+}
+
+.sd-step.is-active {
+    color: #fff;
+    font-weight: 600;
+}
+
+.sd-step-num {
+    min-width: 24px;
+    height: 16px;
+    padding: 0 6px;
+    border-radius: 999px;
+    display: grid;
+    place-items: center;
+    font-size: 11px;
+    font-weight: 600;
+    background: rgba(255, 255, 255, 0.1);
+    color: var(--sd-muted);
+}
+
+.sd-step.is-active .sd-step-num {
+    background: #fff;
+    color: #000;
+}
+
+.sd-step.is-done .sd-step-num {
+    background: rgba(255, 255, 255, 0.1);
+    color: var(--sd-text);
+}
+
+.sd-step-num svg {
+    width: 11px;
+    height: 11px;
+}
+
+.sd-usage,
+.sd-export {
+    height: 28px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 0;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.sd-usage {
+    padding: 6px 12px 6px 8px;
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+}
+
+.sd-usage b {
+    font-weight: 500;
+    color: var(--sd-muted);
+}
+
+.sd-export {
+    padding: 6px 10px 6px 8px;
+    background: var(--sd-accent);
+    color: var(--sd-accent-ink);
+}
+
+.sd-export:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.sd-usage svg,
+.sd-export svg {
+    width: 14px;
+    height: 14px;
+}
+
+.sd-avatar {
+    width: 32px;
+    height: 32px;
+    margin-left: 6px;
+    border-radius: 999px;
+    overflow: hidden;
+    display: grid;
+    place-items: center;
+    background: var(--sd-chip);
+    border: 1.5px solid var(--sd-accent);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.sd-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+/* 页面主体 */
+.sd-page {
+    width: min(1064px, calc(100% - 48px));
+    margin: 0 auto;
+    padding: 28px 0 40px;
+}
+
+.sd-page-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 28px;
+}
+
+.sd-page-head h1 {
+    margin: 0;
+    font-size: 32px;
+    line-height: 40px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.sd-page-actions {
+    display: flex;
+    gap: 8px;
+    flex: none;
+}
+
+.sd-btn {
+    height: 40px;
+    padding: 0 18px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    border: 0;
+    border-radius: 999px;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.sd-btn svg {
+    width: 16px;
+    height: 16px;
+}
+
+.sd-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+}
+
+.sd-btn.is-accent {
+    background: var(--sd-accent);
+    color: var(--sd-accent-ink);
+}
+
+.sd-btn.is-accent-soft {
+    background: var(--sd-accent-soft);
+    color: var(--sd-accent);
+}
+
+.sd-btn.is-light {
+    background: #fff;
+    color: #000;
+}
+
+.sd-card {
+    background: var(--sd-card);
+    border: 1px solid var(--sd-line);
+    border-radius: 24px;
+    padding: 16px;
+}
+
+.sd-card h2 {
+    margin: 4px 0 16px;
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 600;
+}
+
+/* 第 1 步：剧本 */
+.sd-script-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 400px;
+    gap: 12px;
+    align-items: start;
+}
+
+.sd-editor-card {
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    position: sticky;
+    top: 69px;
+    height: calc(100vh - 57px - 24px);
+    min-height: 560px;
+}
+
+.sd-file-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 12px 16px;
+}
+
+.sd-file-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    background: linear-gradient(160deg, var(--sd-accent), color-mix(in oklab, var(--sd-accent) 55%, #000));
+    color: var(--sd-accent-ink);
+    flex: none;
+}
+
+.sd-file-icon svg {
+    width: 20px;
+    height: 20px;
+}
+
+.sd-file-meta {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1;
+}
+
+.sd-file-meta strong {
+    font-size: 14px;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.sd-file-meta small {
+    font-size: 12px;
+    color: var(--sd-muted);
+}
+
+.sd-round-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 999px;
+    border: 0;
+    display: grid;
+    place-items: center;
+    background: var(--sd-chip);
+    color: var(--sd-muted);
+    cursor: pointer;
+}
+
+.sd-round-btn:hover {
+    color: #fff;
+    background: var(--sd-chip-hover);
+}
+
+.sd-round-btn svg {
+    width: 15px;
+    height: 15px;
+}
+
+.sd-screenplay {
+    flex: 1;
+    width: 100%;
+    resize: none;
+    border: 1px solid var(--sd-line);
+    border-radius: 16px;
+    background: var(--sd-card-2);
+    color: #d9dadc;
+    padding: 32px 40px;
+    font-family: var(--sd-mono);
+    font-size: 12px;
+    line-height: 20px;
+    text-align: center;
+    outline: none;
+}
+
+.sd-screenplay:focus {
+    border-color: var(--sd-line-strong);
+}
+
+.sd-side-col {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.sd-ratio-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.sd-ratio {
+    height: 40px;
+    padding: 0 14px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--sd-chip);
+    color: var(--sd-text);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.sd-ratio:hover:not(:disabled) {
+    background: var(--sd-chip-hover);
+}
+
+.sd-ratio.is-active {
+    background: #fff;
+    color: #000;
+}
+
+.sd-ratio:disabled:not(.is-active) {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.sd-ratio-icon {
+    display: inline-block;
+    border: 1.5px solid currentColor;
+    border-radius: 2px;
+}
+
+.sd-style-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 16px;
+}
+
+.sd-style {
+    border: 0;
+    padding: 0;
+    background: none;
+    color: var(--sd-muted);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    cursor: pointer;
+    text-align: center;
+}
+
+.sd-style:disabled:not(.is-active) {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.sd-style-art {
+    position: relative;
+    aspect-ratio: 3 / 4;
+    border-radius: 12px;
+    border: 1.5px solid var(--sd-line);
+    overflow: hidden;
+    display: flex;
+    align-items: flex-end;
+    padding: 10px;
+}
+
+.sd-style-art img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.sd-style.is-active .sd-style-art {
+    border-color: var(--sd-accent);
+    box-shadow: 0 0 0 1px var(--sd-accent);
+}
+
+.sd-style-check {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 28px;
+    height: 28px;
+    margin: -14px 0 0 -14px;
+    border-radius: 999px;
+    display: grid;
+    place-items: center;
+    background: var(--sd-accent);
+    color: var(--sd-accent-ink);
+}
+
+.sd-style-check svg {
+    width: 15px;
+    height: 15px;
+}
+
+.sd-style strong {
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.sd-style.is-active strong {
+    color: #fff;
+}
+
+/* 首页 */
+.sd-home {
+    padding: 8px 0 48px;
+}
+
+.sd-home-hero {
+    display: grid;
+    grid-template-columns: minmax(0, 0.7fr) minmax(0, 1fr);
+    gap: 16px;
+    min-height: 540px;
+}
+
+.sd-home-intro,
+.sd-home-showcase {
+    border-radius: 24px;
+    border: 1px solid var(--sd-line);
+    background: var(--sd-card);
+}
+
+.sd-home-intro {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 44px 28px 28px;
+    text-align: center;
+}
+
+.sd-home-mark {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    line-height: 0.9;
+    font-family: var(--studio-display, inherit);
+    font-weight: 800;
+    font-size: 54px;
+    letter-spacing: -0.02em;
+}
+
+.sd-home-mark small {
+    margin-top: 8px;
+    font-size: 12px;
+    letter-spacing: 0.32em;
+    color: var(--sd-accent);
+}
+
+.sd-home-intro > p {
+    max-width: 360px;
+    margin: 20px 0 28px;
+    font-size: 15px;
+    line-height: 22px;
+    color: var(--sd-muted);
+}
+
+.sd-dropzone {
+    width: 100%;
+    flex: 1;
+    min-height: 200px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border: 1.5px dashed var(--sd-line-strong);
+    border-radius: 18px;
+    background: var(--sd-card-2);
+    color: var(--sd-muted);
+    font-size: 13px;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+}
+
+.sd-dropzone strong {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--sd-text);
+}
+
+.sd-dropzone:hover,
+.sd-dropzone.is-dragging {
+    border-color: var(--sd-accent);
+    background: color-mix(in oklab, var(--sd-accent) 6%, var(--sd-card-2));
+}
+
+.sd-dropzone-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 999px;
+    display: grid;
+    place-items: center;
+    background: var(--sd-chip);
+    color: var(--sd-text);
+    margin-bottom: 4px;
+}
+
+.sd-dropzone-icon svg {
+    width: 20px;
+    height: 20px;
+}
+
+.sd-home-or {
+    width: 100%;
+    margin: 16px 0 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--sd-faint);
+    font-size: 12px;
+}
+
+.sd-home-or::before,
+.sd-home-or::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--sd-line);
+}
+
+.sd-home-alt {
+    width: 100%;
+    height: 40px;
+    display: grid;
+    place-items: center;
+    border-radius: 10px;
+    background: var(--sd-chip);
+    color: var(--sd-text);
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.sd-home-alt:hover {
+    background: var(--sd-chip-hover);
+}
+
+.sd-home-showcase {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 14px;
+    padding: 40px;
+    background:
+        radial-gradient(circle at 1px 1px, rgba(255, 255, 255, 0.07) 1px, transparent 0) 0 0 / 22px 22px,
+        var(--sd-card);
+}
+
+.sd-showcase-step {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 18px 20px;
+    border-radius: 16px;
+    background: var(--sd-card-2);
+    border: 1px solid var(--sd-line);
+}
+
+.sd-showcase-step > span {
+    width: 34px;
+    height: 34px;
+    border-radius: 999px;
+    display: grid;
+    place-items: center;
+    background: var(--sd-accent);
+    color: var(--sd-accent-ink);
+    font-weight: 700;
+    flex: none;
+}
+
+.sd-showcase-step strong {
+    display: block;
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.sd-showcase-step small {
+    font-size: 13px;
+    color: var(--sd-muted);
+}
+
+.sd-home-projects {
+    margin-top: 56px;
+}
+
+.sd-tabs {
+    display: inline-flex;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 14px;
+    background: var(--sd-card);
+    border: 1px solid var(--sd-line);
+    margin-bottom: 20px;
+}
+
+.sd-tab {
+    height: 32px;
+    padding: 0 12px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--sd-muted);
+}
+
+.sd-tab.is-active {
+    background: var(--sd-chip);
+    color: #fff;
+}
+
+.sd-tab svg {
+    width: 14px;
+    height: 14px;
+}
+
+.sd-empty {
+    border-radius: 24px;
+    border: 1px solid var(--sd-line);
+    background: var(--sd-card);
+    padding: 64px 24px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+}
+
+.sd-empty-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 999px;
+    display: grid;
+    place-items: center;
+    background: var(--sd-chip);
+    margin-bottom: 18px;
+}
+
+.sd-empty-icon svg {
+    width: 20px;
+    height: 20px;
+}
+
+.sd-empty strong {
+    font-size: 17px;
+    font-weight: 600;
+}
+
+.sd-empty p {
+    margin: 8px 0 22px;
+    color: var(--sd-muted);
+    font-size: 14px;
+}
+
+.sd-project-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 16px;
+}
+
+.sd-project-card {
+    position: relative;
+}
+
+.sd-project-link {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    color: var(--sd-text);
+}
+
+.sd-project-poster {
+    aspect-ratio: 3 / 4;
+    border-radius: 16px;
+    border: 1px solid var(--sd-line);
+    overflow: hidden;
+    display: grid;
+    place-items: center;
+    color: rgba(255, 255, 255, 0.35);
+    margin-bottom: 4px;
+}
+
+.sd-project-poster img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.sd-project-poster svg {
+    width: 32px;
+    height: 32px;
+}
+
+.sd-project-link:hover .sd-project-poster {
+    border-color: var(--sd-line-strong);
+}
+
+.sd-project-link strong {
+    font-size: 14px;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.sd-project-link small {
+    font-size: 12px;
+    color: var(--sd-muted);
+}
+
+.sd-icon-btn {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 30px;
+    height: 30px;
+    border: 0;
+    border-radius: 999px;
+    display: grid;
+    place-items: center;
+    background: rgba(0, 0, 0, 0.55);
+    color: #fff;
+    opacity: 0;
+    cursor: pointer;
+}
+
+.sd-project-card:hover .sd-icon-btn,
+.sd-icon-btn:focus-visible {
+    opacity: 1;
+}
+
+.sd-icon-btn svg {
+    width: 14px;
+    height: 14px;
+}
+
+@media (max-width: 1100px) {
+    .sd-script-grid,
+    .sd-home-hero {
+        grid-template-columns: 1fr;
+    }
+    .sd-editor-card {
+        height: 70vh;
+    }
+    .sd-editor-card {
+        position: static;
+    }
+    .sd-style-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .sd-header {
+        grid-template-columns: auto 1fr auto;
+    }
+    .sd-stepper {
+        justify-content: center;
+    }
+}
+
+/* 第 1 步：分析 */
+.sd-head-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.sd-head-title h1 {
+    margin-right: 6px;
+}
+
+.sd-head-title h1.is-muted {
+    color: var(--sd-muted);
+}
+
+.sd-chip {
+    height: 28px;
+    padding: 0 10px;
+    display: inline-flex;
+    align-items: center;
+    border-radius: 999px;
+    background: var(--sd-chip);
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.sd-btn.is-dark {
+    background: var(--sd-chip);
+    color: #fff;
+}
+
+.sd-progress-card {
+    padding: 16px 16px 18px;
+    margin-bottom: 16px;
+}
+
+.sd-progress-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 14px;
+    font-size: 14px;
+}
+
+.sd-progress-top strong {
+    font-weight: 600;
+}
+
+.sd-progress-top span {
+    color: var(--sd-muted);
+}
+
+.sd-progress-track {
+    height: 10px;
+    border-radius: 999px;
+    background: var(--sd-chip);
+    overflow: hidden;
+}
+
+.sd-progress-fill {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, color-mix(in oklab, var(--sd-accent) 45%, #000), var(--sd-accent));
+    transition: width 0.6s ease;
+}
+
+.sd-progress-fill.is-running {
+    background-size: 200% 100%;
+    background-image: linear-gradient(90deg, color-mix(in oklab, var(--sd-accent) 45%, #000), var(--sd-accent), color-mix(in oklab, var(--sd-accent) 45%, #000));
+    animation: sd-flow 2.4s linear infinite;
+}
+
+.sd-progress-fill.is-failed {
+    background: #5a5c61;
+}
+
+@keyframes sd-flow {
+    to {
+        background-position: -200% 0;
+    }
+}
+
+.sd-analysis-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 320px;
+    gap: 16px;
+    align-items: start;
+}
+
+.sd-analysis-main {
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.sd-subtabs {
+    display: flex;
+    gap: 6px;
+    padding: 8px 8px 6px;
+}
+
+.sd-subtab {
+    height: 32px;
+    padding: 0 12px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--sd-muted);
+}
+
+.sd-subtab.is-active {
+    background: var(--sd-chip);
+    color: #fff;
+}
+
+.sd-subtab svg {
+    width: 14px;
+    height: 14px;
+}
+
+.sd-block {
+    background: var(--sd-card-2);
+    border-radius: 16px;
+    padding: 16px;
+}
+
+.sd-block-head {
+    font-size: 13px;
+    color: var(--sd-muted);
+    margin-bottom: 12px;
+}
+
+.sd-block-head span {
+    margin-left: 4px;
+}
+
+.sd-teaser {
+    margin: 0;
+    font-size: 19px;
+    line-height: 26px;
+    font-weight: 500;
+}
+
+.sd-teaser.is-waiting {
+    color: var(--sd-faint);
+}
+
+.sd-tag-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 18px;
+}
+
+.sd-tag {
+    height: 32px;
+    padding: 0 12px;
+    display: inline-flex;
+    align-items: center;
+    border-radius: 999px;
+    background: var(--sd-chip);
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.sd-script-preview {
+    margin: 0;
+    max-height: 168px;
+    overflow: hidden;
+    font-family: var(--sd-mono);
+    font-size: 11px;
+    line-height: 18px;
+    color: #c9cacd;
+    text-align: center;
+    white-space: pre-wrap;
+    -webkit-mask-image: linear-gradient(#000 60%, transparent);
+    mask-image: linear-gradient(#000 60%, transparent);
+}
+
+.sd-entity-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 22px;
+}
+
+.sd-entity {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.sd-entity-mark {
+    width: 40px;
+    height: 40px;
+    border-radius: 999px;
+    display: grid;
+    place-items: center;
+    background: var(--sd-chip);
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.sd-entity-mark.is-square {
+    width: auto;
+    min-width: 44px;
+    padding: 0 10px;
+    border-radius: 10px;
+}
+
+.sd-checklist {
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    position: sticky;
+    top: 69px;
+}
+
+.sd-check {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--sd-muted);
+}
+
+.sd-check.is-done,
+.sd-check.is-running {
+    color: #fff;
+}
+
+.sd-check-dot {
+    width: 20px;
+    height: 20px;
+    border-radius: 999px;
+    display: grid;
+    place-items: center;
+    border: 1.5px dashed var(--sd-faint);
+    flex: none;
+}
+
+.sd-check.is-done .sd-check-dot {
+    border: 0;
+    background: var(--sd-accent);
+    color: var(--sd-accent-ink);
+}
+
+.sd-check.is-running .sd-check-dot {
+    border-style: solid;
+    border-color: transparent;
+}
+
+.sd-check-dot svg {
+    width: 12px;
+    height: 12px;
+}
+
+.sd-check.is-running .sd-check-dot svg {
+    width: 18px;
+    height: 18px;
+    color: var(--sd-accent);
+}
+
+.sd-check-note {
+    margin: 4px 0 0;
+    padding-top: 14px;
+    border-top: 1px solid var(--sd-line);
+    font-size: 13px;
+    line-height: 19px;
+    color: var(--sd-muted);
+}
+
+@media (max-width: 1100px) {
+    .sd-analysis-grid {
+        grid-template-columns: 1fr;
+    }
+    .sd-checklist {
+        position: static;
+    }
+}

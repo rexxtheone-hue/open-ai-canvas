@@ -122,6 +122,7 @@ func Models() []any {
 		&model.StudioChatSession{},
 		&model.StudioChatMessage{},
 		&model.StudioStory{},
+		&model.ShortDramaProject{},
 		&model.StudioScene{},
 		&model.StudioShot{},
 		&model.StudioShotVersion{},

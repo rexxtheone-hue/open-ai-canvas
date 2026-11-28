@@ -9,3 +9,5 @@ type (
 	DramaQuoteInput   = app.DramaQuoteInput
 	WorkflowBatchItem = app.WorkflowBatchItem
 )
+
+type ShortDramaProjectInput = app.ShortDramaProjectInput

@@ -1,0 +1,530 @@
+package app
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"strings"
+	"sync"
+	"time"
+
+	"yingce/backend/internal/model"
+)
+
+// Short Drama Studio 的剧本分析：服务器上的 agent 照 short-drama 说明书（与 MCP /short-drama 同一份）
+// 做第 1 步「plan」，在用户沙盒里写 plan.json 并跑 check.py，直到 plan 检查通过。
+
+const (
+	shortDramaAgentMaxRounds   = 140
+	shortDramaAgentToolOutMax  = 12000
+	shortDramaAnalysisTimeout  = 40 * time.Minute
+	shortDramaAgentCallTimeout = 6 * time.Minute
+)
+
+type ShortDramaStep struct {
+	Key    string `json:"key"`
+	Label  string `json:"label"`
+	Status string `json:"status"`
+}
+
+type ShortDramaOverview struct {
+	Teaser     string   `json:"teaser,omitempty"`
+	Genre      string   `json:"genre,omitempty"`
+	Tone       string   `json:"tone,omitempty"`
+	Tropes     []string `json:"tropes,omitempty"`
+	Setting    string   `json:"setting,omitempty"`
+	TimePeriod string   `json:"timePeriod,omitempty"`
+}
+
+type ShortDramaAnalysis struct {
+	Status     string             `json:"status"`
+	Steps      []ShortDramaStep   `json:"steps"`
+	Overview   ShortDramaOverview `json:"overview"`
+	Folder     string             `json:"folder,omitempty"`
+	Note       string             `json:"note,omitempty"`
+	Error      string             `json:"error,omitempty"`
+	Model      string             `json:"model,omitempty"`
+	StartedAt  time.Time          `json:"startedAt"`
+	FinishedAt *time.Time         `json:"finishedAt,omitempty"`
+	Rounds     int                `json:"rounds"`
+}
+
+type ShortDramaState struct {
+	Analysis *ShortDramaAnalysis `json:"analysis,omitempty"`
+	Plan     json.RawMessage     `json:"plan,omitempty"`
+}
+
+var shortDramaAnalysisSteps = []ShortDramaStep{
+	{Key: "read", Label: "读完整个剧本"},
+	{Key: "split", Label: "切成一集"},
+	{Key: "scenes", Label: "找出每一场"},
+	{Key: "staging", Label: "补上走位和细节"},
+	{Key: "catalog", Label: "列出角色、地点和道具"},
+	{Key: "check", Label: "检查计划"},
+}
+
+var shortDramaRuns sync.Map // projectID -> context.CancelFunc
+
+func readShortDramaState(item *model.ShortDramaProject) ShortDramaState {
+	var state ShortDramaState
+	if strings.TrimSpace(item.StateJSON) != "" {
+		_ = json.Unmarshal([]byte(item.StateJSON), &state)
+	}
+	return state
+}
+
+func (s *Service) saveShortDramaState(item *model.ShortDramaProject, state ShortDramaState) error {
+	raw, err := json.Marshal(state)
+	if err != nil {
+		return err
+	}
+	item.StateJSON = string(raw)
+	item.UpdatedAt = time.Now().UTC()
+	return s.repo.SaveShortDramaProject(item)
+}
+
+// StartShortDramaAnalysis 开始分析剧本：锁住剧本、比例和画风，后台跑 agent。
+func (s *Service) StartShortDramaAnalysis(user *model.User, id string) (ShortDramaProjectView, error) {
+	item, err := s.repo.ShortDramaProject(user.ID, strings.TrimSpace(id))
+	if err != nil {
+		return ShortDramaProjectView{}, err
+	}
+	if item == nil {
+		return ShortDramaProjectView{}, NotFound("项目不存在")
+	}
+	if item.Status == "analyzing" {
+		return shortDramaView(item), nil
+	}
+	if item.Status != "draft" && item.Status != "analysis_failed" {
+		return ShortDramaProjectView{}, BadAuthRequest("这个剧本已经分析过了")
+	}
+	if strings.TrimSpace(item.ScriptText) == "" {
+		return ShortDramaProjectView{}, BadAuthRequest("剧本是空的")
+	}
+	if _, _, err := s.shortDramaAgentModel(); err != nil {
+		return ShortDramaProjectView{}, err
+	}
+	steps := make([]ShortDramaStep, len(shortDramaAnalysisSteps))
+	copy(steps, shortDramaAnalysisSteps)
+	for i := range steps {
+		steps[i].Status = "waiting"
+	}
+	steps[0].Status = "running"
+	state := readShortDramaState(item)
+	state.Analysis = &ShortDramaAnalysis{Status: "running", Steps: steps, StartedAt: time.Now().UTC()}
+	state.Plan = nil
+	item.Status = "analyzing"
+	if err := s.saveShortDramaState(item, state); err != nil {
+		return ShortDramaProjectView{}, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), shortDramaAnalysisTimeout)
+	shortDramaRuns.Store(item.ID, cancel)
+	go func(projectID string, user model.User) {
+		defer cancel()
+		defer shortDramaRuns.Delete(projectID)
+		s.runShortDramaAnalysis(ctx, &user, projectID)
+	}(item.ID, *user)
+	return shortDramaView(item), nil
+}
+
+// StopShortDramaAnalysis 停止分析，项目回到可以重新分析的状态。
+func (s *Service) StopShortDramaAnalysis(userID, id string) (ShortDramaProjectView, error) {
+	item, err := s.repo.ShortDramaProject(userID, strings.TrimSpace(id))
+	if err != nil {
+		return ShortDramaProjectView{}, err
+	}
+	if item == nil {
+		return ShortDramaProjectView{}, NotFound("项目不存在")
+	}
+	if cancel, ok := shortDramaRuns.Load(item.ID); ok {
+		cancel.(context.CancelFunc)()
+	}
+	if item.Status == "analyzing" {
+		state := readShortDramaState(item)
+		if state.Analysis != nil {
+			now := time.Now().UTC()
+			state.Analysis.Status = "stopped"
+			state.Analysis.FinishedAt = &now
+		}
+		item.Status = "analysis_failed"
+		if err := s.saveShortDramaState(item, state); err != nil {
+			return ShortDramaProjectView{}, err
+		}
+	}
+	return shortDramaView(item), nil
+}
+
+// RecoverShortDramaRuns 在服务启动时把上次没跑完的分析标成中断，让用户可以重新开始。
+func (s *Service) RecoverShortDramaRuns() {
+	items, err := s.repo.ShortDramaProjectsByStatus("analyzing")
+	if err != nil {
+		return
+	}
+	for i := range items {
+		item := &items[i]
+		state := readShortDramaState(item)
+		if state.Analysis != nil {
+			now := time.Now().UTC()
+			state.Analysis.Status = "failed"
+			state.Analysis.Error = "服务重启，分析中断了，请重新分析"
+			state.Analysis.FinishedAt = &now
+		}
+		item.Status = "analysis_failed"
+		_ = s.saveShortDramaState(item, state)
+	}
+}
+
+func (s *Service) updateShortDramaAnalysis(projectID, userID string, change func(*ShortDramaState, *model.ShortDramaProject)) {
+	item, err := s.repo.ShortDramaProject(userID, projectID)
+	if err != nil || item == nil {
+		return
+	}
+	state := readShortDramaState(item)
+	if state.Analysis == nil {
+		return
+	}
+	change(&state, item)
+	if err := s.saveShortDramaState(item, state); err != nil {
+		slog.Warn("short drama state save failed", "project", projectID, "error", err)
+	}
+}
+
+func (s *Service) failShortDramaAnalysis(projectID, userID, message string) {
+	s.updateShortDramaAnalysis(projectID, userID, func(state *ShortDramaState, item *model.ShortDramaProject) {
+		if state.Analysis.Status != "running" {
+			return
+		}
+		now := time.Now().UTC()
+		state.Analysis.Status = "failed"
+		state.Analysis.Error = message
+		state.Analysis.FinishedAt = &now
+		item.Status = "analysis_failed"
+	})
+}
+
+// shortDramaAgentModel 优先用 Claude Sonnet 5.5，其次其他 Sonnet / Opus。
+func (s *Service) shortDramaAgentModel() (*model.ModelChannel, *model.ChannelModel, error) {
+	channels, err := s.repo.SystemChannels(false)
+	if err != nil {
+		return nil, nil, err
+	}
+	rank := func(key string) int {
+		key = strings.ToLower(key)
+		switch {
+		case strings.Contains(key, "sonnet-5-5"):
+			return 0
+		case strings.Contains(key, "sonnet"):
+			return 1
+		case strings.Contains(key, "opus"):
+			return 2
+		default:
+			return 9
+		}
+	}
+	var bestChannel *model.ModelChannel
+	var bestModel *model.ChannelModel
+	for index := range channels {
+		channel := &channels[index]
+		if !channel.Enabled || strings.TrimSpace(channel.BaseURL) == "" || strings.TrimSpace(channel.APIKey) == "" {
+			continue
+		}
+		models, err := s.repo.ChannelModels(channel.ID, false)
+		if err != nil {
+			continue
+		}
+		for modelIndex := range models {
+			candidate := &models[modelIndex]
+			if !candidate.Enabled || candidate.Capability != "text" || rank(candidate.ModelKey) > 2 {
+				continue
+			}
+			if bestModel == nil || rank(candidate.ModelKey) < rank(bestModel.ModelKey) {
+				bestChannel, bestModel = channel, candidate
+			}
+		}
+	}
+	if bestModel == nil {
+		return nil, nil, BadAuthRequest("剧本分析还没有可用的 Claude 模型，请联系管理员")
+	}
+	return bestChannel, bestModel, nil
+}
+
+func shortDramaFolder(projectID string) string {
+	id := strings.ToLower(projectID)
+	if len(id) > 10 {
+		id = id[:10]
+	}
+	return "~/short-drama/web-" + id
+}
+
+func shortDramaStyleKind(style string) string {
+	switch style {
+	case "anime", "painted_25d", "classic_2d", "painterly_2d":
+		return "2D animation"
+	case "furry", "classic_3d", "painterly_3d", "cgi", "noir_3d":
+		return "3D animation"
+	default:
+		return "live action"
+	}
+}
+
+func shortDramaAnalysisPrompt(item *model.ShortDramaProject, folder string) string {
+	return fmt.Sprintf(`You are running inside OmniMuse Short Drama Studio, a web app. There is no chat: nobody reads your text and nobody answers questions. Work only through the tools.
+
+The user already made every choice on the web page:
+- Title: %q (keep it unless the script states its own title).
+- Look: style_id %q, style %q.
+- Aspect ratio %s. Quality "480p". Edit kinds: ["montage", "screen_text", "subtitles"]. No music.
+- Mode: full auto, episode 1 only.
+
+Your task now is ONLY the plan (step 0's script save and folder, then "1. The plan") from the Short Drama manual below:
+1. The user's script is already in the sandbox at %s/script.user.txt (word for word as uploaded). Use the project folder %s (it exists). Save script.txt and script.full.txt from it as the manual says.
+2. Load the references you need with read_reference (script, pictures, clips, styles) before writing the plan.
+3. Write plan.json in %s and run check.py plan until it prints OK. Fill characters, locations, props, scenes, states, left_out, hook and outline the clips, exactly as the manual and references define.
+4. Unclear ages stay null (protected); never invent an age. Do not ask anything.
+5. Do NOT: run the vision test, quote prices, write plan_shown, generate any picture, clip or audio, or show anything to the user.
+
+Report progress with report_progress as you go: "read" after you have read the people, places and props (include the overview: a two-sentence teaser written for a viewer, genre, tone, tropes, setting and time period), "split" after you cut the episode, "scenes" after the scenes are found, "staging" after the staging is written, "catalog" after characters, locations and props are in plan.json, "check" when check.py plan prints OK. Then call finish.
+
+Write the teaser and notes in the language of the script.`,
+		item.Title, item.Style, shortDramaStyleKind(item.Style), item.AspectRatio, folder, folder, folder)
+}
+
+func shortDramaAgentTools() []map[string]interface{} {
+	tool := func(name, description string, properties map[string]any, required []string) map[string]interface{} {
+		parameters := map[string]any{"type": "object", "properties": properties}
+		if len(required) > 0 {
+			parameters["required"] = required
+		}
+		return map[string]interface{}{"type": "function", "function": map[string]any{"name": name, "description": description, "parameters": parameters}}
+	}
+	return []map[string]interface{}{
+		tool("sandbox_exec", "Run a bash command in the user's cloud Linux sandbox (/home/user). The short-drama scripts are at $HF_WORKFLOWS/short-drama/scripts. Write files with quoted heredocs. Foreground commands time out after timeout_seconds (max 120); for longer work set background true and poll the returned log and status files.", map[string]any{
+			"command":         map[string]any{"type": "string"},
+			"timeout_seconds": map[string]any{"type": "integer", "minimum": 1, "maximum": 120},
+			"background":      map[string]any{"type": "boolean"},
+		}, []string{"command"}),
+		tool("read_reference", "Read a file of the short-drama manual bundle, e.g. references/script.md, references/pictures.md, references/clips.md, references/styles.md.", map[string]any{
+			"path": map[string]any{"type": "string"},
+		}, []string{"path"}),
+		tool("report_progress", "Tell the web page which step is done. step is one of read, split, scenes, staging, catalog, check. Give the overview with step read.", map[string]any{
+			"step": map[string]any{"type": "string", "enum": []string{"read", "split", "scenes", "staging", "catalog", "check"}},
+			"note": map[string]any{"type": "string", "description": "One short line about what was decided (shown to the user)."},
+			"overview": map[string]any{"type": "object", "properties": map[string]any{
+				"teaser": map[string]any{"type": "string"}, "genre": map[string]any{"type": "string"}, "tone": map[string]any{"type": "string"},
+				"tropes": map[string]any{"type": "array", "items": map[string]any{"type": "string"}}, "setting": map[string]any{"type": "string"}, "time_period": map[string]any{"type": "string"},
+			}},
+		}, []string{"step"}),
+		tool("finish", "Call once check.py plan prints OK and the step check was reported.", map[string]any{
+			"summary": map[string]any{"type": "string"},
+		}, nil),
+	}
+}
+
+func clipAgentToolOutput(text string) string {
+	if len(text) <= shortDramaAgentToolOutMax {
+		return text
+	}
+	return "…(earlier output cut)\n" + text[len(text)-shortDramaAgentToolOutMax:]
+}
+
+func (s *Service) runShortDramaAnalysis(ctx context.Context, user *model.User, projectID string) {
+	defer func() {
+		if r := recover(); r != nil {
+			slog.Error("short drama analysis panic", "project", projectID, "panic", r)
+			s.failShortDramaAnalysis(projectID, user.ID, "分析出错了，请重新分析")
+		}
+	}()
+	item, err := s.repo.ShortDramaProject(user.ID, projectID)
+	if err != nil || item == nil {
+		return
+	}
+	folder := shortDramaFolder(projectID)
+	encoded := base64.StdEncoding.EncodeToString([]byte(item.ScriptText))
+	setup := fmt.Sprintf("mkdir -p %s && echo %s | base64 -d > %s/script.user.txt && wc -l %s/script.user.txt", folder, encoded, folder, folder)
+	if _, err := s.SandboxExec(ctx, user, SandboxExecInput{Command: setup, TimeoutSeconds: 60}); err != nil {
+		s.failShortDramaAnalysis(projectID, user.ID, "沙盒开不起来："+err.Error())
+		return
+	}
+	manual, err := s.WorkflowInstructions("short-drama")
+	if err != nil {
+		s.failShortDramaAnalysis(projectID, user.ID, "读不到 short-drama 说明书")
+		return
+	}
+	channel, channelModel, err := s.shortDramaAgentModel()
+	if err != nil {
+		s.failShortDramaAnalysis(projectID, user.ID, err.Error())
+		return
+	}
+	config, err := s.resolveProviderConfig(providerConfig{ChannelID: channel.ID, ChannelModelKey: channelModel.ModelKey})
+	if err != nil {
+		s.failShortDramaAnalysis(projectID, user.ID, err.Error())
+		return
+	}
+	s.updateShortDramaAnalysis(projectID, user.ID, func(state *ShortDramaState, _ *model.ShortDramaProject) {
+		state.Analysis.Folder = folder
+		state.Analysis.Model = channelModel.ModelKey
+	})
+	system := shortDramaAnalysisPrompt(item, folder) + "\n\n---\n\n# The Short Drama manual\n\n" + manual.Content
+	messages := []map[string]interface{}{{"role": "user", "content": "Start. The script is saved; make the plan."}}
+	stream := true
+	finished := false
+	for round := 0; round < shortDramaAgentMaxRounds && !finished; round++ {
+		if ctx.Err() != nil {
+			return
+		}
+		callCtx, cancel := context.WithTimeout(ctx, shortDramaAgentCallTimeout)
+		callCtx = context.WithValue(callCtx, providerAnalyticsKey{}, providerAnalyticsContext{
+			Service: s, Billing: s.taskBilling(), UserID: user.ID, ChannelID: channel.ID, Capability: "text",
+			Operation: "short_drama_analysis", Model: channelModel.ModelKey, ProxyURL: channel.ProxyURL,
+		})
+		callCtx = withProtocolRegistry(callCtx, s.protocolRegistry())
+		canonical := &canonicalAgentRequest{Messages: messages, Tools: shortDramaAgentTools(), ToolChoice: "auto", SystemPrompt: system, PromptCacheKey: "short-drama-analysis"}
+		result, err := runAgentToolTask(callCtx, canvasGenerationInput{
+			Mode: "text", Config: config, Metadata: map[string]interface{}{},
+			AgentRequests: &agentToolRequests{Canonical: canonical},
+			TextOptions:   canvasTextOptions{Stream: &stream, MaxOutputTokens: 32000},
+		})
+		cancel()
+		if err != nil {
+			if ctx.Err() != nil {
+				return
+			}
+			slog.Warn("short drama analysis model call failed", "project", projectID, "round", round, "error", err)
+			s.failShortDramaAnalysis(projectID, user.ID, "分析模型暂时出错，请稍后重新分析")
+			return
+		}
+		text, _ := result["text"].(string)
+		calls := helpAssistantCalls(result["toolCalls"])
+		if len(calls) == 0 {
+			messages = append(messages, map[string]interface{}{"role": "assistant", "content": text})
+			messages = append(messages, map[string]interface{}{"role": "user", "content": "Nobody reads text here. Continue with the tools, and call finish once check.py plan prints OK."})
+			continue
+		}
+		assistant := map[string]interface{}{"role": "assistant", "content": text}
+		toolCalls := make([]interface{}, 0, len(calls))
+		for _, call := range calls {
+			toolCalls = append(toolCalls, map[string]interface{}{"id": call.ID, "type": "function", "function": map[string]interface{}{"name": call.Function.Name, "arguments": call.Function.Arguments}})
+		}
+		assistant["tool_calls"] = toolCalls
+		messages = append(messages, assistant)
+		for _, call := range calls {
+			output, done := s.runShortDramaTool(ctx, user, projectID, call.Function.Name, call.Function.Arguments)
+			if done {
+				finished = true
+			}
+			messages = append(messages, map[string]interface{}{"role": "tool", "tool_call_id": call.ID, "content": clipAgentToolOutput(output)})
+		}
+		s.updateShortDramaAnalysis(projectID, user.ID, func(state *ShortDramaState, _ *model.ShortDramaProject) {
+			state.Analysis.Rounds = round + 1
+		})
+	}
+	if !finished {
+		s.failShortDramaAnalysis(projectID, user.ID, "分析没有在限定步数内完成，请重新分析")
+		return
+	}
+	raw, err := s.ReadSandboxFile(ctx, user, folder+"/plan.json", 4<<20)
+	if err != nil || !json.Valid(raw) {
+		s.failShortDramaAnalysis(projectID, user.ID, "读不到分析结果 plan.json")
+		return
+	}
+	s.updateShortDramaAnalysis(projectID, user.ID, func(state *ShortDramaState, item *model.ShortDramaProject) {
+		now := time.Now().UTC()
+		state.Plan = json.RawMessage(raw)
+		state.Analysis.Status = "completed"
+		state.Analysis.FinishedAt = &now
+		for i := range state.Analysis.Steps {
+			state.Analysis.Steps[i].Status = "done"
+		}
+		item.Status = "analyzed"
+		var plan struct {
+			Title string `json:"title"`
+		}
+		if json.Unmarshal(raw, &plan) == nil && strings.TrimSpace(plan.Title) != "" {
+			item.Title = strings.TrimSpace(plan.Title)
+		}
+	})
+}
+
+func (s *Service) runShortDramaTool(ctx context.Context, user *model.User, projectID, name, arguments string) (string, bool) {
+	switch name {
+	case "sandbox_exec":
+		var in struct {
+			Command        string `json:"command"`
+			TimeoutSeconds int    `json:"timeout_seconds"`
+			Background     bool   `json:"background"`
+		}
+		if err := json.Unmarshal([]byte(arguments), &in); err != nil || strings.TrimSpace(in.Command) == "" {
+			return "error: command is required", false
+		}
+		res, err := s.SandboxExec(ctx, user, SandboxExecInput{Command: in.Command, TimeoutSeconds: in.TimeoutSeconds, Background: in.Background})
+		if err != nil {
+			return "error: " + err.Error(), false
+		}
+		raw, _ := json.Marshal(res)
+		return string(raw), false
+	case "read_reference":
+		var in struct {
+			Path string `json:"path"`
+		}
+		if err := json.Unmarshal([]byte(arguments), &in); err != nil {
+			return "error: path is required", false
+		}
+		file, err := s.WorkflowBundleFile("short-drama", strings.TrimSpace(in.Path), false)
+		if err != nil {
+			return "error: " + err.Error(), false
+		}
+		if file.Kind != "file" {
+			raw, _ := json.Marshal(file)
+			return string(raw), false
+		}
+		return file.Content, false
+	case "report_progress":
+		var in struct {
+			Step     string `json:"step"`
+			Note     string `json:"note"`
+			Overview *struct {
+				Teaser     string   `json:"teaser"`
+				Genre      string   `json:"genre"`
+				Tone       string   `json:"tone"`
+				Tropes     []string `json:"tropes"`
+				Setting    string   `json:"setting"`
+				TimePeriod string   `json:"time_period"`
+			} `json:"overview"`
+		}
+		if err := json.Unmarshal([]byte(arguments), &in); err != nil {
+			return "error: " + err.Error(), false
+		}
+		s.updateShortDramaAnalysis(projectID, user.ID, func(state *ShortDramaState, _ *model.ShortDramaProject) {
+			index := -1
+			for i, step := range state.Analysis.Steps {
+				if step.Key == in.Step {
+					index = i
+				}
+			}
+			if index < 0 {
+				return
+			}
+			for i := range state.Analysis.Steps {
+				switch {
+				case i <= index:
+					state.Analysis.Steps[i].Status = "done"
+				case i == index+1:
+					state.Analysis.Steps[i].Status = "running"
+				}
+			}
+			if note := strings.TrimSpace(in.Note); note != "" {
+				state.Analysis.Note = note
+			}
+			if in.Overview != nil {
+				state.Analysis.Overview = ShortDramaOverview{Teaser: in.Overview.Teaser, Genre: in.Overview.Genre, Tone: in.Overview.Tone, Tropes: in.Overview.Tropes, Setting: in.Overview.Setting, TimePeriod: in.Overview.TimePeriod}
+			}
+		})
+		return "ok", false
+	case "finish":
+		return "ok", true
+	default:
+		return "error: unknown tool " + name, false
+	}
+}
