@@ -280,7 +280,8 @@ func openAPIModelFromCatalog(channel PublicChannelCatalog, m PublicChannelModel)
 	return result
 }
 
-func (s *Service) openAPICatalog(ctx context.Context) ([]OpenAPIModel, error) {
+// openAPICatalog 列出开放接口的模型；withProcessing 为 true 时也包含只做视频处理（抠像、配音效等）的模型。
+func (s *Service) openAPICatalog(ctx context.Context, withProcessing bool) ([]OpenAPIModel, error) {
 	catalog, err := s.ModelCatalogForTenant(TenantFromContext(ctx).ID, nil)
 	if err != nil {
 		return nil, err
@@ -289,7 +290,7 @@ func (s *Service) openAPICatalog(ctx context.Context) ([]OpenAPIModel, error) {
 	for _, channel := range catalog.Channels {
 		for _, m := range channel.Models {
 			kind := normalizeCapability(m.Capability)
-			if !m.Available || (kind != "image" && kind != "video" && kind != "audio") || openAPIProcessingOnly(m) {
+			if !m.Available || (kind != "image" && kind != "video" && kind != "audio") || !withProcessing && openAPIProcessingOnly(m) {
 				continue
 			}
 			models = append(models, openAPIModelFromCatalog(channel, m))
@@ -304,7 +305,7 @@ func (s *Service) OpenAPIModels(ctx context.Context, kind string) ([]OpenAPIMode
 	if kind != "" && kind != "image" && kind != "video" && kind != "audio" {
 		return nil, BadAuthRequest("kind 只能是 image、video 或 audio")
 	}
-	models, err := s.openAPICatalog(ctx)
+	models, err := s.openAPICatalog(ctx, false)
 	if err != nil {
 		return nil, err
 	}
@@ -323,7 +324,7 @@ func (s *Service) openAPIModel(ctx context.Context, id string) (*OpenAPIModel, e
 	if id == "" {
 		return nil, BadAuthRequest("请指定模型（model），可先查询模型列表")
 	}
-	models, err := s.openAPICatalog(ctx)
+	models, err := s.openAPICatalog(ctx, true)
 	if err != nil {
 		return nil, err
 	}
