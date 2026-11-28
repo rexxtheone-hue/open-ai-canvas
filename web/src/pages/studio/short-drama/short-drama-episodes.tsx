@@ -686,13 +686,13 @@ export function ShortDramaEpisodesStep({ project, onChange, onEditInChat }: { pr
                                     自动剪辑
                                     <Sparkles aria-hidden />
                                 </button>
-                            ) : (
-                                <button type="button" className="sd-btn is-small is-accent" disabled={acting || !pending.length || !pendingCost} onClick={generateAll}>
+                            ) : pending.length ? (
+                                <button type="button" className="sd-btn is-small is-accent" disabled={acting || !pendingCost} onClick={generateAll}>
                                     全部生成
                                     <Sparkles aria-hidden />
                                     {money(pendingCost)}
                                 </button>
-                            )}
+                            ) : null}
                             {allDone ? (
                                 <button type="button" className="sd-btn is-small is-dark" disabled={editing} onClick={download}>
                                     <Download aria-hidden />

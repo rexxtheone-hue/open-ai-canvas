@@ -33,7 +33,7 @@ function RatioIcon({ ratio }: { ratio: string }) {
     return <span className="sd-ratio-icon" style={{ width: Math.max(6, w * scale), height: Math.max(6, h * scale) }} aria-hidden />;
 }
 
-function Header({ project, step, onExport }: { project: ShortDramaProject; step: string; onExport: () => void }) {
+function Header({ project, step, reached, onStep, onExport }: { project: ShortDramaProject; step: string; reached: number; onStep: (id: string) => void; onExport: () => void }) {
     const user = useUserStore((state) => state.user);
     const style = shortDramaStyle(project.style);
     const current = STEPS.findIndex((item) => item.id === step);
@@ -62,10 +62,16 @@ function Header({ project, step, onExport }: { project: ShortDramaProject; step:
                 {STEPS.map((item, index) => (
                     <span key={item.id} className="sd-stepper-item">
                         {index > 0 ? <span className={`sd-stepper-line${index <= current ? " is-done" : ""}`} aria-hidden /> : null}
-                        <span className={`sd-step${index === current ? " is-active" : index < current ? " is-done" : ""}`} aria-current={index === current ? "step" : undefined}>
-                            <span className="sd-step-num">{index < current ? <Check aria-hidden /> : index + 1}</span>
+                        <button
+                            type="button"
+                            className={`sd-step${index === current ? " is-active" : index <= reached ? " is-done" : ""}`}
+                            aria-current={index === current ? "step" : undefined}
+                            disabled={index > reached || index === current}
+                            onClick={() => onStep(item.id)}
+                        >
+                            <span className="sd-step-num">{index < reached || (index === reached && index !== current) ? <Check aria-hidden /> : index + 1}</span>
                             {item.label}
-                        </span>
+                        </button>
                     </span>
                 ))}
             </nav>
@@ -243,6 +249,7 @@ export default function ShortDramaProjectPage() {
     const [agentOpen, setAgentOpen] = useState(true);
     const [chatTarget, setChatTarget] = useState<ShortDramaChatTarget | null>(null);
     const [exporting, setExporting] = useState(false);
+    const [view, setView] = useState<string | null>(null);
     const query = useQuery({
         queryKey: ["short-drama", "project", projectId],
         queryFn: ({ signal }) => getShortDramaProject(projectId, signal),
@@ -268,7 +275,9 @@ export default function ShortDramaProjectPage() {
             </div>
         );
     }
-    const step = project.phase === "cast" || project.phase === "episodes" ? project.phase : "script";
+    const phase = project.phase === "cast" || project.phase === "episodes" ? project.phase : "script";
+    const reached = STEPS.findIndex((item) => item.id === phase);
+    const step = view && STEPS.findIndex((item) => item.id === view) <= reached ? view : phase;
     const setProject = (next: ShortDramaProject) => queryClient.setQueryData(["short-drama", "project", projectId], next);
     const run = async (call: () => Promise<ShortDramaProject>) => {
         try {
@@ -284,7 +293,7 @@ export default function ShortDramaProjectPage() {
     const withAgent = project.status !== "draft";
     return (
         <div className={`sd-root${withAgent ? " has-agent" : ""}`}>
-            <Header project={project} step={step} onExport={() => setExporting(true)} />
+            <Header project={project} step={step} reached={reached} onStep={(id) => setView(id === phase ? null : id)} onExport={() => setExporting(true)} />
             <div className="sd-body">
                 <div className="sd-main">
                     {project.status === "draft" ? (
@@ -292,9 +301,9 @@ export default function ShortDramaProjectPage() {
                     ) : step === "episodes" ? (
                         <ShortDramaEpisodesStep project={project} onChange={setProject} onEditInChat={editInChat} />
                     ) : step === "cast" ? (
-                        <ShortDramaCastStep project={project} onChange={setProject} onEditInChat={editInChat} onContinue={() => void run(() => startShortDramaEpisodes(project.id))} />
+                        <ShortDramaCastStep project={project} onChange={setProject} onEditInChat={editInChat} onContinue={() => (phase === "episodes" ? setView(null) : void run(() => startShortDramaEpisodes(project.id)))} />
                     ) : (
-                        <ShortDramaAnalysisStep project={project} onChange={setProject} onContinue={() => void run(() => startShortDramaCast(project.id))} />
+                        <ShortDramaAnalysisStep project={project} onChange={setProject} onContinue={() => (phase === "script" ? void run(() => startShortDramaCast(project.id)) : setView("cast"))} />
                     )}
                 </div>
                 {withAgent && agentOpen ? (

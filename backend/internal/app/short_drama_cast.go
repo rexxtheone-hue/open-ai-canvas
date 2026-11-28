@@ -466,7 +466,7 @@ func (s *Service) shortDramaJobResources(ctx context.Context, user *model.User, 
 func (s *Service) shortDramaResourceURLs(user *model.User, ids []string) []string {
 	out := make([]string, 0, len(ids))
 	for _, id := range ids {
-		if url := s.resourcePublicPath(user.ID, id); url != "" {
+		if url := s.shortDramaResourceURL(user.ID, id); url != "" {
 			out = append(out, url)
 		}
 	}
@@ -522,7 +522,7 @@ func (s *Service) signShortDramaState(user *model.User, item *model.ShortDramaPr
 		}
 		gen.History = s.shortDramaResourceURLs(user, gen.HistoryResources)
 		if gen.Media != "" {
-			gen.Picked = s.resourcePublicPath(user.ID, gen.Media)
+			gen.Picked = s.shortDramaResourceURL(user.ID, gen.Media)
 		}
 	}
 	if state.Cast != nil {
@@ -542,12 +542,29 @@ func (s *Service) signShortDramaState(user *model.User, item *model.ShortDramaPr
 	}
 	if state.Edit != nil {
 		for i := range state.Edit.Films {
-			state.Edit.Films[i].URL = s.resourcePublicPath(user.ID, state.Edit.Films[i].Resource)
+			state.Edit.Films[i].URL = s.shortDramaResourceURL(user.ID, state.Edit.Films[i].Resource)
 		}
 		if state.Edit.Export != nil {
-			state.Edit.Export.URL = s.resourcePublicPath(user.ID, state.Edit.Export.Resource)
+			state.Edit.Export.URL = s.shortDramaResourceURL(user.ID, state.Edit.Export.Resource)
 		}
 	}
 	raw, _ := json.Marshal(state)
 	return raw
+}
+
+// shortDramaResourceURL 签素材网址；过期时间对齐到 6 小时一格，网页每 3 秒轮询拿到的网址不变，
+// 影片和图片才不会一直重新载入（画面跳动）。
+func (s *Service) shortDramaResourceURL(userID, resourceID string) string {
+	if resourceID == "" {
+		return ""
+	}
+	resource, err := s.repo.ResourceForUser(userID, resourceID)
+	if err != nil {
+		return ""
+	}
+	url, err := s.PublicResourceURL(context.Background(), resource, time.Now().Truncate(6*time.Hour).Add(openAPIOutputURLTTL))
+	if err != nil {
+		return ""
+	}
+	return url
 }

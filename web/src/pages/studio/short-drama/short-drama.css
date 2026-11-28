@@ -185,6 +185,12 @@
     display: flex;
     align-items: center;
     gap: 8px;
+    border: 0;
+    padding: 4px 6px;
+    border-radius: 8px;
+    background: transparent;
+    font-family: inherit;
+    cursor: pointer;
     font-size: 14px;
     font-weight: 500;
     color: var(--sd-muted);
@@ -3757,4 +3763,13 @@
     color: var(--sd-text);
     font-size: 13px;
     line-height: 20px;
+}
+
+.sd-step:disabled {
+    cursor: default;
+}
+
+.sd-step.is-done:not(:disabled):hover {
+    color: var(--sd-text);
+    background: rgba(214, 225, 255, 0.06);
 }
