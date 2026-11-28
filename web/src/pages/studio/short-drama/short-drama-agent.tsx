@@ -3,6 +3,7 @@ import { App } from "antd";
 
 import { decideShortDramaChat, sendShortDramaChat, type ShortDramaChatMessage, type ShortDramaProject } from "@/services/api/short-drama";
 import { translateKnownText } from "@/lib/i18n/runtime";
+import { BrandLogo } from "@/components/brand/brand-logo";
 import { useUserStore } from "@/stores/use-user-store";
 import { ArrowUp, Check, ChevronRight, Clapperboard, Loader2, Maximize2, Mic, PenLine, Plus, Sparkles, X } from "../studio-icons";
 
@@ -177,7 +178,7 @@ export function ShortDramaAgentPanel({
             <header className="sd-agent-head">
                 <span className="sd-agent-title">
                     <span className="sd-agent-dot">
-                        <Clapperboard aria-hidden />
+                        <BrandLogo theme="dark" alt="" fallback={<Clapperboard aria-hidden />} />
                     </span>
                     Agent
                 </span>
@@ -190,7 +191,7 @@ export function ShortDramaAgentPanel({
                     <div className="sd-agent-empty">
                         <div className="sd-agent-hello">
                             <span className="sd-agent-logo">
-                                <Clapperboard aria-hidden />
+                                <BrandLogo theme="dark" alt="" fallback={<Clapperboard aria-hidden />} />
                             </span>
                             <div>
                                 <strong>{user?.displayName || user?.username || ""},</strong>

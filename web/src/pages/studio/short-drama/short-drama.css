@@ -1,23 +1,26 @@
 /* Short Drama Studio：版面照 Higgs 的 Short Drama，颜色用 OmniMuse Studio 的。 */
 .sd-root,
 .sd-home {
-    --sd-bg: #000;
-    --sd-header: #080808;
-    --sd-card: #111213;
-    --sd-card-2: #1a1b1d;
-    --sd-chip: #232426;
-    --sd-chip-hover: #2c2d30;
-    --sd-line: rgba(255, 255, 255, 0.08);
-    --sd-line-strong: rgba(255, 255, 255, 0.14);
-    --sd-text: #f7f7f8;
-    --sd-muted: #8a8c91;
-    --sd-faint: #5d5f64;
+    --sd-bg: #090a0a;
+    --sd-header: #0c0d0e;
+    --sd-card: #121314;
+    --sd-card-2: #16181a;
+    --sd-chip: #1e2023;
+    --sd-chip-hover: #26282b;
+    --sd-line: rgba(214, 225, 255, 0.06);
+    --sd-line-strong: rgba(214, 225, 255, 0.14);
+    --sd-text: #ffffff;
+    --sd-soft: #b0b4ba;
+    --sd-muted: rgba(214, 225, 255, 0.5);
+    --sd-faint: #696e77;
     --sd-accent: var(--studio-accent, #d65cff);
     --sd-accent-ink: var(--studio-accent-ink, #0b0b0c);
-    --sd-accent-soft: color-mix(in oklab, var(--sd-accent) 16%, transparent);
-    --sd-mono: "Geist Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sd-accent-soft: color-mix(in oklab, var(--sd-accent) 14%, transparent);
+    --sd-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sd-display: "Space Grotesk Variable", "Space Grotesk", "Inter Variable", ui-sans-serif, system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+    color-scheme: dark;
     color: var(--sd-text);
-    font-family: var(--studio-ui-font, Inter, ui-sans-serif, system-ui, sans-serif);
+    font-family: var(--font-sans, "Inter Variable", Inter, ui-sans-serif, system-ui, sans-serif);
 }
 
 .sd-root {
@@ -29,7 +32,7 @@
     display: flex;
     flex-direction: column;
     scrollbar-width: thin;
-    scrollbar-color: #2c2d30 transparent;
+    scrollbar-color: #26282b transparent;
 }
 
 .sd-root > main {
@@ -85,7 +88,7 @@
     gap: 4px;
     padding: 4px 4px 4px 6px;
     border-radius: 12px;
-    background: rgba(255, 255, 255, 0.06);
+    background: rgba(214, 225, 255, 0.06);
     color: var(--sd-muted);
 }
 
@@ -146,7 +149,7 @@
     font-size: 10px;
     line-height: 14px;
     font-weight: 500;
-    letter-spacing: 0.2px;
+    letter-spacing: 0;
     color: var(--sd-faint);
 }
 
@@ -171,7 +174,7 @@
     height: 3px;
     margin: 0 10px;
     border-radius: 3px;
-    background: rgba(255, 255, 255, 0.16);
+    background: rgba(214, 225, 255, 0.16);
 }
 
 .sd-stepper-line.is-done {
@@ -202,7 +205,7 @@
     place-items: center;
     font-size: 11px;
     font-weight: 600;
-    background: rgba(255, 255, 255, 0.1);
+    background: rgba(214, 225, 255, 0.1);
     color: var(--sd-muted);
 }
 
@@ -212,7 +215,7 @@
 }
 
 .sd-step.is-done .sd-step-num {
-    background: rgba(255, 255, 255, 0.1);
+    background: rgba(214, 225, 255, 0.1);
     color: var(--sd-text);
 }
 
@@ -236,7 +239,7 @@
 
 .sd-usage {
     padding: 6px 12px 6px 8px;
-    background: rgba(255, 255, 255, 0.1);
+    background: rgba(214, 225, 255, 0.1);
     color: #fff;
 }
 
@@ -399,7 +402,7 @@
     border-radius: 10px;
     display: grid;
     place-items: center;
-    background: linear-gradient(160deg, var(--sd-accent), color-mix(in oklab, var(--sd-accent) 55%, #000));
+    background: var(--sd-accent);
     color: var(--sd-accent-ink);
     flex: none;
 }
@@ -626,7 +629,7 @@
     align-items: center;
     line-height: 0.9;
     font-family: var(--studio-display, inherit);
-    font-weight: 800;
+    font-weight: 600;
     font-size: 54px;
     letter-spacing: -0.02em;
 }
@@ -634,7 +637,7 @@
 .sd-home-mark small {
     margin-top: 8px;
     font-size: 12px;
-    letter-spacing: 0.32em;
+    letter-spacing: 0.08em;
     color: var(--sd-accent);
 }
 
@@ -732,9 +735,7 @@
     justify-content: center;
     gap: 14px;
     padding: 40px;
-    background:
-        radial-gradient(circle at 1px 1px, rgba(255, 255, 255, 0.07) 1px, transparent 0) 0 0 / 22px 22px,
-        var(--sd-card);
+    background: var(--sd-card);
 }
 
 .sd-showcase-step {
@@ -755,7 +756,7 @@
     place-items: center;
     background: var(--sd-accent);
     color: var(--sd-accent-ink);
-    font-weight: 700;
+    font-weight: 600;
     flex: none;
 }
 
@@ -867,7 +868,7 @@
     overflow: hidden;
     display: grid;
     place-items: center;
-    color: rgba(255, 255, 255, 0.35);
+    color: rgba(214, 225, 255, 0.35);
     margin-bottom: 4px;
 }
 
@@ -1012,25 +1013,13 @@
     display: block;
     height: 100%;
     border-radius: inherit;
-    background: linear-gradient(90deg, color-mix(in oklab, var(--sd-accent) 45%, #000), var(--sd-accent));
-    transition: width 0.6s ease;
-}
-
-.sd-progress-fill.is-running {
-    background-size: 200% 100%;
-    background-image: linear-gradient(90deg, color-mix(in oklab, var(--sd-accent) 45%, #000), var(--sd-accent), color-mix(in oklab, var(--sd-accent) 45%, #000));
-    animation: sd-flow 2.4s linear infinite;
+    background: var(--sd-accent);
 }
 
 .sd-progress-fill.is-failed {
     background: #5a5c61;
 }
 
-@keyframes sd-flow {
-    to {
-        background-position: -200% 0;
-    }
-}
 
 .sd-analysis-grid {
     display: grid;
@@ -1155,7 +1144,7 @@
     place-items: center;
     background: var(--sd-chip);
     font-size: 13px;
-    font-weight: 700;
+    font-weight: 600;
 }
 
 .sd-entity-mark.is-square {
@@ -1305,7 +1294,7 @@
     width: 14px;
     height: 14px;
     border-radius: 999px;
-    border: 1.5px dashed rgba(255, 255, 255, 0.35);
+    border: 1.5px dashed rgba(214, 225, 255, 0.35);
     display: inline-block;
     flex: none;
 }
@@ -1323,7 +1312,7 @@
     align-items: center;
     gap: 5px;
     border-radius: 999px;
-    background: rgba(255, 255, 255, 0.1);
+    background: rgba(214, 225, 255, 0.1);
     color: var(--sd-accent);
     font-size: 12px;
     font-weight: 500;
@@ -1340,7 +1329,7 @@
 }
 
 .sd-status.is-idle {
-    color: rgba(255, 255, 255, 0.5);
+    color: rgba(214, 225, 255, 0.5);
 }
 
 .sd-status.is-warn {
@@ -1351,7 +1340,7 @@
     width: 30px;
     height: 18px;
     border-radius: 999px;
-    background: rgba(255, 255, 255, 0.16);
+    background: rgba(214, 225, 255, 0.16);
     position: relative;
     flex: none;
     transition: background 0.15s;
@@ -1414,7 +1403,7 @@
     flex-direction: column;
     gap: 2px;
     border-radius: 12px;
-    background: #1c1d20;
+    background: var(--sd-card-2);
     border: 1px solid var(--sd-line-strong);
     box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
 }
@@ -1451,7 +1440,7 @@
 .sd-dd-menu > button:hover,
 .sd-dd-menu > a:hover,
 .sd-dd-menu > button.is-active {
-    background: rgba(255, 255, 255, 0.06);
+    background: rgba(214, 225, 255, 0.06);
 }
 
 .sd-dd-menu small {
@@ -1477,7 +1466,7 @@
     align-items: center;
     gap: 6px;
     border-radius: 999px;
-    background: rgba(255, 255, 255, 0.1);
+    background: rgba(214, 225, 255, 0.1);
     color: #fff;
     font-size: 14px;
     font-weight: 600;
@@ -1587,13 +1576,13 @@
     display: grid;
     place-items: center;
     background: transparent;
-    color: rgba(255, 255, 255, 0.5);
+    color: rgba(214, 225, 255, 0.5);
     cursor: pointer;
     flex: none;
 }
 
 .sd-agent-icon:hover:not(:disabled) {
-    background: rgba(255, 255, 255, 0.06);
+    background: rgba(214, 225, 255, 0.06);
     color: #fff;
 }
 
@@ -1615,7 +1604,7 @@
     display: flex;
     flex-direction: column;
     scrollbar-width: thin;
-    scrollbar-color: #2c2d30 transparent;
+    scrollbar-color: #26282b transparent;
 }
 
 .sd-agent-empty {
@@ -1651,12 +1640,12 @@
     display: block;
     font-size: 22px;
     line-height: 28px;
-    font-weight: 700;
+    font-weight: 600;
     letter-spacing: -0.01em;
 }
 
 .sd-agent-hello strong:first-child {
-    color: rgba(255, 255, 255, 0.5);
+    color: rgba(214, 225, 255, 0.5);
 }
 
 .sd-agent-suggest {
@@ -1673,19 +1662,19 @@
     border: 0;
     border-radius: 8px;
     background: transparent;
-    color: rgba(255, 255, 255, 0.75);
+    color: rgba(214, 225, 255, 0.75);
     font-size: 14px;
     text-align: left;
     cursor: pointer;
 }
 
 .sd-agent-suggest button:hover {
-    background: rgba(255, 255, 255, 0.05);
+    background: rgba(214, 225, 255, 0.05);
     color: #fff;
 }
 
 .sd-agent-suggest span {
-    color: rgba(255, 255, 255, 0.35);
+    color: rgba(214, 225, 255, 0.35);
 }
 
 .sd-agent-messages {
@@ -1700,7 +1689,7 @@
     max-width: 88%;
     padding: 10px 14px;
     border-radius: 14px;
-    background: rgba(255, 255, 255, 0.05);
+    background: rgba(214, 225, 255, 0.05);
     font-size: 14px;
     line-height: 20px;
     white-space: pre-wrap;
@@ -1718,7 +1707,7 @@
     align-items: center;
     gap: 6px;
     border-radius: 999px;
-    background: rgba(255, 255, 255, 0.1);
+    background: rgba(214, 225, 255, 0.1);
     font-size: 12px;
     font-weight: 500;
     max-width: 100%;
@@ -1740,7 +1729,7 @@
     display: grid;
     place-items: center;
     background: transparent;
-    color: rgba(255, 255, 255, 0.5);
+    color: rgba(214, 225, 255, 0.5);
     cursor: pointer;
 }
 
@@ -1759,7 +1748,7 @@
     gap: 8px;
     font-size: 13px;
     line-height: 19px;
-    color: rgba(255, 255, 255, 0.5);
+    color: rgba(214, 225, 255, 0.5);
 }
 
 .sd-msg-note svg {
@@ -1792,7 +1781,7 @@
     border: 0;
     padding: 0;
     background: transparent;
-    color: rgba(255, 255, 255, 0.5);
+    color: rgba(214, 225, 255, 0.5);
     font-size: 13px;
     cursor: pointer;
 }
@@ -1813,7 +1802,7 @@
     gap: 8px;
     padding-left: 18px;
     font-size: 13px;
-    color: rgba(255, 255, 255, 0.5);
+    color: rgba(214, 225, 255, 0.5);
 }
 
 .sd-msg-step svg {
@@ -1826,7 +1815,7 @@
     align-items: center;
     gap: 8px;
     font-size: 13px;
-    color: rgba(255, 255, 255, 0.5);
+    color: rgba(214, 225, 255, 0.5);
 }
 
 .sd-msg-thinking svg {
@@ -1837,8 +1826,8 @@
 .sd-action-card {
     padding: 12px;
     border-radius: 14px;
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.06);
+    background: rgba(214, 225, 255, 0.05);
+    border: 1px solid rgba(214, 225, 255, 0.06);
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -1853,7 +1842,7 @@
 .sd-action-detail {
     font-size: 13px;
     line-height: 19px;
-    color: rgba(255, 255, 255, 0.55);
+    color: rgba(214, 225, 255, 0.55);
     white-space: pre-wrap;
 }
 
@@ -1869,7 +1858,7 @@
     align-items: center;
     gap: 6px;
     font-size: 13px;
-    color: rgba(255, 255, 255, 0.6);
+    color: rgba(214, 225, 255, 0.6);
 }
 
 .sd-action-kind svg {
@@ -1884,7 +1873,7 @@
 
 .sd-action-state {
     font-size: 12px;
-    color: rgba(255, 255, 255, 0.5);
+    color: rgba(214, 225, 255, 0.5);
 }
 
 .sd-action-card.is-failed .sd-action-state {
@@ -1906,7 +1895,7 @@
     gap: 8px;
     border: 0;
     border-radius: 14px 14px 0 0;
-    background: rgba(255, 255, 255, 0.03);
+    background: rgba(214, 225, 255, 0.03);
     color: #fff;
     font-size: 13px;
     text-align: left;
@@ -1920,7 +1909,7 @@
 .sd-agent-pending svg {
     width: 14px;
     height: 14px;
-    color: rgba(255, 255, 255, 0.6);
+    color: rgba(214, 225, 255, 0.6);
 }
 
 .sd-agent-pending span {
@@ -1953,7 +1942,7 @@
 
 .sd-agent-auto > span:not(.sd-agent-auto-dot):not(.sd-switch) {
     flex: 1;
-    color: rgba(255, 255, 255, 0.5);
+    color: rgba(214, 225, 255, 0.5);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -1962,7 +1951,7 @@
 .sd-agent-input {
     padding: 10px 10px 8px;
     border-radius: 0 0 16px 16px;
-    background: rgba(255, 255, 255, 0.05);
+    background: rgba(214, 225, 255, 0.05);
     display: flex;
     flex-direction: column;
     gap: 6px;
@@ -1988,7 +1977,7 @@
 }
 
 .sd-agent-input textarea::placeholder {
-    color: rgba(255, 255, 255, 0.4);
+    color: rgba(214, 225, 255, 0.4);
 }
 
 .sd-agent-input-bar {
@@ -2004,9 +1993,9 @@
     align-items: center;
     gap: 6px;
     border-radius: 999px;
-    background: rgba(255, 255, 255, 0.06);
+    background: rgba(214, 225, 255, 0.06);
     font-size: 12px;
-    color: rgba(255, 255, 255, 0.5);
+    color: rgba(214, 225, 255, 0.5);
 }
 
 .sd-agent-mode b {
@@ -2048,7 +2037,7 @@
     gap: 8px;
     border: 0;
     border-radius: 999px;
-    background: rgb(28, 30, 33);
+    background: var(--sd-chip);
     color: #fff;
     font-size: 13px;
     font-weight: 600;
@@ -2080,7 +2069,7 @@
     border: 0;
     border-radius: 999px;
     background: transparent;
-    color: rgba(255, 255, 255, 0.6);
+    color: rgba(214, 225, 255, 0.6);
     font-size: 12px;
     font-weight: 500;
     cursor: pointer;
@@ -2093,14 +2082,14 @@
 }
 
 .sd-cast-tabs > button.is-active {
-    background: rgba(255, 255, 255, 0.1);
+    background: rgba(214, 225, 255, 0.1);
     color: #fff;
 }
 
 .sd-cast-tabs i,
 .sd-cast-tab-note i {
     font-style: normal;
-    color: rgb(98, 98, 98);
+    color: var(--sd-faint);
 }
 
 .sd-cast-tab-note {
@@ -2123,7 +2112,7 @@
     padding: 0 12px;
     border: 1px solid var(--sd-line-strong);
     border-radius: 999px;
-    background: rgba(255, 255, 255, 0.05);
+    background: rgba(214, 225, 255, 0.05);
     color: #fff;
     font: inherit;
     font-size: 12px;
@@ -2142,7 +2131,7 @@
 }
 
 .sd-cast-group h2 span {
-    color: rgba(255, 255, 255, 0.4);
+    color: rgba(214, 225, 255, 0.4);
     font-weight: 600;
 }
 
@@ -2158,8 +2147,8 @@
 .sd-entity-card {
     padding: 18px;
     border-radius: 24px;
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.05);
+    background: rgba(214, 225, 255, 0.05);
+    border: 1px solid rgba(214, 225, 255, 0.05);
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -2182,7 +2171,7 @@
     margin: -4px 0 0;
     font-size: 12px;
     line-height: 18px;
-    color: rgba(255, 255, 255, 0.5);
+    color: rgba(214, 225, 255, 0.5);
     display: -webkit-box;
     -webkit-line-clamp: 1;
     -webkit-box-orient: vertical;
@@ -2219,7 +2208,7 @@
     flex: none;
     border-radius: 16px;
     overflow: hidden;
-    background: #161616;
+    background: var(--sd-card-2);
     border: 0;
     padding: 0;
     color: inherit;
@@ -2243,7 +2232,7 @@
 
 .sd-tile.is-sheet > img {
     object-fit: contain;
-    background: #0d0d0d;
+    background: var(--sd-card);
 }
 
 .sd-tile figcaption {
@@ -2268,7 +2257,7 @@
 .sd-tile figcaption i,
 .sd-tile figcaption em {
     font-style: normal;
-    color: rgba(255, 255, 255, 0.55);
+    color: rgba(214, 225, 255, 0.55);
 }
 
 .sd-tile figcaption b {
@@ -2322,7 +2311,7 @@
     gap: 5px;
     border: 0;
     border-radius: 999px;
-    background: rgba(255, 255, 255, 0.9);
+    background: rgba(214, 225, 255, 0.9);
     color: #000;
     font-size: 12px;
     font-weight: 600;
@@ -2349,7 +2338,7 @@
     align-items: center;
     justify-content: center;
     gap: 8px;
-    color: rgba(255, 255, 255, 0.45);
+    color: rgba(214, 225, 255, 0.45);
     font-size: 12px;
     text-align: center;
     padding: 0 12px;
@@ -2365,7 +2354,7 @@
     width: 56px;
     height: 72px;
     border-radius: 28px 28px 10px 10px;
-    background: rgba(255, 255, 255, 0.06);
+    background: rgba(214, 225, 255, 0.06);
 }
 
 .sd-tile-copy {
@@ -2373,14 +2362,14 @@
     height: 196px;
     flex: none;
     border-radius: 16px;
-    border: 1px dashed rgba(255, 255, 255, 0.12);
+    border: 1px dashed rgba(214, 225, 255, 0.12);
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     gap: 4px;
     font-size: 12px;
-    color: rgba(255, 255, 255, 0.5);
+    color: rgba(214, 225, 255, 0.5);
 }
 
 .sd-tile-copy strong {
@@ -2390,19 +2379,19 @@
 
 .sd-tile.is-add {
     background: transparent;
-    border: 1px dashed rgba(255, 255, 255, 0.12);
+    border: 1px dashed rgba(214, 225, 255, 0.12);
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     gap: 10px;
     cursor: pointer;
-    color: rgba(255, 255, 255, 0.5);
+    color: rgba(214, 225, 255, 0.5);
     font-size: 12px;
 }
 
 .sd-tile.is-add:hover {
-    border-color: rgba(255, 255, 255, 0.25);
+    border-color: rgba(214, 225, 255, 0.25);
     color: #fff;
 }
 
@@ -2412,7 +2401,7 @@
     border-radius: 999px;
     display: grid;
     place-items: center;
-    background: rgba(255, 255, 255, 0.08);
+    background: rgba(214, 225, 255, 0.08);
     color: #fff;
 }
 
@@ -2429,7 +2418,7 @@
     flex: none;
     border-radius: 16px;
     overflow: hidden;
-    background: #161616;
+    background: var(--sd-card-2);
     border: 2px solid transparent;
     padding: 0;
 }
@@ -2507,7 +2496,7 @@
     padding: 0;
     border-radius: 10px;
     overflow: hidden;
-    background: #161616;
+    background: var(--sd-card-2);
     cursor: pointer;
 }
 
@@ -2540,30 +2529,30 @@
 }
 
 .sd-foot-main {
-    background: rgba(255, 255, 255, 0.1);
+    background: rgba(214, 225, 255, 0.1);
     color: #fff;
 }
 
 .sd-foot-main:hover:not(:disabled) {
-    background: rgba(255, 255, 255, 0.14);
+    background: rgba(214, 225, 255, 0.14);
 }
 
 .sd-foot-main b {
     display: inline-flex;
     align-items: center;
     gap: 3px;
-    color: rgba(255, 255, 255, 0.55);
+    color: rgba(214, 225, 255, 0.55);
     font-weight: 500;
 }
 
 .sd-foot-ghost {
     background: transparent;
-    color: rgb(140, 140, 140);
+    color: var(--sd-faint);
 }
 
 .sd-foot-ghost:hover:not(:disabled) {
     color: #fff;
-    background: rgba(255, 255, 255, 0.05);
+    background: rgba(214, 225, 255, 0.05);
 }
 
 .sd-foot-main:disabled,
@@ -2580,7 +2569,7 @@
 
 .sd-foot-note {
     font-size: 12px;
-    color: rgba(255, 255, 255, 0.45);
+    color: rgba(214, 225, 255, 0.45);
 }
 
 /* 弹窗底层、放大图 */
@@ -2621,8 +2610,8 @@
 .sd-episode-card {
     padding: 25px;
     border-radius: 24px;
-    background: #0d0d0d;
-    border: 1px solid rgba(255, 255, 255, 0.05);
+    background: var(--sd-card);
+    border: 1px solid rgba(214, 225, 255, 0.05);
     display: flex;
     flex-direction: column;
     gap: 20px;
@@ -2655,7 +2644,7 @@
     display: inline-flex;
     align-items: center;
     border-radius: 999px;
-    background: rgba(255, 255, 255, 0.05);
+    background: rgba(214, 225, 255, 0.05);
     font-size: 12px;
     font-weight: 500;
 }
@@ -2697,14 +2686,14 @@
     border: 0;
     border-radius: 999px;
     background: transparent;
-    color: rgba(255, 255, 255, 0.55);
+    color: rgba(214, 225, 255, 0.55);
     font-size: 12px;
     font-weight: 500;
     cursor: pointer;
 }
 
 .sd-ep-switch button.is-active {
-    background: rgba(255, 255, 255, 0.12);
+    background: rgba(214, 225, 255, 0.12);
     color: #fff;
 }
 
@@ -2718,7 +2707,7 @@
     max-width: 560px;
     font-size: 14px;
     line-height: 21px;
-    color: rgba(255, 255, 255, 0.5);
+    color: rgba(214, 225, 255, 0.5);
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
@@ -2750,7 +2739,7 @@
     height: 24px;
     border-radius: 999px;
     object-fit: cover;
-    border: 2px solid #0d0d0d;
+    border: 2px solid var(--sd-card);
     margin-left: -8px;
 }
 
@@ -2761,7 +2750,7 @@
 .sd-ep-faces span {
     display: grid;
     place-items: center;
-    background: #26272a;
+    background: var(--sd-chip);
     font-size: 10px;
     font-weight: 600;
     width: auto;
@@ -2777,7 +2766,7 @@
 }
 
 .sd-ep-actions .sd-btn.is-dark {
-    background: rgba(255, 255, 255, 0.05);
+    background: rgba(214, 225, 255, 0.05);
 }
 
 .sd-ep-error {
@@ -2794,7 +2783,7 @@
     overflow-x: auto;
     padding-bottom: 10px;
     scrollbar-width: thin;
-    scrollbar-color: #2c2d30 transparent;
+    scrollbar-color: #26282b transparent;
 }
 
 .sd-clip-thumb {
@@ -2804,7 +2793,7 @@
     flex: none;
     border-radius: 12px;
     border: 2px solid transparent;
-    background: #101010;
+    background: var(--sd-card);
     padding: 0;
     overflow: visible;
     cursor: pointer;
@@ -2873,8 +2862,8 @@
     min-height: 458px;
     padding: 8px 16px 8px 8px;
     border-radius: 20px;
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.05);
+    background: rgba(214, 225, 255, 0.05);
+    border: 1px solid rgba(214, 225, 255, 0.05);
     display: flex;
     gap: 20px;
 }
@@ -2884,9 +2873,9 @@
     height: 440px;
     flex: none;
     border-radius: 16px;
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(214, 225, 255, 0.1);
     overflow: hidden;
-    background: #0a0a0a;
+    background: var(--sd-bg);
     display: grid;
     place-items: center;
 }
@@ -2906,7 +2895,7 @@
     padding: 0 16px;
     text-align: center;
     font-size: 12px;
-    color: rgba(255, 255, 255, 0.5);
+    color: rgba(214, 225, 255, 0.5);
 }
 
 .sd-clip-empty-icon {
@@ -2915,7 +2904,7 @@
     border-radius: 999px;
     display: grid;
     place-items: center;
-    background: rgba(255, 255, 255, 0.08);
+    background: rgba(214, 225, 255, 0.08);
     color: #fff;
 }
 
@@ -2944,7 +2933,7 @@
     font-size: 12px;
     line-height: 16px;
     font-weight: 500;
-    color: rgba(255, 255, 255, 0.5);
+    color: rgba(214, 225, 255, 0.5);
 }
 
 .sd-clip-cast {
@@ -2963,14 +2952,14 @@
     gap: 8px;
     border: 0;
     border-radius: 10px;
-    background: rgba(255, 255, 255, 0.05);
+    background: rgba(214, 225, 255, 0.05);
     color: #fff;
     text-align: left;
     cursor: pointer;
 }
 
 .sd-cast-chip:hover {
-    background: rgba(255, 255, 255, 0.09);
+    background: rgba(214, 225, 255, 0.09);
 }
 
 .sd-cast-chip-img {
@@ -2979,7 +2968,7 @@
     flex: none;
     border-radius: 8px;
     overflow: hidden;
-    background: #161616;
+    background: var(--sd-card-2);
 }
 
 .sd-cast-chip-img img {
@@ -3004,7 +2993,7 @@
 
 .sd-cast-chip-text small {
     font-size: 12px;
-    color: rgba(255, 255, 255, 0.5);
+    color: rgba(214, 225, 255, 0.5);
 }
 
 .sd-prompt {
@@ -3013,7 +3002,7 @@
     min-height: 80px;
     padding: 10px 12px 28px;
     border-radius: 12px;
-    background: rgba(255, 255, 255, 0.05);
+    background: rgba(214, 225, 255, 0.05);
     margin-bottom: 16px;
 }
 
@@ -3046,7 +3035,7 @@
     border: 0;
     padding: 0;
     background: transparent;
-    color: rgba(255, 255, 255, 0.6);
+    color: rgba(214, 225, 255, 0.6);
     font-size: 12px;
     cursor: pointer;
 }
@@ -3079,7 +3068,7 @@
     overflow: hidden;
     border: 0;
     padding: 0;
-    background: #161616;
+    background: var(--sd-card-2);
     cursor: pointer;
 }
 
@@ -3130,7 +3119,7 @@
     gap: 6px;
     padding: 0 12px;
     border: 0;
-    background: rgba(255, 255, 255, 0.1);
+    background: rgba(214, 225, 255, 0.1);
     color: #fff;
     font-size: 13px;
     font-weight: 500;
@@ -3199,7 +3188,7 @@
 }
 
 .sd-bar-count button:hover:not(:disabled) {
-    background: rgba(255, 255, 255, 0.08);
+    background: rgba(214, 225, 255, 0.08);
 }
 
 .sd-bar-count button:disabled {
@@ -3285,7 +3274,7 @@
     border: 0;
     padding: 0;
     border-radius: 999px;
-    background: rgba(255, 255, 255, 0.2);
+    background: rgba(214, 225, 255, 0.2);
     overflow: hidden;
     cursor: pointer;
     position: relative;
@@ -3311,7 +3300,7 @@
     border-radius: 999px;
     display: grid;
     place-items: center;
-    background: rgba(255, 255, 255, 0.12);
+    background: rgba(214, 225, 255, 0.12);
     color: #fff;
     cursor: pointer;
 }
@@ -3336,7 +3325,7 @@
     gap: 6px;
     border: 0;
     border-radius: 999px;
-    background: rgba(255, 255, 255, 0.12);
+    background: rgba(214, 225, 255, 0.12);
     color: #fff;
     font-size: 13px;
     font-weight: 500;
@@ -3347,7 +3336,7 @@
 
 .sd-player-pill i {
     font-style: normal;
-    color: rgba(255, 255, 255, 0.5);
+    color: rgba(214, 225, 255, 0.5);
 }
 
 .sd-player-pill svg {
@@ -3381,7 +3370,7 @@
 
 .sd-player-side header small {
     font-size: 12px;
-    color: rgba(255, 255, 255, 0.5);
+    color: rgba(214, 225, 255, 0.5);
 }
 
 .sd-player-scroll {
@@ -3390,14 +3379,14 @@
     overflow-y: auto;
     padding: 0 12px 12px;
     scrollbar-width: thin;
-    scrollbar-color: #2c2d30 transparent;
+    scrollbar-color: #26282b transparent;
 }
 
 .sd-player-ep {
     padding: 12px;
     margin-bottom: 12px;
     border-radius: 12px;
-    background: rgba(255, 255, 255, 0.05);
+    background: rgba(214, 225, 255, 0.05);
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -3405,7 +3394,7 @@
 
 .sd-player-ep small {
     font-size: 12px;
-    color: rgba(255, 255, 255, 0.5);
+    color: rgba(214, 225, 255, 0.5);
 }
 
 .sd-player-ep strong {
@@ -3421,8 +3410,8 @@
     margin: 0 0 8px 4px;
     font-size: 11px;
     font-weight: 600;
-    letter-spacing: 0.04em;
-    color: rgba(255, 255, 255, 0.45);
+    letter-spacing: 0;
+    color: rgba(214, 225, 255, 0.45);
 }
 
 .sd-player-list {
@@ -3448,7 +3437,7 @@
 
 .sd-player-list > button:hover,
 .sd-player-list > button.is-active {
-    background: rgba(255, 255, 255, 0.06);
+    background: rgba(214, 225, 255, 0.06);
 }
 
 .sd-player-list > button svg {
@@ -3468,7 +3457,7 @@
     border-radius: 6px;
     object-fit: cover;
     flex: none;
-    background: #161616;
+    background: var(--sd-card-2);
 }
 
 .sd-player-list > button > span {
@@ -3477,7 +3466,7 @@
     border-radius: 999px;
     display: grid;
     place-items: center;
-    background: rgba(255, 255, 255, 0.1);
+    background: rgba(214, 225, 255, 0.1);
     font-size: 10px;
     font-weight: 600;
     flex: none;
@@ -3497,7 +3486,7 @@
     border-radius: 8px;
     object-fit: cover;
     flex: none;
-    background: #161616;
+    background: var(--sd-card-2);
 }
 
 .sd-player-entity div {
@@ -3513,7 +3502,7 @@
 
 .sd-player-entity small {
     font-size: 12px;
-    color: rgba(255, 255, 255, 0.5);
+    color: rgba(214, 225, 255, 0.5);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -3521,7 +3510,7 @@
 
 .sd-player-more {
     justify-content: center;
-    color: rgba(255, 255, 255, 0.6) !important;
+    color: rgba(214, 225, 255, 0.6) !important;
 }
 
 .sd-player-side footer {
@@ -3542,7 +3531,7 @@
 .sd-edit-menu {
     padding: 6px;
     border-radius: 12px;
-    background: #1c1d20;
+    background: var(--sd-card-2);
     border: 1px solid var(--sd-line-strong);
     display: flex;
     flex-direction: column;
@@ -3561,7 +3550,7 @@
 }
 
 .sd-edit-menu label:hover {
-    background: rgba(255, 255, 255, 0.05);
+    background: rgba(214, 225, 255, 0.05);
 }
 
 .sd-edit-menu label span {
@@ -3571,7 +3560,7 @@
 .sd-edit-menu svg {
     width: 15px;
     height: 15px;
-    color: rgba(255, 255, 255, 0.6);
+    color: rgba(214, 225, 255, 0.6);
 }
 
 .sd-edit-menu input {
@@ -3585,7 +3574,7 @@
     width: min(520px, 100%);
     padding: 16px;
     border-radius: 20px;
-    background: #111213;
+    background: var(--sd-card);
     border: 1px solid var(--sd-line-strong);
     display: flex;
     flex-direction: column;
@@ -3614,14 +3603,14 @@
     border: 0;
     border-radius: 999px;
     background: transparent;
-    color: rgba(255, 255, 255, 0.6);
+    color: rgba(214, 225, 255, 0.6);
     font-size: 12px;
     font-weight: 500;
     cursor: pointer;
 }
 
 .sd-export-tabs button.is-active {
-    background: rgba(255, 255, 255, 0.1);
+    background: rgba(214, 225, 255, 0.1);
     color: #fff;
 }
 
@@ -3637,7 +3626,7 @@
     align-items: center;
     gap: 12px;
     border-radius: 12px;
-    background: rgba(255, 255, 255, 0.04);
+    background: rgba(214, 225, 255, 0.04);
 }
 
 .sd-export-thumb {
@@ -3648,8 +3637,8 @@
     overflow: hidden;
     display: grid;
     place-items: center;
-    background: rgba(255, 255, 255, 0.06);
-    color: rgba(255, 255, 255, 0.6);
+    background: rgba(214, 225, 255, 0.06);
+    color: rgba(214, 225, 255, 0.6);
 }
 
 .sd-export-thumb img {
@@ -3675,7 +3664,7 @@
 
 .sd-export-row small {
     font-size: 12px;
-    color: rgba(255, 255, 255, 0.5);
+    color: rgba(214, 225, 255, 0.5);
 }
 
 @media (max-width: 1100px) {
@@ -3709,4 +3698,53 @@
         width: 100%;
         max-height: 45dvh;
     }
+}
+
+/* 标题用 OmniMuse Studio 的标题字体 */
+.sd-page-head h1,
+.sd-home h1,
+.sd-home h2,
+.sd-card h2,
+.sd-cast-group h2,
+.sd-entity-head h3,
+.sd-episode-info h3,
+.sd-clip-title,
+.sd-agent-hello strong,
+.sd-agent-title,
+.sd-export-modal header strong,
+.sd-player-side header strong,
+.sd-header-title strong,
+.sd-step {
+    font-family: var(--sd-display);
+    letter-spacing: -0.01em;
+}
+
+.sd-page-head h1 {
+    letter-spacing: -0.015em;
+}
+
+.sd-player-pill,
+.sd-progress-top span,
+.sd-usage b {
+    font-variant-numeric: tabular-nums;
+}
+
+/* OmniMuse 白色 logo：图本身带黑底圆角，外框不再上主色 */
+.sd-logo,
+.sd-agent-dot,
+.sd-agent-logo {
+    background: transparent;
+    overflow: hidden;
+}
+
+.sd-logo img,
+.sd-agent-dot img,
+.sd-agent-logo img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.sd-agent-dot {
+    border-radius: 6px;
 }

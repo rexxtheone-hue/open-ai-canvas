@@ -6,12 +6,14 @@ import { Link, useParams } from "react-router";
 import { analyzeShortDramaProject, getShortDramaProject, startShortDramaCast, startShortDramaEpisodes, updateShortDramaProject, type ShortDramaProject } from "@/services/api/short-drama";
 import { readScriptFile, SCRIPT_ACCEPT } from "@/lib/short-drama/script-import";
 import { useUserStore } from "@/stores/use-user-store";
+import { BrandLogo } from "@/components/brand/brand-logo";
 import { ArrowRight, Check, ChevronDown, ChevronLeft, Clapperboard, FileText, Layers, Loader2, RefreshCw, Share2, Sparkles } from "../studio-icons";
 import { SHORT_DRAMA_RATIOS, SHORT_DRAMA_STYLES, shortDramaStyle, shortDramaStyleCover } from "./short-drama-styles";
 import { ShortDramaAnalysisStep } from "./short-drama-analysis";
 import { ShortDramaCastStep } from "./short-drama-cast";
 import { ShortDramaEpisodesStep, ShortDramaExportModal } from "./short-drama-episodes";
 import { ShortDramaAgentPanel, type ShortDramaChatTarget } from "./short-drama-agent";
+import "@fontsource-variable/space-grotesk/index.css";
 import "./short-drama.css";
 
 const STEPS = [
@@ -41,7 +43,7 @@ function Header({ project, step, onExport }: { project: ShortDramaProject; step:
                 <Link to="/studio/short-drama" className="sd-back" aria-label="返回项目列表">
                     <ChevronLeft aria-hidden />
                     <span className="sd-logo">
-                        <Clapperboard aria-hidden />
+                        <BrandLogo theme="dark" alt="" fallback={<Clapperboard aria-hidden />} />
                     </span>
                 </Link>
                 <div className="sd-header-title">
@@ -301,7 +303,7 @@ export default function ShortDramaProjectPage() {
                 {withAgent && !agentOpen ? (
                     <button type="button" className="sd-agent-fab" onClick={() => setAgentOpen(true)}>
                         <span className="sd-agent-dot">
-                            <Clapperboard aria-hidden />
+                            <BrandLogo theme="dark" alt="" fallback={<Clapperboard aria-hidden />} />
                         </span>
                         Agent
                     </button>
