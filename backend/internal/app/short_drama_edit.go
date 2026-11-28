@@ -104,6 +104,8 @@ func (s *Service) StartShortDramaEdit(ctx context.Context, user *model.User, id,
 	go func(user model.User) {
 		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Minute)
 		defer cancel()
+		shortDramaRuns.Store(item.ID+":edit", cancel)
+		defer shortDramaRuns.Delete(item.ID + ":edit")
 		s.runShortDramaEdit(ctx, &user, item.ID, baseURL, input.Task, kinds)
 	}(*user)
 	return s.ShortDramaProjectLive(ctx, user, item.ID)
@@ -331,4 +333,36 @@ func (s *Service) runShortDramaEdit(ctx context.Context, user *model.User, proje
 			state.Edit.Films, state.Edit.Selected, state.Edit.Status = films, id, "idle"
 		})
 	}
+}
+
+// StopShortDramaWork 停掉这个项目在后台跑的 agent（排分镜、剪辑）。
+func (s *Service) StopShortDramaWork(userID, id string) (ShortDramaProjectView, error) {
+	item, err := s.repo.ShortDramaProject(userID, strings.TrimSpace(id))
+	if err != nil {
+		return ShortDramaProjectView{}, err
+	}
+	if item == nil {
+		return ShortDramaProjectView{}, NotFound("项目不存在")
+	}
+	for _, key := range []string{item.ID, item.ID + ":edit"} {
+		if cancel, ok := shortDramaRuns.Load(key); ok {
+			cancel.(context.CancelFunc)()
+		}
+	}
+	state := readShortDramaState(item)
+	changed := false
+	if state.Edit != nil && state.Edit.Status == "running" {
+		state.Edit.Status, state.Edit.Error = "failed", "已停止"
+		changed = true
+	}
+	if state.Episode != nil && state.Episode.Status == "planning" {
+		state.Episode.Status, state.Episode.Error = "failed", "已停止"
+		changed = true
+	}
+	if changed {
+		if err := s.saveShortDramaState(item, state); err != nil {
+			return ShortDramaProjectView{}, err
+		}
+	}
+	return shortDramaView(item), nil
 }

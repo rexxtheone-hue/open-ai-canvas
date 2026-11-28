@@ -142,3 +142,7 @@ export function decideShortDramaChat(id: string, action: string, approve: boolea
 export function startShortDramaEdit(id: string, input: { task: "edit" | "original" | "export" | "select"; kinds?: string[]; film?: string }) {
     return http.post<ShortDramaProject>(`/short-drama/projects/${encodeURIComponent(id)}/edit`, input);
 }
+
+export function stopShortDramaWork(id: string) {
+    return http.post<ShortDramaProject>(`/short-drama/projects/${encodeURIComponent(id)}/stop`);
+}

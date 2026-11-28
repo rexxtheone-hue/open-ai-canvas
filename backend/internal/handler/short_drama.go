@@ -65,6 +65,10 @@ func RegisterShortDramaRoutes(r *gin.RouterGroup, svc *service.Service) {
 		item, err := svc.StopShortDramaAnalysis(user.ID, c.Param("id"))
 		respond(c, item, err)
 	}))
+	r.POST("/short-drama/projects/:id/stop", withUser(func(c *gin.Context, user *model.User) {
+		item, err := svc.StopShortDramaWork(user.ID, c.Param("id"))
+		respond(c, item, err)
+	}))
 	r.POST("/short-drama/projects/:id/cast", withUser(func(c *gin.Context, user *model.User) {
 		item, err := svc.StartShortDramaCast(user, c.Param("id"))
 		respond(c, item, err)

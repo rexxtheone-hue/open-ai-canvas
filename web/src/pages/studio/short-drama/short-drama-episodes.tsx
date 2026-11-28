@@ -4,6 +4,7 @@ import { App } from "antd";
 import {
     actShortDramaEpisode,
     startShortDramaEdit,
+    stopShortDramaWork,
     type ShortDramaCastEntity,
     type ShortDramaClip,
     type ShortDramaEpisodeAction,
@@ -624,6 +625,12 @@ export function ShortDramaEpisodesStep({ project, onChange, onEditInChat }: { pr
             <div className="sd-page-head">
                 <h1>剧集</h1>
                 <div className="sd-page-actions">
+                    {editing ? (
+                        <button type="button" className="sd-btn is-dark" onClick={() => void stopShortDramaWork(project.id).then(onChange)}>
+                            <Loader2 className="sd-spin" aria-hidden />
+                            剪辑中 · 停止
+                        </button>
+                    ) : null}
                     {stale ? (
                         <button type="button" className="sd-btn is-accent" disabled={acting} onClick={replan}>
                             <RefreshCw aria-hidden />
