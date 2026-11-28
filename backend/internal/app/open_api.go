@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/url"
 	"strconv"
 	"strings"
@@ -569,6 +570,10 @@ func (s *Service) openAPITaskRequest(ctx context.Context, userID string, req Ope
 		}
 		operation = "audio"
 	}
+	specialty := map[string]any{}
+	if seconds := paramNumber(req.Parameters["duration"]); m.Kind == "audio" && seconds > 0 {
+		specialty["duration"] = strconv.Itoa(int(math.Ceil(seconds)))
+	}
 	client := req.Client
 	if client == "" {
 		client = "api"
@@ -580,6 +585,9 @@ func (s *Service) openAPITaskRequest(ctx context.Context, userID string, req Ope
 	}
 	if m.Kind == "video" {
 		input["metadata"].(map[string]any)["videoEditOperation"] = operation
+	}
+	if len(specialty) > 0 {
+		input["metadata"].(map[string]any)["specialtyOptions"] = specialty
 	}
 	for key, value := range req.Metadata {
 		input["metadata"].(map[string]any)[key] = value

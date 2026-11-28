@@ -18,18 +18,20 @@ import (
 
 // workflowModelKeys 是工作流手册里的模型名对应的本站模型（模型 key）。
 var workflowModelKeys = map[string]string{
-	"seedance_2_5":        "dreamina-seedance-2-5-260628",
-	"seedance_2_5_flash":  "dreamina-seedance-2-5-flash-261115",
-	"seedream_5_5":        "dola-seedream-5-5-261028",
-	"seedream_v5_pro":     "doubao-seedream-5-0-pro-260628",
-	"gpt_image_2_6_flare": "gpt-image-2.6-flare",
-	"gpt_image_2_6":       "gpt-image-2.6-sunburst",
-	"nano_banana_2":       "",
-	"nano_banana_2_1":     "MODEL_000102",
-	"wan_3_0":             "MODEL_000049",
-	"wan3_0_prime":        "MODEL_000063",
-	"seed_audio":          "seed-audio-1.0",
-	"video_matting":       "veed/video-background-removal",
+	"seedance_2_5":         "dreamina-seedance-2-5-260628",
+	"seedance_2_5_flash":   "dreamina-seedance-2-5-flash-261115",
+	"seedream_5_5":         "dola-seedream-5-5-261028",
+	"seedream_v5_pro":      "doubao-seedream-5-0-pro-260628",
+	"gpt_image_2_6_flare":  "gpt-image-2.6-flare",
+	"gpt_image_2_6":        "gpt-image-2.6-sunburst",
+	"nano_banana_2":        "",
+	"nano_banana_2_1":      "MODEL_000102",
+	"wan_3_0":              "MODEL_000049",
+	"wan3_0_prime":         "MODEL_000063",
+	"seed_audio":           "seed-audio-1.0",
+	"video_matting":        "veed/video-background-removal",
+	"mirelo_text_to_audio": "mirelo-ai/sfx2.0/text-to-audio",
+	"lyria_3_pro":          "fal-ai/lyria3/pro",
 }
 
 func workflowModel(name string) string {
