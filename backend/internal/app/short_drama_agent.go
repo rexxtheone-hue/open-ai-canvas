@@ -220,7 +220,7 @@ func (s *Service) shortDramaAgentModel() (*model.ModelChannel, *model.ChannelMod
 	rank := func(key string) int {
 		key = strings.ToLower(key)
 		switch {
-		case strings.Contains(key, "sonnet-5-5"):
+		case strings.Contains(key, "sonnet-5-5"), strings.Contains(key, "sonnet-5.5"):
 			return 0
 		case strings.Contains(key, "sonnet"):
 			return 1
@@ -246,7 +246,8 @@ func (s *Service) shortDramaAgentModel() (*model.ModelChannel, *model.ChannelMod
 			if !candidate.Enabled || candidate.Capability != "text" || rank(candidate.ModelKey) > 2 {
 				continue
 			}
-			if bestModel == nil || rank(candidate.ModelKey) < rank(bestModel.ModelKey) {
+			// 同一级的模型，排序在前的渠道优先（后台渠道排序可以决定走哪一家）。
+			if bestModel == nil || rank(candidate.ModelKey) < rank(bestModel.ModelKey) || (rank(candidate.ModelKey) == rank(bestModel.ModelKey) && channel.SortOrder < bestChannel.SortOrder) {
 				bestChannel, bestModel = channel, candidate
 			}
 		}
