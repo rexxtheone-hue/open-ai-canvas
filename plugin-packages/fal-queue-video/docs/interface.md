@@ -66,6 +66,12 @@
 - 输出 WAV，便于宿主在没有 ffprobe 时也能读出时长做按秒结算。
 - 返回 `audio[].url`。官方按输出秒数计费（$0.015/秒）。
 
+## VEED 视频抠像（Provider `fal-veed-matting`）
+
+- 模型 ID 填 `veed/video-background-removal`，渠道能力为视频。
+- 请求体：`video_url`（第一段参考视频）、`output_codec` 固定为 `vp9`（单个带透明通道的 WebM）、`refine_foreground_edges` 固定为 `true`、`subject_is_person` 读取 Studio 选项 `extra.specialtyOptions.person`，为 `off` 时按非人物主体处理，其它情况为 `true`。
+- 返回 `video[].url`（WebM VP9 + alpha），时长等于输入视频。官方按帧计费：每 30 帧 $0.0225（边缘精修开）。
+
 ## Lyria 3 Pro 音乐生成（Provider `fal-lyria3`）
 
 - 模型 ID 填 `fal-ai/lyria3/pro`，渠道能力为音频。
@@ -89,7 +95,7 @@
   "apiVersion": "yingce.plugin/v2",
   "id": "fal-queue-video",
   "name": "fal.ai Queue Video",
-  "version": "3.0.4",
+  "version": "3.0.5",
   "author": "fal.ai / 影策",
   "description": "fal.ai 队列接口（queue.fal.run）的视频生成协议插件：提交、查询状态、获取结果、取消。",
   "documentation": "<当前插件的完整 documentation，由 README.md 与 docs/interface.md 拼接而成；为避免 JSON 递归，此处不重复展开正文。>",
@@ -1072,6 +1078,277 @@
               }
             ]
           }
+        }
+      },
+      {
+        "id": "fal-veed-matting",
+        "label": "fal.ai VEED 视频抠像",
+        "capabilities": [
+          "video"
+        ],
+        "scopes": [
+          "admin.system-channel",
+          "user.custom-channel",
+          "canvas",
+          "creation",
+          "agent"
+        ],
+        "baseUrl": "https://queue.fal.run",
+        "requiresPublicMediaUrls": true,
+        "auth": {
+          "type": "bearer",
+          "field": "apiKey",
+          "prefix": "Key "
+        },
+        "parameters": [
+          {
+            "name": "model",
+            "type": "string",
+            "required": true,
+            "mapping": "model",
+            "description": "fal 模型 ID（veed/video-background-removal）"
+          },
+          {
+            "name": "videos",
+            "type": "media[]",
+            "required": true,
+            "mapping": "video_url",
+            "description": "要抠像的视频，1 段。"
+          }
+        ],
+        "validations": [
+          {
+            "assert": {
+              "$eq": [
+                {
+                  "$len": {
+                    "$ref": "request.videos"
+                  }
+                },
+                1
+              ]
+            },
+            "message": "视频抠像需要 1 段视频"
+          }
+        ],
+        "create": {
+          "method": "POST",
+          "path": "/{{model}}",
+          "originPath": true,
+          "contentType": "application/json",
+          "body": {
+            "video_url": {
+              "$first": {
+                "$map": {
+                  "from": {
+                    "$sortByOrder": {
+                      "$ref": "request.videos"
+                    }
+                  },
+                  "as": "media",
+                  "in": {
+                    "$ref": "media.value"
+                  }
+                }
+              }
+            },
+            "output_codec": "vp9",
+            "refine_foreground_edges": true,
+            "subject_is_person": {
+              "$not": {
+                "$eq": [
+                  {
+                    "$coalesce": [
+                      {
+                        "$omitEmpty": {
+                          "$ref": "request.extra.specialtyOptions.person"
+                        }
+                      },
+                      ""
+                    ]
+                  },
+                  "off"
+                ]
+              }
+            }
+          }
+        },
+        "poll": {
+          "method": "GET",
+          "path": "",
+          "originPath": true,
+          "pathTemplate": {
+            "$concat": [
+              {
+                "$concat": [
+                  "/",
+                  {
+                    "$at": [
+                      {
+                        "$split": [
+                          {
+                            "$ref": "request.model"
+                          },
+                          "/"
+                        ]
+                      },
+                      0
+                    ]
+                  },
+                  "/",
+                  {
+                    "$at": [
+                      {
+                        "$split": [
+                          {
+                            "$ref": "request.model"
+                          },
+                          "/"
+                        ]
+                      },
+                      1
+                    ]
+                  },
+                  "/requests/{{taskId}}"
+                ]
+              },
+              "/status"
+            ]
+          }
+        },
+        "result": {
+          "method": "GET",
+          "path": "",
+          "originPath": true,
+          "pathTemplate": {
+            "$concat": [
+              "/",
+              {
+                "$at": [
+                  {
+                    "$split": [
+                      {
+                        "$ref": "request.model"
+                      },
+                      "/"
+                    ]
+                  },
+                  0
+                ]
+              },
+              "/",
+              {
+                "$at": [
+                  {
+                    "$split": [
+                      {
+                        "$ref": "request.model"
+                      },
+                      "/"
+                    ]
+                  },
+                  1
+                ]
+              },
+              "/requests/{{taskId}}"
+            ]
+          }
+        },
+        "cancel": {
+          "method": "PUT",
+          "path": "",
+          "originPath": true,
+          "pathTemplate": {
+            "$concat": [
+              {
+                "$concat": [
+                  "/",
+                  {
+                    "$at": [
+                      {
+                        "$split": [
+                          {
+                            "$ref": "request.model"
+                          },
+                          "/"
+                        ]
+                      },
+                      0
+                    ]
+                  },
+                  "/",
+                  {
+                    "$at": [
+                      {
+                        "$split": [
+                          {
+                            "$ref": "request.model"
+                          },
+                          "/"
+                        ]
+                      },
+                      1
+                    ]
+                  },
+                  "/requests/{{taskId}}"
+                ]
+              },
+              "/cancel"
+            ]
+          }
+        },
+        "response": {
+          "taskId": {
+            "$coalesce": [
+              {
+                "$ref": "response.request_id"
+              },
+              {
+                "$ref": "taskId"
+              }
+            ]
+          },
+          "status": {
+            "$if": {
+              "condition": {
+                "$ref": "response.error"
+              },
+              "then": "failed",
+              "else": {
+                "$coalesce": [
+                  {
+                    "$ref": "response.status"
+                  },
+                  "pending"
+                ]
+              }
+            }
+          },
+          "message": {
+            "$coalesce": [
+              {
+                "$ref": "response.error"
+              },
+              {
+                "$ref": "response.detail"
+              },
+              {
+                "$ref": "response.message"
+              }
+            ]
+          },
+          "videos": {
+            "$coalesce": [
+              {
+                "$ref": "response.video"
+              },
+              {
+                "$ref": "response.videos"
+              }
+            ]
+          },
+          "resultEphemeral": true,
+          "resultJson": true
         }
       },
       {

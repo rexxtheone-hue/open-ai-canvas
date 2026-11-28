@@ -233,6 +233,39 @@ func registerWorkflowTools(server *mcp.Server, svc *service.Service) {
 			return toolJSON(job, "Submitted. Wait with jobs_wait using index 0 and this job_id."), nil
 		})
 
+	server.AddTool(&mcp.Tool{Name: "remove_background", Title: "Remove background",
+		Description: "Cut the subject out of a video (charged per second of the source video). params.media_id is a finished video job_id or a media_upload/media_import_url media id; params.media_type must be \"video\" (image background removal is not available: crop, mask or stage the image instead). The result is a WebM VP9 video with an alpha channel, same length and frame count as the source. To get a white-on-black matte run in the sandbox: ffmpeg -c:v libvpx-vp9 -i in.webm -vf alphaextract,format=gray -c:v libx264 -pix_fmt yuv420p matte.mp4. Optional params.run_id. Returns a job_id: wait with jobs_wait.",
+		InputSchema: rawSchema(`{"type":"object","properties":{"params":{"type":"object","properties":{"media_id":{"type":"string"},"media_type":{"type":"string","enum":["video","image"]},"run_id":{"type":"string"}},"required":["media_id"]}},"required":["params"]}`)},
+		func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			user, err := mcpUser(ctx)
+			if err != nil {
+				return nil, err
+			}
+			var in struct {
+				Params struct {
+					MediaID   string `json:"media_id"`
+					MediaType string `json:"media_type"`
+					RunID     string `json:"run_id"`
+				} `json:"params"`
+			}
+			if err := json.Unmarshal(req.Params.Arguments, &in); err != nil {
+				return toolError(err)
+			}
+			if in.Params.MediaType == "image" {
+				return toolError(errors.New("image background removal is not available here: crop, mask or stage the supplied image without isolating it"))
+			}
+			params := map[string]any{"model": "video_matting", "mode": "video_matting", "medias": []any{map[string]any{"role": "video", "value": in.Params.MediaID}}}
+			if in.Params.RunID != "" {
+				params["run_id"] = in.Params.RunID
+			}
+			jobs := svc.SubmitWorkflowBatch(ctx, user, "video", []service.WorkflowBatchItem{{Index: 0, Params: params}})
+			job := jobs[0]
+			if job.JobID == "" {
+				return toolError(errors.New(firstNonEmptyString(job.Error, "submission failed")))
+			}
+			return toolJSON(job, "Submitted. Wait with jobs_wait using index 0 and this job_id."), nil
+		})
+
 	server.AddTool(&mcp.Tool{Name: "list_voices", Title: "List voices", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 		Description: "List available voices for speech. Returns the user's own voices (voice_type 'element', cloned from their sample) plus built-in preset voices (voice_type 'preset'). Pass that exact voice_id and voice_type pair to generate_audio / generate_audio_batch with model seed_audio. Paginate with the returned next_cursor.",
 		InputSchema: rawSchema(`{"type":"object","properties":{"size":{"type":"integer","minimum":1,"maximum":100,"description":"Max voices to return, default 20."},"cursor":{"type":"string","description":"next_cursor from a previous list_voices result."}}}`)},
@@ -329,7 +362,7 @@ func registerWorkflowTools(server *mcp.Server, svc *service.Service) {
 		})
 
 	server.AddTool(&mcp.Tool{Name: "get_workflow_instructions", Title: "Load a workflow", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
-		Description: "Load 'drama-ads' when the user selected /drama-ads (micro drama ad), 'ugc-video' for /ugc-video, 'marketing-adapt-video' for /marketing-adapt-video, and 'short-drama' for /short-drama (a short drama episode from a script or an idea). Call with NO argument to list available workflows. Call with a workflow name to load that workflow's full SKILL.md plus the list of files readable via get_workflow_bundle_file.",
+		Description: "Load 'drama-ads' when the user selected /drama-ads (micro drama ad), 'ugc-video' for /ugc-video, 'marketing-adapt-video' for /marketing-adapt-video, 'short-drama' for /short-drama (a short drama episode from a script or an idea), and 'onetake' for /onetake (a talking-presenter reel from a topic or script). Call with NO argument to list available workflows. Call with a workflow name to load that workflow's full SKILL.md plus the list of files readable via get_workflow_bundle_file.",
 		InputSchema: rawSchema(`{"type":"object","properties":{"workflow":{"type":"string","minLength":1,"description":"Workflow name. Omit to list all available workflows."}}}`)},
 		func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			var in struct {
@@ -459,8 +492,8 @@ func registerWorkflowTools(server *mcp.Server, svc *service.Service) {
 	}
 
 	server.AddTool(&mcp.Tool{Name: "register_result", Title: "Save final film",
-		Description: "Save one verified final video to the user's OmniMuse history: kind short_drama for the final film of a /short-drama episode. Pass the confirmed final video media_id and, when the run has one, run_id. It links the existing video without copying files, generating or charging credits. Call it once per final video, after media_confirm. Never pass URLs, local paths, job IDs, drafts or takes. On timeout repeat the same inputs.",
-		InputSchema: rawSchema(`{"type":"object","properties":{"kind":{"type":"string","enum":["short_drama"]},"media_id":{"type":"string","minLength":1,"description":"Confirmed final video media_id."},"run_id":{"type":"string","maxLength":200},"folder_id":{"type":"string","maxLength":200}},"required":["kind","media_id"]}`)},
+		Description: "Save one verified final video to the user's OmniMuse history: kind short_drama for the final film of a /short-drama episode, kind onetake for the final reel of /onetake. Pass the confirmed final video media_id and, when the run has one, run_id. It links the existing video without copying files, generating or charging credits. Call it once per final video, after media_confirm. Never pass URLs, local paths, job IDs, drafts or takes. On timeout repeat the same inputs.",
+		InputSchema: rawSchema(`{"type":"object","properties":{"kind":{"type":"string","enum":["short_drama","onetake"]},"media_id":{"type":"string","minLength":1,"description":"Confirmed final video media_id."},"run_id":{"type":"string","maxLength":200},"folder_id":{"type":"string","maxLength":200}},"required":["kind","media_id"]}`)},
 		func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			user, err := mcpUser(ctx)
 			if err != nil {

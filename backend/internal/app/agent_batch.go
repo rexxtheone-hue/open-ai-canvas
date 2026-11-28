@@ -27,7 +27,9 @@ var workflowModelKeys = map[string]string{
 	"nano_banana_2":       "",
 	"nano_banana_2_1":     "MODEL_000102",
 	"wan_3_0":             "MODEL_000049",
+	"wan3_0_prime":        "MODEL_000063",
 	"seed_audio":          "seed-audio-1.0",
+	"video_matting":       "veed/video-background-removal",
 }
 
 func workflowModel(name string) string {
@@ -183,6 +185,10 @@ func (s *Service) workflowRequest(ctx context.Context, user *model.User, kind st
 	switch mode {
 	case "omni_reference", "video_extension":
 		req.Operation = "reference_to_video"
+	case "t2v":
+		req.Operation = "text_to_video"
+	case "i2v":
+		req.Operation = "image_to_video"
 	case "":
 	default:
 		req.Operation = mode
