@@ -276,6 +276,7 @@ func (s *Service) runShortDramaChat(user *model.User, projectID, screen string) 
 		result, err := runAgentToolTask(callCtx, canvasGenerationInput{Mode: "text", Config: config, Metadata: map[string]interface{}{}, AgentRequests: &agentToolRequests{Canonical: canonical}, TextOptions: canvasTextOptions{Stream: &stream, MaxOutputTokens: 4000}})
 		callCancel()
 		if err != nil {
+			slog.Warn("short drama chat model call failed", "project", projectID, "round", round, "error", err)
 			reply.Text = "AI 暂时出错，请再说一次。"
 			break
 		}

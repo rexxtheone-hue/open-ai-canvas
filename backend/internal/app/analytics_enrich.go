@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"strings"
 
 	"gorm.io/gorm"
@@ -102,6 +103,10 @@ func (s *Service) enrichAPICallLogPayload(log *model.ApiCallLog, payload map[str
 	}
 	arkVideo := log.Capability == "video" && strings.Contains(log.Path, "/contents/generations/tasks")
 	usage, _ := payload["usage"].(map[string]any)
+	if usage != nil && strings.HasPrefix(log.Operation, "short_drama") {
+		raw, _ := json.Marshal(usage)
+		slog.Info("short drama model usage", "operation", log.Operation, "usage", string(raw))
+	}
 	if log.Capability == "video" {
 		log.InputTokens, log.CachedTokens = 0, 0
 		log.OutputTokens, log.UsageAvailable = videoCompletionTokens(payload, arkVideo)
