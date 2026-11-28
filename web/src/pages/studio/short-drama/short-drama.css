@@ -21,10 +21,19 @@
 }
 
 .sd-root {
-    min-height: 100vh;
+    height: 100vh;
+    height: 100dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     background: var(--sd-bg);
     display: flex;
     flex-direction: column;
+    scrollbar-width: thin;
+    scrollbar-color: #2c2d30 transparent;
+}
+
+.sd-root > main {
+    flex: none;
 }
 
 .sd-loading {
