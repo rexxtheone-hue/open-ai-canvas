@@ -25,7 +25,9 @@ type ShortDramaClip struct {
 	Cast    []string       `json:"cast,omitempty"`
 	Params  map[string]any `json:"params,omitempty"`
 	Take    *ShortDramaGen `json:"take,omitempty"`
-	Takes   []string       `json:"takes,omitempty"`
+	Takes   []string       `json:"takes,omitempty"` // 显示用，读项目时重新签名
+	// 旧版本的素材 ID（永久）。
+	TakeResources []string `json:"takeResources,omitempty"`
 }
 
 type ShortDramaEpisode struct {
@@ -329,8 +331,8 @@ func (s *Service) ShortDramaEpisodeAct(ctx context.Context, user *model.User, id
 			if action.Action == "generate" && clip.Take != nil && clip.Take.Status == "succeeded" {
 				continue
 			}
-			if clip.Take != nil && len(clip.Take.Results) > 0 {
-				clip.Takes = append(clip.Takes, clip.Take.Results[0])
+			if clip.Take != nil && len(clip.Take.Resources) > 0 {
+				clip.TakeResources = append(clip.TakeResources, clip.Take.Resources[0])
 			}
 			jobs := s.SubmitWorkflowBatch(ctx, user, "video", []WorkflowBatchItem{{Index: clip.N, Params: clip.Params}})
 			if len(jobs) == 0 || jobs[0].JobID == "" {
@@ -343,16 +345,17 @@ func (s *Service) ShortDramaEpisodeAct(ctx context.Context, user *model.User, id
 			}
 			clip.Take = &ShortDramaGen{Job: jobs[0].JobID, Status: "queued"}
 		case "use":
-			for t, url := range clip.Takes {
-				if url == action.Take {
-					if clip.Take != nil && len(clip.Take.Results) > 0 {
-						clip.Takes[t] = clip.Take.Results[0]
-					} else {
-						clip.Takes = append(clip.Takes[:t], clip.Takes[t+1:]...)
-					}
-					clip.Take = &ShortDramaGen{Status: "succeeded", Results: []string{url}, Charged: true}
-					break
+			for t, resource := range clip.TakeResources {
+				if resource != action.Take {
+					continue
 				}
+				if clip.Take != nil && len(clip.Take.Resources) > 0 {
+					clip.TakeResources[t] = clip.Take.Resources[0]
+				} else {
+					clip.TakeResources = append(clip.TakeResources[:t], clip.TakeResources[t+1:]...)
+				}
+				clip.Take = &ShortDramaGen{Status: "succeeded", Resources: []string{resource}, Charged: true}
+				break
 			}
 		}
 	}
@@ -388,9 +391,12 @@ func (s *Service) refreshShortDramaEpisode(ctx context.Context, user *model.User
 		}
 		if next != gen.Status {
 			gen.Status, gen.Results, gen.Error = next, status.Results, status.Error
-			if next == "succeeded" && !gen.Charged {
-				gen.Charged = true
-				item.UsageMicrocredit += int64(status.Credits * 1_000_000)
+			if next == "succeeded" {
+				gen.Resources = s.shortDramaJobResources(ctx, user, gen.Job)
+				if !gen.Charged {
+					gen.Charged = true
+					item.UsageMicrocredit += int64(status.Credits * 1_000_000)
+				}
 			}
 			changed = true
 		}

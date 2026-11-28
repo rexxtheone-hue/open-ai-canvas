@@ -26,9 +26,12 @@ type ShortDramaGen struct {
 	Results []string `json:"results,omitempty"`
 	Error   string   `json:"error,omitempty"`
 	Charged bool     `json:"charged,omitempty"`
-	Media   string   `json:"media,omitempty"` // 挑中的脸导入后的素材 ID
-	Picked  string   `json:"picked,omitempty"`
-	History []string `json:"history,omitempty"`
+	Media   string   `json:"media,omitempty"`   // 挑中的脸的素材 ID
+	Picked  string   `json:"picked,omitempty"`  // 显示用，读项目时重新签名
+	History []string `json:"history,omitempty"` // 显示用，读项目时重新签名
+	// 素材 ID 才是永久的；网址带有效期，读项目时由 ID 重新签出。
+	Resources        []string `json:"resources,omitempty"`
+	HistoryResources []string `json:"historyResources,omitempty"`
 }
 
 type ShortDramaCastEntity struct {
@@ -234,8 +237,7 @@ func shortDramaCastFromPlan(raw []byte, style string) ([]ShortDramaCastEntity, e
 type ShortDramaCastAction struct {
 	Entity string `json:"entity"`
 	Action string `json:"action"` // faces / pick / sheet / image / all
-	URL    string `json:"url,omitempty"`
-	Media  string `json:"media,omitempty"`
+	Resource string `json:"resource,omitempty"`
 }
 
 func castPromptOf(entity *ShortDramaCastEntity, key string) string {
@@ -297,28 +299,17 @@ func (s *Service) ShortDramaCastAct(ctx context.Context, user *model.User, id st
 			}
 			history := []string{}
 			if entity.Face != nil {
-				history = append(entity.Face.History, entity.Face.Results...)
+				history = append(append(history, entity.Face.HistoryResources...), entity.Face.Resources...)
 			}
 			entity.Face = s.submitShortDramaGen(ctx, user, map[string]any{"model": shortDramaFaceModel, "prompt": castPromptOf(entity, "face"), "aspect_ratio": "3:4"})
-			entity.Face.History = history
+			entity.Face.HistoryResources = history
 			entity.Sheet = nil
 		case action.Action == "pick" && entity.Kind == "character":
-			media := strings.TrimSpace(action.Media)
-			picked := strings.TrimSpace(action.URL)
-			if media == "" {
-				if picked == "" || entity.Face == nil || !containsString(append(entity.Face.Results, entity.Face.History...), picked) {
-					return ShortDramaProjectView{}, BadAuthRequest("请从候选的脸里挑一张")
-				}
-				imported, err := s.ImportMediaURL(user, picked)
-				if err != nil {
-					return ShortDramaProjectView{}, err
-				}
-				media = imported.MediaID
+			resource := strings.TrimSpace(action.Resource)
+			if resource == "" || entity.Face == nil || !containsString(append(append([]string{}, entity.Face.Resources...), entity.Face.HistoryResources...), resource) {
+				return ShortDramaProjectView{}, BadAuthRequest("请从候选的脸里挑一张")
 			}
-			if entity.Face == nil {
-				entity.Face = &ShortDramaGen{Status: "succeeded"}
-			}
-			entity.Face.Media, entity.Face.Picked = media, picked
+			entity.Face.Media = resource
 			entity.Sheet = nil
 			s.castGenerateNext(ctx, user, entity, true)
 		case action.Action == "sheet" || action.Action == "image":
@@ -339,10 +330,10 @@ func (s *Service) castGenerateNext(ctx context.Context, user *model.User, entity
 		}
 		history := []string{}
 		if entity.Image != nil {
-			history = append(entity.Image.History, entity.Image.Results...)
+			history = append(append(history, entity.Image.HistoryResources...), entity.Image.Resources...)
 		}
 		entity.Image = s.submitShortDramaGen(ctx, user, map[string]any{"model": shortDramaPictureModel, "prompt": castPromptOf(entity, "image"), "aspect_ratio": "16:9", "resolution": "2k"})
-		entity.Image.History = history
+		entity.Image.HistoryResources = history
 		return
 	}
 	if entity.Drawn {
@@ -370,13 +361,13 @@ func (s *Service) castGenerateNext(ctx context.Context, user *model.User, entity
 	}
 	history := []string{}
 	if entity.Sheet != nil {
-		history = append(entity.Sheet.History, entity.Sheet.Results...)
+		history = append(append(history, entity.Sheet.HistoryResources...), entity.Sheet.Resources...)
 	}
 	entity.Sheet = s.submitShortDramaGen(ctx, user, map[string]any{
 		"model": shortDramaPictureModel, "prompt": castPromptOf(entity, "sheet"), "aspect_ratio": "16:9", "resolution": "2k",
 		"medias": []any{map[string]any{"role": "image_references", "value": entity.Face.Media}, map[string]any{"role": "image_references", "value": entity.Outfit.Job}},
 	})
-	entity.Sheet.History = history
+	entity.Sheet.HistoryResources = history
 }
 
 // RefreshShortDramaCast 读项目时更新还在跑的图，并接着送服装和设定图。
@@ -406,9 +397,12 @@ func (s *Service) RefreshShortDramaCast(ctx context.Context, user *model.User, i
 			}
 			if next != gen.Status {
 				gen.Status, gen.Results, gen.Error = next, status.Results, status.Error
-				if next == "succeeded" && !gen.Charged {
-					gen.Charged = true
-					item.UsageMicrocredit += int64(status.Credits * 1_000_000)
+				if next == "succeeded" {
+					gen.Resources = s.shortDramaJobResources(ctx, user, gen.Job)
+					if !gen.Charged {
+						gen.Charged = true
+						item.UsageMicrocredit += int64(status.Credits * 1_000_000)
+					}
 				}
 				changed = true
 			}
@@ -439,5 +433,108 @@ func (s *Service) ShortDramaProjectLive(ctx context.Context, user *model.User, i
 	}
 	s.RefreshShortDramaCast(ctx, user, item)
 	s.refreshShortDramaEpisode(ctx, user, item)
-	return shortDramaView(item), nil
+	s.backfillShortDramaResources(ctx, user, item)
+	view := shortDramaView(item)
+	view.State = s.signShortDramaState(user, item)
+	return view, nil
+}
+
+// shortDramaJobResources 取一个生成任务的输出素材 ID（永久），顺序与网址一致。
+func (s *Service) shortDramaJobResources(ctx context.Context, user *model.User, job string) []string {
+	realID, err := s.ResolveWorkflowJobID(user, job)
+	if err != nil || realID == "" {
+		return nil
+	}
+	generation, err := s.OpenAPIGeneration(ctx, user, realID)
+	if err != nil || generation == nil {
+		return nil
+	}
+	out := []string{}
+	for _, output := range generation.Outputs {
+		if output.ResourceID != "" {
+			out = append(out, output.ResourceID)
+		}
+	}
+	return out
+}
+
+func (s *Service) shortDramaResourceURLs(user *model.User, ids []string) []string {
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if url := s.resourcePublicPath(user.ID, id); url != "" {
+			out = append(out, url)
+		}
+	}
+	return out
+}
+
+// backfillShortDramaResources 补上旧资料没存的素材 ID（只存了网址的已完成任务）。
+func (s *Service) backfillShortDramaResources(ctx context.Context, user *model.User, item *model.ShortDramaProject) {
+	state := readShortDramaState(item)
+	changed := false
+	fill := func(gen *ShortDramaGen) {
+		if gen == nil || gen.Status != "succeeded" || len(gen.Resources) > 0 || gen.Job == "" {
+			return
+		}
+		if ids := s.shortDramaJobResources(ctx, user, gen.Job); len(ids) > 0 {
+			gen.Resources = ids
+			changed = true
+		}
+	}
+	if state.Cast != nil {
+		for i := range state.Cast.Entities {
+			e := &state.Cast.Entities[i]
+			for _, gen := range []*ShortDramaGen{e.Face, e.Outfit, e.Sheet, e.Image} {
+				fill(gen)
+			}
+			if e.Face != nil && e.Face.Media != "" && !containsString(append(append([]string{}, e.Face.Resources...), e.Face.HistoryResources...), e.Face.Media) {
+				if resourceID, ok := s.MediaResourceID(user, e.Face.Media); ok && resourceID != e.Face.Media {
+					e.Face.Media = resourceID
+					changed = true
+				}
+			}
+		}
+	}
+	if state.Episode != nil {
+		for i := range state.Episode.Clips {
+			fill(state.Episode.Clips[i].Take)
+		}
+	}
+	if changed {
+		_ = s.saveShortDramaState(item, state)
+	}
+}
+
+// signShortDramaState 把素材 ID 换成新签的网址给页面显示。
+func (s *Service) signShortDramaState(user *model.User, item *model.ShortDramaProject) json.RawMessage {
+	state := readShortDramaState(item)
+	sign := func(gen *ShortDramaGen) {
+		if gen == nil {
+			return
+		}
+		if len(gen.Resources) > 0 {
+			gen.Results = s.shortDramaResourceURLs(user, gen.Resources)
+		}
+		gen.History = s.shortDramaResourceURLs(user, gen.HistoryResources)
+		if gen.Media != "" {
+			gen.Picked = s.resourcePublicPath(user.ID, gen.Media)
+		}
+	}
+	if state.Cast != nil {
+		for i := range state.Cast.Entities {
+			e := &state.Cast.Entities[i]
+			for _, gen := range []*ShortDramaGen{e.Face, e.Outfit, e.Sheet, e.Image} {
+				sign(gen)
+			}
+		}
+	}
+	if state.Episode != nil {
+		for i := range state.Episode.Clips {
+			clip := &state.Episode.Clips[i]
+			sign(clip.Take)
+			clip.Takes = s.shortDramaResourceURLs(user, clip.TakeResources)
+		}
+	}
+	raw, _ := json.Marshal(state)
+	return raw
 }

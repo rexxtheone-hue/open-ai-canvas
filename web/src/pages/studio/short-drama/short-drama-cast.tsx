@@ -96,8 +96,8 @@ function CharacterCard({ entity, act, acting }: { entity: ShortDramaCastEntity; 
                     </div>
                 ) : candidates.length ? (
                     <div className="sd-face-grid">
-                        {candidates.map((url) => (
-                            <button key={url} type="button" className="sd-face-option" disabled={acting} onClick={() => act({ entity: entity.id, action: "pick", url })} title="选这张脸">
+                        {candidates.map((url, index) => (
+                            <button key={url} type="button" className="sd-face-option" disabled={acting || !face?.resources?.[index]} onClick={() => act({ entity: entity.id, action: "pick", resource: face?.resources?.[index] })} title="选这张脸">
                                 <img src={url} alt="" />
                                 <span>选这张</span>
                             </button>

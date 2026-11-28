@@ -154,7 +154,7 @@ function ClipPanel({ clip, act, acting }: { clip: ShortDramaClip; act: (action: 
                     <div className="sd-history">
                         <span>历史版本</span>
                         {clip.takes.map((take, i) => (
-                            <button key={take} type="button" disabled={acting} onClick={() => act({ action: "use", clip: clip.n, take })} title="改用这个版本">
+                            <button key={take} type="button" disabled={acting || !clip.takeResources?.[i]} onClick={() => act({ action: "use", clip: clip.n, take: clip.takeResources?.[i] })} title="改用这个版本">
                                 <video src={take} muted preload="metadata" />
                                 <small>{i + 1}</small>
                             </button>

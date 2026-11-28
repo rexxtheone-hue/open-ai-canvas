@@ -43,7 +43,7 @@ export type ShortDramaPlan = {
     [key: string]: unknown;
 };
 
-export type ShortDramaGen = { job?: string; status?: "queued" | "running" | "succeeded" | "failed"; results?: string[]; error?: string; media?: string; picked?: string; history?: string[] };
+export type ShortDramaGen = { job?: string; status?: "queued" | "running" | "succeeded" | "failed"; results?: string[]; error?: string; media?: string; picked?: string; history?: string[]; resources?: string[]; historyResources?: string[] };
 
 export type ShortDramaCastEntity = {
     id: string;
@@ -61,7 +61,7 @@ export type ShortDramaCastEntity = {
 
 export type ShortDramaCast = { status: "preparing" | "ready" | "failed"; error?: string; startedAt: string; rounds: number; entities: ShortDramaCastEntity[] };
 
-export type ShortDramaClip = { n: number; scene?: string; title?: string; seconds: number; prompt?: string; cast?: string[]; params?: Record<string, unknown>; take?: ShortDramaGen; takes?: string[] };
+export type ShortDramaClip = { n: number; scene?: string; title?: string; seconds: number; prompt?: string; cast?: string[]; params?: Record<string, unknown>; take?: ShortDramaGen; takes?: string[]; takeResources?: string[] };
 
 export type ShortDramaEpisode = { status: "planning" | "planned" | "failed"; error?: string; startedAt: string; rounds: number; title?: string; synopsis?: string; clips: ShortDramaClip[] };
 
@@ -103,7 +103,7 @@ export function startShortDramaCast(id: string) {
     return http.post<ShortDramaProject>(`/short-drama/projects/${encodeURIComponent(id)}/cast`);
 }
 
-export type ShortDramaCastAction = { entity?: string; action: "faces" | "pick" | "sheet" | "image" | "all"; url?: string; media?: string };
+export type ShortDramaCastAction = { entity?: string; action: "faces" | "pick" | "sheet" | "image" | "all"; resource?: string };
 
 export function actShortDramaCast(id: string, action: ShortDramaCastAction) {
     return http.post<ShortDramaProject>(`/short-drama/projects/${encodeURIComponent(id)}/cast/act`, action);
