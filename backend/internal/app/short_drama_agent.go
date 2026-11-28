@@ -564,6 +564,8 @@ type shortDramaAgentRun struct {
 	First     string
 	Nudge     string
 	OnRound   func(round int)
+	// Prefer 指定模型（模型名里含这段字）；空的用默认的 Claude Sonnet。
+	Prefer string
 	// Budget 是这次 run 最多送给模型的输入（约略 token 数，按字数估）；0 用默认值。
 	Budget int
 }
@@ -639,6 +641,12 @@ func (s *Service) shortDramaAgentModelKey() (string, error) {
 // shortDramaAgentLoop 跑一次带工具的 agent 对话，直到它调用 finish；返回是否完成和失败原因。
 func (s *Service) shortDramaAgentLoop(ctx context.Context, user *model.User, projectID string, run shortDramaAgentRun) (bool, string) {
 	channel, channelModel, err := s.shortDramaAgentModel()
+	if run.Prefer != "" {
+		channel, channelModel, err = s.shortDramaPreferredModel(run.Prefer)
+	}
+	if err == nil {
+		shortDramaUsedModels.Store(projectID+":"+run.Operation, channelModel.ModelKey)
+	}
 	if err != nil {
 		return false, err.Error()
 	}
@@ -726,3 +734,40 @@ func (s *Service) shortDramaAgentLoop(ctx context.Context, user *model.User, pro
 }
 
 const shortDramaManualHeader = "\n\n---\n\n# The Short Drama manual\n\n"
+
+// shortDramaUsedModels 记下每个项目每一步最近用的模型（剪辑版本上显示）。
+var shortDramaUsedModels sync.Map
+
+// shortDramaPreferredModel 找模型名里含 prefer 的文字模型（排序在前的渠道优先）。
+func (s *Service) shortDramaPreferredModel(prefer string) (*model.ModelChannel, *model.ChannelModel, error) {
+	prefer = strings.ToLower(strings.TrimSpace(prefer))
+	channels, err := s.repo.SystemChannels(false)
+	if err != nil {
+		return nil, nil, err
+	}
+	var bestChannel *model.ModelChannel
+	var bestModel *model.ChannelModel
+	for index := range channels {
+		channel := &channels[index]
+		if !channel.Enabled || strings.TrimSpace(channel.BaseURL) == "" || strings.TrimSpace(channel.APIKey) == "" {
+			continue
+		}
+		models, err := s.repo.ChannelModels(channel.ID, false)
+		if err != nil {
+			continue
+		}
+		for modelIndex := range models {
+			candidate := &models[modelIndex]
+			if !candidate.Enabled || candidate.Capability != "text" || !strings.Contains(strings.ToLower(candidate.ModelKey), prefer) {
+				continue
+			}
+			if bestModel == nil || channel.SortOrder < bestChannel.SortOrder {
+				bestChannel, bestModel = channel, candidate
+			}
+		}
+	}
+	if bestModel == nil {
+		return nil, nil, BadAuthRequest("找不到模型：" + prefer)
+	}
+	return bestChannel, bestModel, nil
+}

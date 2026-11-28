@@ -3786,3 +3786,9 @@
 .sd-player-side footer {
     border-top: 0;
 }
+
+.sd-film-model {
+    font-size: 10px;
+    font-weight: 500;
+    color: var(--sd-muted);
+}

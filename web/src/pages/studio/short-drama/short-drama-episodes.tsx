@@ -39,6 +39,14 @@ function money(value: number) {
     return value.toLocaleString("zh-CN", { maximumFractionDigits: 2 });
 }
 
+function filmModel(key: string) {
+    const lower = key.toLowerCase();
+    if (lower.includes("deepseek")) return "DeepSeek";
+    if (lower.includes("sonnet")) return "Sonnet";
+    if (lower.includes("haiku")) return "Haiku";
+    return key.split("/").pop() || key;
+}
+
 function formatTime(seconds: number) {
     const s = Math.max(0, Math.floor(seconds));
     return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
@@ -221,6 +229,7 @@ function EpisodePlayer({
                                     <button key={item.id} type="button" className={selectedFilm === item.id ? "is-active" : undefined} onClick={() => onSelectFilm(item.id)}>
                                         <Crop aria-hidden />
                                         剪辑 {item.number}
+                                        {item.model ? <small className="sd-film-model">{filmModel(item.model)}</small> : null}
                                         {selectedFilm === item.id ? <Check aria-hidden /> : null}
                                     </button>
                                 ))}
@@ -663,6 +672,7 @@ export function ShortDramaEpisodesStep({ project, onChange, onEditInChat }: { pr
                                     <button key={film.id} type="button" className={edit?.selected === film.id ? "is-active" : undefined} onClick={() => void runEdit({ task: "select", film: film.id })}>
                                         <Crop aria-hidden />
                                         剪辑 {film.number}
+                                        {film.model ? <small className="sd-film-model">{filmModel(film.model)}</small> : null}
                                     </button>
                                 ))}
                             </div>

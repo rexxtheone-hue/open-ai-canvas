@@ -19,6 +19,7 @@ type ShortDramaFilm struct {
 	Kind      string    `json:"kind"` // original / edit
 	Number    int       `json:"number,omitempty"`
 	Kinds     []string  `json:"kinds,omitempty"`
+	Model     string    `json:"model,omitempty"` // 剪这一版用的 agent 模型
 	Resource  string    `json:"resource,omitempty"`
 	URL       string    `json:"url,omitempty"` // 显示用，读项目时重新签名
 	Seconds   float64   `json:"seconds,omitempty"`
@@ -59,6 +60,8 @@ type ShortDramaEditInput struct {
 	Task  string   `json:"task"` // edit / original / export / select
 	Kinds []string `json:"kinds,omitempty"`
 	Film  string   `json:"film,omitempty"`
+	// Model 指定剪辑用的 agent 模型（模型名里含这段字，例如 deepseek、sonnet）；空的用默认。
+	Model string `json:"model,omitempty"`
 }
 
 // StartShortDramaEdit 开始剪辑、合成原片或打包导出。
@@ -106,7 +109,7 @@ func (s *Service) StartShortDramaEdit(ctx context.Context, user *model.User, id,
 		defer cancel()
 		shortDramaRuns.Store(item.ID+":edit", cancel)
 		defer shortDramaRuns.Delete(item.ID + ":edit")
-		s.runShortDramaEdit(ctx, &user, item.ID, baseURL, input.Task, kinds)
+		s.runShortDramaEdit(ctx, &user, item.ID, baseURL, input.Task, kinds, strings.TrimSpace(input.Model))
 	}(*user)
 	return s.ShortDramaProjectLive(ctx, user, item.ID)
 }
@@ -203,7 +206,7 @@ Every background command (render, transcribe, joins): start it with background t
 Report progress with report_progress ("staging" when the plain film is joined, "check" when the edit passes QC) and call finish.`, folder, strings.Join(kinds, ", "), folder, folder)
 }
 
-func (s *Service) runShortDramaEdit(ctx context.Context, user *model.User, projectID, baseURL, task string, kinds []string) {
+func (s *Service) runShortDramaEdit(ctx context.Context, user *model.User, projectID, baseURL, task string, kinds []string, prefer string) {
 	fail := func(message string) {
 		s.updateShortDramaEdit(projectID, user.ID, func(state *ShortDramaState, _ *model.ShortDramaProject) {
 			state.Edit.Status, state.Edit.Error = "failed", message
@@ -285,6 +288,7 @@ func (s *Service) runShortDramaEdit(ctx context.Context, user *model.User, proje
 			System:    shortDramaEditPrompt(folder, kinds) + shortDramaManualHeader + manual.Content,
 			First:     "Start. Join the film, then make the edit.",
 			Nudge:     "Nobody reads text here. Continue with the tools, and call finish once web-result.json is written.",
+			Prefer:    prefer,
 		})
 		if ctx.Err() != nil {
 			return
@@ -312,6 +316,10 @@ func (s *Service) runShortDramaEdit(ctx context.Context, user *model.User, proje
 		if result.Plain != "" {
 			plainResource, _ = s.shortDramaUploadFile(ctx, user, baseURL, result.Plain, "episode-1.mp4", "video/mp4")
 		}
+		usedModel := ""
+		if value, ok := shortDramaUsedModels.Load(projectID + ":short_drama_edit"); ok {
+			usedModel, _ = value.(string)
+		}
 		s.updateShortDramaEdit(projectID, user.ID, func(state *ShortDramaState, _ *model.ShortDramaProject) {
 			number := 1
 			for _, film := range state.Edit.Films {
@@ -330,7 +338,7 @@ func (s *Service) runShortDramaEdit(ctx context.Context, user *model.User, proje
 				films = append(kept, ShortDramaFilm{ID: "original", Kind: "original", Resource: plainResource, CreatedAt: time.Now().UTC()})
 			}
 			id := fmt.Sprintf("edit-%d", number)
-			films = append(films, ShortDramaFilm{ID: id, Kind: "edit", Number: number, Kinds: kinds, Resource: editResource, Seconds: result.Seconds, CreatedAt: time.Now().UTC()})
+			films = append(films, ShortDramaFilm{ID: id, Kind: "edit", Number: number, Kinds: kinds, Model: usedModel, Resource: editResource, Seconds: result.Seconds, CreatedAt: time.Now().UTC()})
 			state.Edit.Films, state.Edit.Selected, state.Edit.Status = films, id, "idle"
 		})
 	}
