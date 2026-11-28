@@ -45,9 +45,8 @@ var shortDramaVideoModels = map[string]string{"seedance_2_5": "Seedance 2.5", "s
 var shortDramaQualities = map[string]bool{"480p": true, "720p": true}
 
 func (settings ShortDramaEpisodeSettings) normalized() ShortDramaEpisodeSettings {
-	if _, ok := shortDramaVideoModels[settings.Model]; !ok {
-		settings.Model = "seedance_2_5"
-	}
+	// 网页不再让用户选模型，一律用 Seedance 2.5。
+	settings.Model = "seedance_2_5"
 	if !shortDramaQualities[settings.Quality] {
 		settings.Quality = "480p"
 	}
@@ -511,6 +510,66 @@ func (s *Service) ShortDramaEpisodeAct(ctx context.Context, user *model.User, id
 }
 
 // refreshShortDramaEpisode 读项目时更新还在生成的片段。
+// upgradeShortDramaEpisode 补齐旧版排好的剧集：选项填默认值，缺的请求参数从沙盒读回来，再算每段价格。
+func (s *Service) upgradeShortDramaEpisode(ctx context.Context, user *model.User, item *model.ShortDramaProject) {
+	state := readShortDramaState(item)
+	episode := state.Episode
+	if episode == nil || episode.Status != "planned" || len(episode.Clips) == 0 {
+		return
+	}
+	changed := false
+	if next := episode.Settings.normalized(); next != episode.Settings {
+		episode.Settings = next
+		changed = true
+	}
+	missing := false
+	for _, clip := range episode.Clips {
+		if clip.Params == nil {
+			missing = true
+		}
+	}
+	if missing {
+		folder := shortDramaFolder(item.ID)
+		raw, err := s.ReadSandboxFile(ctx, user, folder+"/plan.json", 4<<20)
+		if err == nil && json.Valid(raw) {
+			fresh, _, _ := shortDramaClipsFromPlan(raw, s.shortDramaClipRequests(ctx, user, folder))
+			byN := map[int]ShortDramaClip{}
+			for _, clip := range fresh {
+				byN[clip.N] = clip
+			}
+			for i := range episode.Clips {
+				clip := &episode.Clips[i]
+				from, ok := byN[clip.N]
+				if !ok {
+					continue
+				}
+				if clip.Params == nil && from.Params != nil {
+					clip.Params = from.Params
+					changed = true
+				}
+				if clip.Title == "" && from.Title != "" {
+					clip.Title = from.Title
+					changed = true
+				}
+				if len(clip.Cast) == 0 && len(from.Cast) > 0 {
+					clip.Cast = from.Cast
+					changed = true
+				}
+			}
+		}
+	}
+	for _, clip := range episode.Clips {
+		if clip.Params != nil && clip.Cost == 0 {
+			s.priceShortDramaClips(ctx, user, episode)
+			changed = true
+			break
+		}
+	}
+	if changed {
+		_ = s.saveShortDramaState(item, state)
+	}
+}
+
 func (s *Service) refreshShortDramaEpisode(ctx context.Context, user *model.User, item *model.ShortDramaProject) {
 	state := readShortDramaState(item)
 	if state.Episode == nil {
