@@ -61,11 +61,23 @@ export type ShortDramaCastEntity = {
 
 export type ShortDramaCast = { status: "preparing" | "ready" | "failed"; error?: string; startedAt: string; rounds: number; entities: ShortDramaCastEntity[] };
 
-export type ShortDramaClip = { n: number; scene?: string; title?: string; seconds: number; prompt?: string; cast?: string[]; params?: Record<string, unknown>; take?: ShortDramaGen; takes?: string[]; takeResources?: string[] };
+export type ShortDramaClip = { n: number; scene?: string; title?: string; seconds: number; prompt?: string; cast?: string[]; params?: Record<string, unknown>; take?: ShortDramaGen; extra?: ShortDramaGen[]; cost?: number; takes?: string[]; takeResources?: string[] };
 
-export type ShortDramaEpisode = { status: "planning" | "planned" | "failed"; error?: string; startedAt: string; rounds: number; title?: string; synopsis?: string; clips: ShortDramaClip[] };
+export type ShortDramaEpisodeSettings = { model: string; quality: string; count: number };
 
-export type ShortDramaState = { analysis?: ShortDramaAnalysis; cast?: ShortDramaCast; episode?: ShortDramaEpisode; plan?: ShortDramaPlan };
+export type ShortDramaEpisode = { settings: ShortDramaEpisodeSettings; status: "planning" | "planned" | "failed"; error?: string; startedAt: string; rounds: number; title?: string; synopsis?: string; clips: ShortDramaClip[] };
+
+export type ShortDramaChatAction = { id: string; kind: string; target: string; field?: string; title: string; detail?: string; cost: number; status: "pending" | "approved" | "stopped" | "done" | "failed"; error?: string };
+
+export type ShortDramaChatMessage = { id: string; role: "user" | "assistant" | "note"; text: string; entity?: string; steps?: { label: string }[]; action?: ShortDramaChatAction; seconds?: number; createdAt: string };
+
+export type ShortDramaChat = { running: boolean; autoRun: boolean; messages: ShortDramaChatMessage[] };
+
+export type ShortDramaFilm = { id: string; kind: "original" | "edit" | "export"; number?: number; kinds?: string[]; resource?: string; url?: string; seconds?: number; createdAt: string };
+
+export type ShortDramaEdit = { status: "idle" | "running" | "failed"; task?: string; error?: string; kinds?: string[]; films?: ShortDramaFilm[]; selected?: string; export?: ShortDramaFilm };
+
+export type ShortDramaState = { analysis?: ShortDramaAnalysis; cast?: ShortDramaCast; episode?: ShortDramaEpisode; chat?: ShortDramaChat; edit?: ShortDramaEdit; plan?: ShortDramaPlan };
 
 export type ShortDramaProject = ShortDramaProjectSummary & { scriptText: string; state?: ShortDramaState };
 
@@ -113,8 +125,20 @@ export function startShortDramaEpisodes(id: string) {
     return http.post<ShortDramaProject>(`/short-drama/projects/${encodeURIComponent(id)}/episodes`);
 }
 
-export type ShortDramaEpisodeAction = { action: "generate" | "regenerate" | "use"; clip?: number; take?: string };
+export type ShortDramaEpisodeAction = { action: "generate" | "regenerate" | "use" | "settings"; clip?: number; take?: string; model?: string; quality?: string; count?: number };
 
 export function actShortDramaEpisode(id: string, action: ShortDramaEpisodeAction) {
     return http.post<ShortDramaProject>(`/short-drama/projects/${encodeURIComponent(id)}/episodes/act`, action);
+}
+
+export function sendShortDramaChat(id: string, input: { text?: string; entity?: string; screen?: string; autoRun?: boolean }) {
+    return http.post<ShortDramaProject>(`/short-drama/projects/${encodeURIComponent(id)}/chat`, input);
+}
+
+export function decideShortDramaChat(id: string, action: string, approve: boolean) {
+    return http.post<ShortDramaProject>(`/short-drama/projects/${encodeURIComponent(id)}/chat/decide`, { action, approve });
+}
+
+export function startShortDramaEdit(id: string, input: { task: "edit" | "original" | "export" | "select"; kinds?: string[]; film?: string }) {
+    return http.post<ShortDramaProject>(`/short-drama/projects/${encodeURIComponent(id)}/edit`, input);
 }

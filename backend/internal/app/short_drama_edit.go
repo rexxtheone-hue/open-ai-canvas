@@ -1,0 +1,330 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"strings"
+	"time"
+
+	"yingce/backend/internal/model"
+)
+
+// Short Drama Studio 的整集成片：Auto-edit（照说明书 auto-edit.md：剪接、人名卡、字幕）、
+// 原片合成（Download Episode）和 Export ZIP。都在用户沙盒里跑说明书的脚本。
+
+type ShortDramaFilm struct {
+	ID        string    `json:"id"`
+	Kind      string    `json:"kind"` // original / edit
+	Number    int       `json:"number,omitempty"`
+	Kinds     []string  `json:"kinds,omitempty"`
+	Resource  string    `json:"resource,omitempty"`
+	URL       string    `json:"url,omitempty"` // 显示用，读项目时重新签名
+	Seconds   float64   `json:"seconds,omitempty"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
+type ShortDramaEdit struct {
+	Status   string           `json:"status"` // idle / running / failed
+	Task     string           `json:"task,omitempty"`
+	Error    string           `json:"error,omitempty"`
+	Kinds    []string         `json:"kinds,omitempty"`
+	Films    []ShortDramaFilm `json:"films,omitempty"`
+	Selected string           `json:"selected,omitempty"`
+	Export   *ShortDramaFilm  `json:"export,omitempty"`
+}
+
+var shortDramaEditKinds = map[string]bool{"montage": true, "screen_text": true, "subtitles": true}
+
+func (s *Service) updateShortDramaEdit(projectID, userID string, change func(*ShortDramaState, *model.ShortDramaProject)) {
+	lock := shortDramaChatLock(projectID)
+	lock.Lock()
+	defer lock.Unlock()
+	item, err := s.repo.ShortDramaProject(userID, projectID)
+	if err != nil || item == nil {
+		return
+	}
+	state := readShortDramaState(item)
+	if state.Edit == nil {
+		state.Edit = &ShortDramaEdit{Status: "idle"}
+	}
+	change(&state, item)
+	if err := s.saveShortDramaState(item, state); err != nil {
+		slog.Warn("short drama edit save failed", "project", projectID, "error", err)
+	}
+}
+
+type ShortDramaEditInput struct {
+	Task  string   `json:"task"` // edit / original / export / select
+	Kinds []string `json:"kinds,omitempty"`
+	Film  string   `json:"film,omitempty"`
+}
+
+// StartShortDramaEdit 开始剪辑、合成原片或打包导出。
+func (s *Service) StartShortDramaEdit(ctx context.Context, user *model.User, id, baseURL string, input ShortDramaEditInput) (ShortDramaProjectView, error) {
+	item, err := s.repo.ShortDramaProject(user.ID, strings.TrimSpace(id))
+	if err != nil {
+		return ShortDramaProjectView{}, err
+	}
+	if item == nil {
+		return ShortDramaProjectView{}, NotFound("项目不存在")
+	}
+	state := readShortDramaState(item)
+	if state.Episode == nil || len(state.Episode.Clips) == 0 {
+		return ShortDramaProjectView{}, BadAuthRequest("还没有剧集")
+	}
+	if input.Task == "select" {
+		s.updateShortDramaEdit(item.ID, user.ID, func(state *ShortDramaState, _ *model.ShortDramaProject) { state.Edit.Selected = input.Film })
+		return s.ShortDramaProjectLive(ctx, user, item.ID)
+	}
+	for _, clip := range state.Episode.Clips {
+		if clip.Take == nil || clip.Take.Status != "succeeded" || len(clip.Take.Resources) == 0 {
+			return ShortDramaProjectView{}, BadAuthRequest(fmt.Sprintf("第 %d 段还没生成好", clip.N))
+		}
+	}
+	if state.Edit != nil && state.Edit.Status == "running" {
+		return ShortDramaProjectView{}, BadAuthRequest("上一个剪辑还在进行")
+	}
+	kinds := []string{}
+	for _, kind := range input.Kinds {
+		if shortDramaEditKinds[kind] {
+			kinds = append(kinds, kind)
+		}
+	}
+	if input.Task == "edit" && len(kinds) == 0 {
+		return ShortDramaProjectView{}, BadAuthRequest("请至少选一种剪辑")
+	}
+	if input.Task != "edit" && input.Task != "original" && input.Task != "export" {
+		return ShortDramaProjectView{}, BadAuthRequest("不认识的动作")
+	}
+	s.updateShortDramaEdit(item.ID, user.ID, func(state *ShortDramaState, _ *model.ShortDramaProject) {
+		state.Edit.Status, state.Edit.Task, state.Edit.Error, state.Edit.Kinds = "running", input.Task, "", kinds
+	})
+	go func(user model.User) {
+		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Minute)
+		defer cancel()
+		s.runShortDramaEdit(ctx, &user, item.ID, baseURL, input.Task, kinds)
+	}(*user)
+	return s.ShortDramaProjectLive(ctx, user, item.ID)
+}
+
+// shortDramaPrepareTakes 把每段选用的版本下载进沙盒 clips/NN.mp4，写进 plan.json 的 take。
+func (s *Service) shortDramaPrepareTakes(ctx context.Context, user *model.User, folder string, clips []ShortDramaClip) error {
+	lines := []string{"set -e", "cd " + folder, "mkdir -p clips"}
+	takes := map[string]string{}
+	for _, clip := range clips {
+		url := s.resourcePublicPath(user.ID, clip.Take.Resources[0])
+		if url == "" {
+			return fmt.Errorf("第 %d 段的影片读不到", clip.N)
+		}
+		name := fmt.Sprintf("%02d.mp4", clip.N)
+		lines = append(lines, fmt.Sprintf("curl -sfL -A 'Mozilla/5.0 OmniMuseSandbox/1.0' -o clips/%s %s", name, shellQuote(url)))
+		takes[fmt.Sprint(clip.N)] = name
+	}
+	raw, _ := json.Marshal(takes)
+	lines = append(lines, "python3 - "+shellQuote(string(raw))+" <<'PY'\nimport json,sys\nt=json.loads(sys.argv[1])\np=json.load(open('plan.json'))\nfor c in p.get('clips') or []:\n    n=str(c.get('n'))\n    if n in t:\n        c['take']=t[n]\n        c.pop('skipped',None)\njson.dump(p,open('plan.json','w'),ensure_ascii=False,indent=1)\nprint('takes saved')\nPY")
+	res, err := s.SandboxExec(ctx, user, SandboxExecInput{Command: strings.Join(lines, "\n"), Background: true})
+	if err != nil {
+		return err
+	}
+	return s.waitShortDramaBackground(ctx, user, res, 10*time.Minute)
+}
+
+func (s *Service) waitShortDramaBackground(ctx context.Context, user *model.User, res *SandboxExecResult, limit time.Duration) error {
+	if res == nil || res.StatusPath == "" {
+		if res != nil && res.ExitCode != nil && *res.ExitCode != 0 {
+			return fmt.Errorf("沙盒命令失败：%s", firstRunes(res.Stderr, 300))
+		}
+		return nil
+	}
+	deadline := time.Now().Add(limit)
+	for time.Now().Before(deadline) {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		time.Sleep(5 * time.Second)
+		check, err := s.SandboxExec(ctx, user, SandboxExecInput{Command: "printf 'STATUS:%s\\n' \"$(cat " + shellQuote(res.StatusPath) + " 2>/dev/null)\"; tail -c 1500 " + shellQuote(res.LogPath) + " 2>/dev/null", TimeoutSeconds: 30})
+		if err != nil {
+			continue
+		}
+		head, logText, _ := strings.Cut(check.Stdout, "\n")
+		code := strings.TrimSpace(strings.TrimPrefix(head, "STATUS:"))
+		if code == "" {
+			continue
+		}
+		if code == "0" {
+			return nil
+		}
+		return fmt.Errorf("沙盒命令失败（%s）：%s", code, firstRunes(strings.TrimSpace(logText), 400))
+	}
+	return fmt.Errorf("沙盒命令太久没完成")
+}
+
+// shortDramaUploadFile 把沙盒里的成品上传成用户的素材，回传素材 ID。
+func (s *Service) shortDramaUploadFile(ctx context.Context, user *model.User, baseURL, file, filename, contentType string) (string, error) {
+	ticket, err := s.CreateMediaUpload(user, baseURL, filename, contentType)
+	if err != nil {
+		return "", err
+	}
+	res, err := s.SandboxExec(ctx, user, SandboxExecInput{Command: fmt.Sprintf("curl -sf -X PUT -H %s --upload-file %s %s", shellQuote("Content-Type: "+ticket.ContentType), shellQuote(file), shellQuote(ticket.UploadURL)), Background: true})
+	if err != nil {
+		return "", err
+	}
+	if err := s.waitShortDramaBackground(ctx, user, res, 10*time.Minute); err != nil {
+		return "", err
+	}
+	results := s.ConfirmMediaUploads(user, []string{ticket.MediaID})
+	if len(results) == 0 || results[0].Error != "" {
+		message := "上传失败"
+		if len(results) > 0 {
+			message = results[0].Error
+		}
+		return "", fmt.Errorf("%s", message)
+	}
+	if resourceID, ok := s.MediaResourceID(user, ticket.MediaID); ok {
+		return resourceID, nil
+	}
+	return ticket.MediaID, nil
+}
+
+func shortDramaEditPrompt(folder string, kinds []string) string {
+	return fmt.Sprintf(`You are running inside OmniMuse Short Drama Studio, a web app. There is no chat: nobody reads your text and nobody answers questions. Work only through the tools.
+
+Every clip of the episode is made, downloaded and chosen: %s/plan.json has each clip's "take" (clips/NN.mp4). The user pressed "Run auto-edit" with these kinds: %s. No music.
+
+Your task:
+1. "4. The film": run the clips stage / film check (check.py film plan.json clips) until it prints the ASSEMBLE FLAGS and the JOIN line, then join the plain film as episode.mp4 in %s with the JOIN command, run in the background and polled until it finishes. Skip media_upload and show_result: the web app uploads.
+2. "6. The edited film": load references/auto-edit.md and follow it exactly with the kinds above (look at every sheet, strip and QC page with sandbox_exec image_paths). Skip the upload and showing; leave the result where the reference puts it.
+3. Write %s/web-result.json: {"plain": "<absolute path of episode.mp4>", "edit": "<absolute path of the edited mp4>", "seconds": <the edit's length in seconds>}.
+Report progress with report_progress ("staging" when the plain film is joined, "check" when the edit passes QC) and call finish.`, folder, strings.Join(kinds, ", "), folder, folder)
+}
+
+func (s *Service) runShortDramaEdit(ctx context.Context, user *model.User, projectID, baseURL, task string, kinds []string) {
+	fail := func(message string) {
+		s.updateShortDramaEdit(projectID, user.ID, func(state *ShortDramaState, _ *model.ShortDramaProject) {
+			state.Edit.Status, state.Edit.Error = "failed", message
+		})
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			slog.Error("short drama edit panic", "project", projectID, "panic", r)
+			fail("出错了，请重试")
+		}
+	}()
+	item, err := s.repo.ShortDramaProject(user.ID, projectID)
+	if err != nil || item == nil {
+		return
+	}
+	state := readShortDramaState(item)
+	folder := shortDramaFolder(projectID)
+	if err := s.shortDramaPrepareTakes(ctx, user, folder, state.Episode.Clips); err != nil {
+		fail("下载片段失败：" + err.Error())
+		return
+	}
+	switch task {
+	case "original":
+		join := fmt.Sprintf("cd %s && ls clips/*.mp4 | sort > /tmp/sd_list.txt && sed 's/^/file /' /tmp/sd_list.txt > /tmp/sd_concat.txt && ffmpeg -y -loglevel error -f concat -safe 0 -i /tmp/sd_concat.txt -c:v libx264 -preset veryfast -crf 18 -c:a aac -b:a 192k -movflags +faststart episode-original.mp4", folder)
+		res, err := s.SandboxExec(ctx, user, SandboxExecInput{Command: join, Background: true})
+		if err == nil {
+			err = s.waitShortDramaBackground(ctx, user, res, 15*time.Minute)
+		}
+		if err != nil {
+			fail("合成整集失败：" + err.Error())
+			return
+		}
+		resource, err := s.shortDramaUploadFile(ctx, user, baseURL, folder+"/episode-original.mp4", "episode-1.mp4", "video/mp4")
+		if err != nil {
+			fail("上传整集失败：" + err.Error())
+			return
+		}
+		s.updateShortDramaEdit(projectID, user.ID, func(state *ShortDramaState, _ *model.ShortDramaProject) {
+			films := []ShortDramaFilm{}
+			for _, film := range state.Edit.Films {
+				if film.Kind != "original" {
+					films = append(films, film)
+				}
+			}
+			state.Edit.Films = append(films, ShortDramaFilm{ID: "original", Kind: "original", Resource: resource, CreatedAt: time.Now().UTC()})
+			state.Edit.Status = "idle"
+		})
+	case "export":
+		zip := fmt.Sprintf("cd %s && rm -f export.zip && zip -q -r export.zip clips episode-original.mp4 $(python3 -c \"import json;r=json.load(open('web-result.json'));print(r.get('edit',''))\" 2>/dev/null) 2>/dev/null; ls -la export.zip", folder)
+		res, err := s.SandboxExec(ctx, user, SandboxExecInput{Command: zip, Background: true})
+		if err == nil {
+			err = s.waitShortDramaBackground(ctx, user, res, 15*time.Minute)
+		}
+		if err != nil {
+			fail("打包失败：" + err.Error())
+			return
+		}
+		resource, err := s.shortDramaUploadFile(ctx, user, baseURL, folder+"/export.zip", "short-drama-export.zip", "application/zip")
+		if err != nil {
+			fail("上传压缩档失败：" + err.Error())
+			return
+		}
+		s.updateShortDramaEdit(projectID, user.ID, func(state *ShortDramaState, _ *model.ShortDramaProject) {
+			state.Edit.Export = &ShortDramaFilm{ID: "export", Kind: "export", Resource: resource, CreatedAt: time.Now().UTC()}
+			state.Edit.Status = "idle"
+		})
+	default:
+		manual, err := s.WorkflowInstructions("short-drama")
+		if err != nil {
+			fail("读不到 short-drama 说明书")
+			return
+		}
+		finished, failMessage := s.shortDramaAgentLoop(ctx, user, projectID, shortDramaAgentRun{
+			Operation: "short_drama_edit",
+			System:    shortDramaEditPrompt(folder, kinds) + shortDramaManualHeader + manual.Content,
+			First:     "Start. Join the film, then make the edit.",
+			Nudge:     "Nobody reads text here. Continue with the tools, and call finish once web-result.json is written.",
+		})
+		if ctx.Err() != nil {
+			return
+		}
+		if !finished {
+			fail(firstNonEmptyString(failMessage, "剪辑没有在限定步数内完成，请重试"))
+			return
+		}
+		raw, err := s.ReadSandboxFile(ctx, user, folder+"/web-result.json", 1<<20)
+		var result struct {
+			Plain   string  `json:"plain"`
+			Edit    string  `json:"edit"`
+			Seconds float64 `json:"seconds"`
+		}
+		if err != nil || json.Unmarshal(raw, &result) != nil || result.Edit == "" {
+			fail("读不到剪辑结果")
+			return
+		}
+		editResource, err := s.shortDramaUploadFile(ctx, user, baseURL, result.Edit, "episode-1-edit.mp4", "video/mp4")
+		if err != nil {
+			fail("上传剪辑版失败：" + err.Error())
+			return
+		}
+		plainResource := ""
+		if result.Plain != "" {
+			plainResource, _ = s.shortDramaUploadFile(ctx, user, baseURL, result.Plain, "episode-1.mp4", "video/mp4")
+		}
+		s.updateShortDramaEdit(projectID, user.ID, func(state *ShortDramaState, _ *model.ShortDramaProject) {
+			number := 1
+			for _, film := range state.Edit.Films {
+				if film.Kind == "edit" && film.Number >= number {
+					number = film.Number + 1
+				}
+			}
+			films := state.Edit.Films
+			if plainResource != "" {
+				kept := []ShortDramaFilm{}
+				for _, film := range films {
+					if film.Kind != "original" {
+						kept = append(kept, film)
+					}
+				}
+				films = append(kept, ShortDramaFilm{ID: "original", Kind: "original", Resource: plainResource, CreatedAt: time.Now().UTC()})
+			}
+			id := fmt.Sprintf("edit-%d", number)
+			films = append(films, ShortDramaFilm{ID: id, Kind: "edit", Number: number, Kinds: kinds, Resource: editResource, Seconds: result.Seconds, CreatedAt: time.Now().UTC()})
+			state.Edit.Films, state.Edit.Selected, state.Edit.Status = films, id, "idle"
+		})
+	}
+}

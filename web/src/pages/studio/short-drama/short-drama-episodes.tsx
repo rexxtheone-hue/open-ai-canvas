@@ -1,12 +1,35 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { App } from "antd";
 
-import { actShortDramaEpisode, type ShortDramaClip, type ShortDramaEpisodeAction, type ShortDramaGen, type ShortDramaProject } from "@/services/api/short-drama";
+import {
+    actShortDramaEpisode,
+    startShortDramaEdit,
+    type ShortDramaCastEntity,
+    type ShortDramaClip,
+    type ShortDramaEpisodeAction,
+    type ShortDramaFilm,
+    type ShortDramaGen,
+    type ShortDramaProject,
+} from "@/services/api/short-drama";
 import { translateKnownText } from "@/lib/i18n/runtime";
-import { Check, ChevronDown, Download, Loader2, Play, RefreshCw, Sparkles, X } from "../studio-icons";
+import { Check, ChevronDown, ChevronRight, Copy, Download, Loader2, Maximize2, MessageSquareText, Play, RefreshCw, Crop, Sparkles, Video, Volume2, X } from "../studio-icons";
+import type { ShortDramaChatTarget } from "./short-drama-agent";
 
-// Seedance 2.5 480p 草稿每秒积分，与后台价格一致。
-const DRAFT_PER_SECOND = 60.57;
+export const VIDEO_MODELS = [
+    { id: "seedance_2_5", label: "Seedance 2.5" },
+    { id: "seedance_2_5_flash", label: "Seedance 2.5 Flash" },
+    { id: "wan_3_0", label: "Wan 3.0" },
+];
+export const VIDEO_QUALITIES = [
+    { id: "480p", label: "480p 草稿" },
+    { id: "720p", label: "720p" },
+];
+
+const EDIT_KINDS = [
+    { id: "montage", label: "自动剪接", icon: Crop },
+    { id: "screen_text", label: "片名和人名卡", icon: Copy },
+    { id: "subtitles", label: "加字幕", icon: MessageSquareText },
+];
 
 function busy(gen?: ShortDramaGen) {
     return gen?.status === "queued" || gen?.status === "running";
@@ -20,31 +43,102 @@ function money(value: number) {
     return value.toLocaleString("zh-CN", { maximumFractionDigits: 2 });
 }
 
-function clipCost(clip: ShortDramaClip) {
-    return Math.round(clip.seconds) * DRAFT_PER_SECOND;
-}
-
 function formatTime(seconds: number) {
     const s = Math.max(0, Math.floor(seconds));
     return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 }
 
-/** 整集播放：一段接一段地播，看起来像一整集（Higgs 的做法，不先合成）。 */
-function EpisodePlayer({ title, clips, onClose }: { title: string; clips: ShortDramaClip[]; onClose: () => void }) {
+function entityPicture(entity: ShortDramaCastEntity) {
+    if (entity.kind === "character") return entity.sheet?.results?.[0] || entity.face?.picked;
+    return entity.image?.results?.[0];
+}
+
+/** 胶囊下拉：选项列表弹在按钮下方。 */
+function Dropdown({ label, value, options, onChange, className }: { label: ReactNode; value: string; options: { id: string; label: string; hint?: string }[]; onChange: (id: string) => void; className?: string }) {
+    const [open, setOpen] = useState(false);
+    const ref = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        if (!open) return;
+        const close = (event: MouseEvent) => !ref.current?.contains(event.target as Node) && setOpen(false);
+        window.addEventListener("mousedown", close);
+        return () => window.removeEventListener("mousedown", close);
+    }, [open]);
+    return (
+        <div className={`sd-dd ${className || ""}`} ref={ref}>
+            <button type="button" className="sd-dd-trigger" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen(!open)}>
+                {label}
+                <ChevronDown aria-hidden />
+            </button>
+            {open ? (
+                <div className="sd-dd-menu" role="listbox">
+                    {options.map((option) => (
+                        <button
+                            key={option.id}
+                            type="button"
+                            role="option"
+                            aria-selected={option.id === value}
+                            className={option.id === value ? "is-active" : undefined}
+                            onClick={() => {
+                                setOpen(false);
+                                onChange(option.id);
+                            }}
+                        >
+                            <span>
+                                {option.label}
+                                {option.hint ? <small>{option.hint}</small> : null}
+                            </span>
+                            {option.id === value ? <Check aria-hidden /> : null}
+                        </button>
+                    ))}
+                </div>
+            ) : null}
+        </div>
+    );
+}
+
+/** 整集播放器（一段接一段地播，像一整集），右栏有片段、角色与场景、Auto-edit 和下载。 */
+function EpisodePlayer({
+    project,
+    clips,
+    films,
+    selectedFilm,
+    onSelectFilm,
+    onAutoEdit,
+    onDownload,
+    editing,
+    onClose,
+}: {
+    project: ShortDramaProject;
+    clips: ShortDramaClip[];
+    films: ShortDramaFilm[];
+    selectedFilm: string;
+    onSelectFilm: (id: string) => void;
+    onAutoEdit: (kinds: string[]) => void;
+    onDownload: () => void;
+    editing: boolean;
+    onClose: () => void;
+}) {
     const playable = clips.filter((clip) => takeURL(clip));
+    const film = films.find((item) => item.id === selectedFilm && item.kind === "edit");
     const [index, setIndex] = useState(0);
     const [time, setTime] = useState(0);
+    const [paused, setPaused] = useState(false);
+    const [menu, setMenu] = useState(false);
+    const [kinds, setKinds] = useState<string[]>(["montage"]);
+    const [showAll, setShowAll] = useState(false);
     const videoRef = useRef<HTMLVideoElement>(null);
-    const total = playable.reduce((sum, clip) => sum + clip.seconds, 0);
-    const before = playable.slice(0, index).reduce((sum, clip) => sum + clip.seconds, 0);
+    const total = film?.seconds || playable.reduce((sum, clip) => sum + clip.seconds, 0);
+    const before = film ? 0 : playable.slice(0, index).reduce((sum, clip) => sum + clip.seconds, 0);
     const current = playable[index];
+    const src = film?.url || (current ? takeURL(current) : undefined);
+    const entities = (project.state?.cast?.entities || []).filter((entity) => !entity.words);
 
     useEffect(() => {
         const video = videoRef.current;
         if (!video) return;
         video.load();
         void video.play().catch(() => undefined);
-    }, [index]);
+    }, [src]);
 
     useEffect(() => {
         const close = (event: KeyboardEvent) => event.key === "Escape" && onClose();
@@ -52,121 +146,377 @@ function EpisodePlayer({ title, clips, onClose }: { title: string; clips: ShortD
         return () => window.removeEventListener("keydown", close);
     }, [onClose]);
 
-    if (!current) return null;
+    if (!src) return null;
     return (
         <div className="sd-player" role="dialog" aria-modal="true" aria-label="整集播放">
             <div className="sd-player-stage">
                 <video
                     ref={videoRef}
                     className="sd-player-video"
-                    src={takeURL(current)}
-                    controls={false}
+                    src={src}
                     playsInline
+                    onPlay={() => setPaused(false)}
+                    onPause={() => setPaused(true)}
                     onTimeUpdate={(event) => setTime(event.currentTarget.currentTime)}
-                    onEnded={() => (index + 1 < playable.length ? setIndex(index + 1) : undefined)}
+                    onEnded={() => (!film && index + 1 < playable.length ? setIndex(index + 1) : setPaused(true))}
                     onClick={(event) => (event.currentTarget.paused ? void event.currentTarget.play() : event.currentTarget.pause())}
                 />
                 <div className="sd-player-bar">
                     <div className="sd-player-track">
-                        {playable.map((clip, i) => (
-                            <button key={clip.n} type="button" style={{ flex: clip.seconds }} aria-label={`第 ${clip.n} 段`} onClick={() => setIndex(i)}>
-                                <span style={{ width: i < index ? "100%" : i === index ? `${Math.min(100, (time / clip.seconds) * 100)}%` : "0%" }} />
-                            </button>
-                        ))}
+                        {film ? (
+                            <span style={{ flex: 1 }}>
+                                <i style={{ width: `${Math.min(100, (time / Math.max(1, total)) * 100)}%` }} />
+                            </span>
+                        ) : (
+                            playable.map((clip, i) => (
+                                <button key={clip.n} type="button" style={{ flex: clip.seconds }} aria-label={`第 ${clip.n} 段`} onClick={() => setIndex(i)}>
+                                    <i style={{ width: i < index ? "100%" : i === index ? `${Math.min(100, (time / clip.seconds) * 100)}%` : "0%" }} />
+                                </button>
+                            ))
+                        )}
                     </div>
                     <div className="sd-player-controls">
-                        <span className="sd-player-time">
-                            {formatTime(before + time)} / {formatTime(total)}
+                        <button type="button" className="sd-player-round" aria-label={paused ? "播放" : "暂停"} onClick={() => (videoRef.current?.paused ? void videoRef.current.play() : videoRef.current?.pause())}>
+                            {paused ? <Play aria-hidden /> : <span className="sd-pause-glyph" aria-hidden />}
+                        </button>
+                        <button type="button" className="sd-player-round" aria-label="声音" onClick={() => videoRef.current && (videoRef.current.muted = !videoRef.current.muted)}>
+                            <Volume2 aria-hidden />
+                        </button>
+                        <span className="sd-player-pill">
+                            {formatTime(before + time)} <i>/ {formatTime(total)}</i>
                         </span>
-                        <span className="sd-player-clip">
-                            第 {current.n} 段 · {current.title}
-                        </span>
+                        {film ? (
+                            <span className="sd-player-pill">剪辑版 V{film.number}</span>
+                        ) : current ? (
+                            <button type="button" className="sd-player-pill" onClick={() => setIndex((index + 1) % playable.length)}>
+                                <i>第 {current.n} 段</i> {current.title}
+                                <ChevronRight aria-hidden />
+                            </button>
+                        ) : null}
+                        <span className="sd-agent-spacer" />
+                        <button type="button" className="sd-player-round" aria-label="全屏" onClick={() => void videoRef.current?.requestFullscreen?.()}>
+                            <Maximize2 aria-hidden />
+                        </button>
                     </div>
                 </div>
             </div>
             <aside className="sd-player-side">
                 <header>
                     <div>
-                        <strong>{title}</strong>
-                        <small>{playable.length} 段</small>
+                        <strong>{project.title}</strong>
+                        <small>1 集</small>
                     </div>
                     <button type="button" className="sd-round-btn" aria-label="关闭" onClick={onClose}>
                         <X aria-hidden />
                     </button>
                 </header>
-                <div className="sd-player-list">
-                    {playable.map((clip, i) => (
-                        <button key={clip.n} type="button" className={i === index ? "is-active" : undefined} onClick={() => setIndex(i)}>
-                            <span>{clip.n}</span>
-                            {clip.title}
-                        </button>
-                    ))}
+                <div className="sd-player-scroll">
+                    <div className="sd-player-ep">
+                        <small>第 1 集</small>
+                        <strong>{project.state?.episode?.title || project.title}</strong>
+                    </div>
+                    {films.length ? (
+                        <section>
+                            <h4>历史版本</h4>
+                            <div className="sd-player-list">
+                                {[...films].filter((item) => item.kind === "edit").reverse().map((item) => (
+                                    <button key={item.id} type="button" className={selectedFilm === item.id ? "is-active" : undefined} onClick={() => onSelectFilm(item.id)}>
+                                        <Crop aria-hidden />
+                                        剪辑 {item.number}
+                                        {selectedFilm === item.id ? <Check aria-hidden /> : null}
+                                    </button>
+                                ))}
+                                <button type="button" className={selectedFilm !== "" && films.some((item) => item.id === selectedFilm && item.kind === "edit") ? undefined : "is-active"} onClick={() => onSelectFilm("original")}>
+                                    <Video aria-hidden />
+                                    原片
+                                </button>
+                            </div>
+                        </section>
+                    ) : (
+                        <section>
+                            <h4>片段</h4>
+                            <div className="sd-player-list">
+                                {playable.map((clip, i) => (
+                                    <button key={clip.n} type="button" className={i === index ? "is-active" : undefined} onClick={() => setIndex(i)}>
+                                        <video src={takeURL(clip)} muted preload="metadata" />
+                                        <span>{clip.n}</span>
+                                        {clip.title}
+                                    </button>
+                                ))}
+                            </div>
+                        </section>
+                    )}
+                    <section>
+                        <h4>角色与场景</h4>
+                        <div className="sd-player-list">
+                            {(showAll ? entities : entities.slice(0, 5)).map((entity) => (
+                                <div key={entity.id} className="sd-player-entity">
+                                    {entityPicture(entity) ? <img src={entityPicture(entity)} alt="" /> : <span />}
+                                    <div>
+                                        <strong>{entity.name}</strong>
+                                        <small>{entity.description}</small>
+                                    </div>
+                                </div>
+                            ))}
+                            {entities.length > 5 ? (
+                                <button type="button" className="sd-player-more" onClick={() => setShowAll(!showAll)}>
+                                    {showAll ? "收起" : "显示更多"}
+                                    <ChevronDown aria-hidden />
+                                </button>
+                            ) : null}
+                        </div>
+                    </section>
                 </div>
-                <a className="sd-btn is-dark" href={takeURL(current)} download target="_blank" rel="noreferrer">
-                    <Download aria-hidden />
-                    下载这一段
-                </a>
+                <footer>
+                    {menu ? (
+                        <div className="sd-edit-menu">
+                            {EDIT_KINDS.map((kind) => (
+                                <label key={kind.id}>
+                                    <kind.icon aria-hidden />
+                                    <span>{kind.label}</span>
+                                    <input type="checkbox" checked={kinds.includes(kind.id)} onChange={(event) => setKinds(event.target.checked ? [...kinds, kind.id] : kinds.filter((item) => item !== kind.id))} />
+                                </label>
+                            ))}
+                        </div>
+                    ) : null}
+                    <button
+                        type="button"
+                        className="sd-btn is-accent is-block"
+                        disabled={editing || (menu && kinds.length === 0)}
+                        onClick={() => {
+                            if (!menu) {
+                                setMenu(true);
+                                return;
+                            }
+                            setMenu(false);
+                            onAutoEdit(kinds);
+                        }}
+                    >
+                        {editing ? <Loader2 className="sd-spin" aria-hidden /> : <Sparkles aria-hidden />}
+                        {editing ? "剪辑中…" : menu ? "开始自动剪辑" : "自动剪辑"}
+                    </button>
+                    <button type="button" className="sd-btn is-dark is-block" disabled={editing} onClick={onDownload}>
+                        <Download aria-hidden />
+                        下载第 1 集
+                    </button>
+                </footer>
             </aside>
         </div>
     );
 }
 
-function ClipPanel({ clip, act, acting }: { clip: ShortDramaClip; act: (action: ShortDramaEpisodeAction) => void; acting: boolean }) {
+/** 导出窗口：原片、剪辑版、片段、角色与场景，打包下载。 */
+export function ShortDramaExportModal({ project, onClose, onChange }: { project: ShortDramaProject; onClose: () => void; onChange: (next: ShortDramaProject) => void }) {
+    const { message } = App.useApp();
+    const [tab, setTab] = useState<"all" | "videos" | "assets">("all");
+    const clips = project.state?.episode?.clips || [];
+    const films = project.state?.edit?.films || [];
+    const exportFile = project.state?.edit?.export;
+    const running = project.state?.edit?.status === "running" && project.state.edit.task === "export";
+    const entities = (project.state?.cast?.entities || []).filter((entity) => !entity.words);
+    const ready = entities.filter((entity) => entityPicture(entity)).length;
+    const seconds = clips.reduce((sum, clip) => sum + (takeURL(clip) ? clip.seconds : 0), 0);
+    const edit = [...films].reverse().find((film) => film.kind === "edit");
+    useEffect(() => {
+        const close = (event: KeyboardEvent) => event.key === "Escape" && onClose();
+        window.addEventListener("keydown", close);
+        return () => window.removeEventListener("keydown", close);
+    }, [onClose]);
+    const rows = [
+        { id: "episodes", group: "videos", title: "剧集", detail: `${clips.some((clip) => takeURL(clip)) ? 1 : 0} 个影片 · ${formatTime(seconds)}`, image: clips.find((clip) => takeURL(clip)) ? undefined : undefined },
+        ...(edit ? [{ id: "edited", group: "videos", title: "剪辑版", detail: `1 个影片 · ${formatTime(edit.seconds || 0)}`, image: undefined }] : []),
+        { id: "clips", group: "videos", title: "片段", detail: `${clips.filter((clip) => takeURL(clip)).length} 个影片`, image: undefined },
+        { id: "cast", group: "assets", title: "角色与场景", detail: `${ready}/${entities.length} 完成`, image: entities[0] ? entityPicture(entities[0]) : undefined },
+    ].filter((row) => tab === "all" || row.group === tab);
+    const zip = async () => {
+        if (exportFile?.url) {
+            window.open(exportFile.url, "_blank", "noopener");
+            return;
+        }
+        try {
+            onChange(await startShortDramaEdit(project.id, { task: "export" }));
+        } catch (cause) {
+            message.error(cause instanceof Error ? cause.message : "操作失败");
+        }
+    };
+    return (
+        <div className="sd-modal-mask" role="dialog" aria-modal="true" aria-label="导出" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+            <div className="sd-export-modal">
+                <header>
+                    <strong>导出</strong>
+                    <button type="button" className="sd-round-btn" aria-label="关闭" onClick={onClose}>
+                        <X aria-hidden />
+                    </button>
+                </header>
+                <div className="sd-export-tabs">
+                    {(
+                        [
+                            ["all", "全部"],
+                            ["videos", "影片"],
+                            ["assets", "素材"],
+                        ] as const
+                    ).map(([id, label]) => (
+                        <button key={id} type="button" className={tab === id ? "is-active" : undefined} onClick={() => setTab(id)}>
+                            {label}
+                        </button>
+                    ))}
+                </div>
+                <div className="sd-export-list">
+                    {rows.map((row) => (
+                        <div key={row.id} className="sd-export-row">
+                            <span className="sd-export-thumb">{row.image ? <img src={row.image} alt="" /> : <Video aria-hidden />}</span>
+                            <div>
+                                <strong>{row.title}</strong>
+                                <small>{row.detail}</small>
+                            </div>
+                        </div>
+                    ))}
+                </div>
+                <button type="button" className="sd-btn is-accent is-block" disabled={running} onClick={() => void zip()}>
+                    {running ? <Loader2 className="sd-spin" aria-hidden /> : <Download aria-hidden />}
+                    {running ? "正在打包…" : exportFile?.url ? "下载 ZIP" : "打包 ZIP"}
+                </button>
+            </div>
+        </div>
+    );
+}
+
+function ClipPanel({
+    project,
+    clip,
+    settings,
+    act,
+    acting,
+    onEditInChat,
+}: {
+    project: ShortDramaProject;
+    clip: ShortDramaClip;
+    settings: { model: string; quality: string; count: number };
+    act: (action: ShortDramaEpisodeAction) => void;
+    acting: boolean;
+    onEditInChat: (target: ShortDramaChatTarget) => void;
+}) {
+    const { message } = App.useApp();
     const [open, setOpen] = useState(false);
+    const [more, setMore] = useState(false);
     const url = takeURL(clip);
+    const entities = project.state?.cast?.entities || [];
+    const castNames = new Set(clip.cast || []);
+    const cast = entities.filter((entity) => !entity.words && (castNames.has(entity.name) || (entity.kind !== "character" && (clip.prompt || "").includes(`(${entity.kind} ${entity.name.toLowerCase()})`))));
+    const cost = (clip.cost || 0) * settings.count;
     return (
         <section className="sd-clip-panel">
             <div className="sd-clip-video">
                 {url ? (
-                    <video src={url} controls playsInline preload="metadata" />
+                    <video key={url} src={url} controls playsInline preload="metadata" />
                 ) : busy(clip.take) ? (
-                    <span className="sd-gen-pending">
-                        <Loader2 className="sd-spin" aria-hidden />
+                    <span className="sd-clip-empty">
+                        <span className="sd-clip-empty-icon">
+                            <Loader2 className="sd-spin" aria-hidden />
+                        </span>
                         生成中
                     </span>
                 ) : (
-                    <span className="sd-gen-empty">{clip.take?.status === "failed" ? translateKnownText(clip.take.error || "") || "生成失败" : "还没生成"}</span>
+                    <span className="sd-clip-empty">
+                        <span className="sd-clip-empty-icon">
+                            <Video aria-hidden />
+                        </span>
+                        {clip.take?.status === "failed" ? translateKnownText(clip.take.error || "") || "生成失败" : "还没生成"}
+                    </span>
                 )}
             </div>
             <div className="sd-clip-info">
-                <h3>
+                <p className="sd-clip-title">
                     1.{clip.n} {clip.title}
-                </h3>
-                <div className="sd-clip-meta">约 {Math.round(clip.seconds)} 秒</div>
-                {clip.cast?.length ? (
-                    <div className="sd-clip-cast">
-                        <span>出场角色</span>
-                        {clip.cast.map((name) => (
-                            <b key={name}>{name}</b>
-                        ))}
-                    </div>
+                </p>
+                {cast.length ? (
+                    <>
+                        <h4>出场角色与场景</h4>
+                        <div className="sd-clip-cast">
+                            {cast.map((entity) => (
+                                <button key={entity.id} type="button" className="sd-cast-chip" onClick={() => onEditInChat({ entity: entity.id, name: entity.name, image: entityPicture(entity) })} title="在聊天里修改">
+                                    <span className="sd-cast-chip-img">{entityPicture(entity) ? <img src={entityPicture(entity)} alt="" /> : null}</span>
+                                    <span className="sd-cast-chip-text">
+                                        <b>{entity.name}</b>
+                                        <small>基本造型</small>
+                                    </span>
+                                </button>
+                            ))}
+                        </div>
+                    </>
                 ) : null}
-                {clip.prompt ? (
-                    <div className={`sd-prompt${open ? " is-open" : ""}`}>
-                        <pre>{clip.prompt}</pre>
-                        <button type="button" onClick={() => setOpen(!open)}>
-                            {open ? "收起" : "展开"}
-                            <ChevronDown aria-hidden />
-                        </button>
-                    </div>
-                ) : null}
-                {clip.takes?.length ? (
-                    <div className="sd-history">
-                        <span>历史版本</span>
-                        {clip.takes.map((take, i) => (
-                            <button key={take} type="button" disabled={acting || !clip.takeResources?.[i]} onClick={() => act({ action: "use", clip: clip.n, take: clip.takeResources?.[i] })} title="改用这个版本">
-                                <video src={take} muted preload="metadata" />
-                                <small>{i + 1}</small>
-                            </button>
-                        ))}
-                    </div>
-                ) : null}
-                <div className="sd-cast-foot">
-                    <button type="button" className="sd-btn is-small is-accent" disabled={acting || busy(clip.take) || !clip.params} onClick={() => act({ action: url ? "regenerate" : "generate", clip: clip.n })}>
-                        {url ? <RefreshCw aria-hidden /> : <Sparkles aria-hidden />}
-                        {url ? "重拍这一段" : "生成这一段"} <b>{money(clipCost(clip))}</b>
+                <h4>Prompt</h4>
+                <div className={`sd-prompt${open ? " is-open" : ""}`}>
+                    <p>{clip.prompt}</p>
+                    <button type="button" onClick={() => setOpen(!open)}>
+                        {open ? "收起" : "更多"}
+                        <ChevronDown aria-hidden />
                     </button>
-                    <span className="sd-chip">480p 草稿</span>
+                </div>
+                {clip.takes?.length || (clip.extra || []).some(busy) ? (
+                    <>
+                        <h4>历史版本</h4>
+                        <div className="sd-history">
+                            {(clip.takes || []).map((take, i) => (
+                                <button key={take} type="button" disabled={acting || !clip.takeResources?.[i]} onClick={() => act({ action: "use", clip: clip.n, take: clip.takeResources?.[i] })} title="改用这个版本">
+                                    <video src={take} muted preload="metadata" />
+                                    <small>{settings.quality}</small>
+                                </button>
+                            ))}
+                            {(clip.extra || []).filter(busy).map((gen, i) => (
+                                <span key={`${gen.job}-${i}`} className="sd-history-pending">
+                                    <Loader2 className="sd-spin" aria-hidden />
+                                </span>
+                            ))}
+                        </div>
+                    </>
+                ) : null}
+                <div className="sd-clip-bar">
+                    <button type="button" className="sd-bar-main" disabled={acting || busy(clip.take) || !clip.params} onClick={() => act({ action: url ? "regenerate" : "generate", clip: clip.n })}>
+                        {url ? <RefreshCw aria-hidden /> : <Sparkles aria-hidden />}
+                        {url ? "重新生成" : "生成"}
+                        <b>
+                            <Sparkles aria-hidden />
+                            {money(cost)}
+                        </b>
+                    </button>
+                    <span className="sd-bar-seg">{project.aspectRatio}</span>
+                    <Dropdown className="sd-bar-seg is-lit" label={VIDEO_QUALITIES.find((item) => item.id === settings.quality)?.label || settings.quality} value={settings.quality} options={VIDEO_QUALITIES} onChange={(quality) => act({ action: "settings", quality })} />
+                    <Dropdown className="sd-bar-seg" label={VIDEO_MODELS.find((item) => item.id === settings.model)?.label || settings.model} value={settings.model} options={VIDEO_MODELS} onChange={(model) => act({ action: "settings", model })} />
+                    <fieldset className="sd-bar-seg sd-bar-count" aria-label="一次生成几个版本">
+                        <button type="button" aria-label="少一个" disabled={settings.count <= 1} onClick={() => act({ action: "settings", count: settings.count - 1 })}>
+                            −
+                        </button>
+                        <span>{settings.count}</span>
+                        <button type="button" aria-label="多一个" disabled={settings.count >= 4} onClick={() => act({ action: "settings", count: settings.count + 1 })}>
+                            +
+                        </button>
+                    </fieldset>
+                    <div className="sd-dd sd-bar-more">
+                        <button type="button" className="sd-bar-seg is-round" aria-label="更多" onClick={() => setMore(!more)}>
+                            ⋯
+                        </button>
+                        {more ? (
+                            <div className="sd-dd-menu is-up" onMouseLeave={() => setMore(false)}>
+                                {url ? (
+                                    <a href={url} download target="_blank" rel="noreferrer">
+                                        <Download aria-hidden />
+                                        下载这一段
+                                    </a>
+                                ) : null}
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        void navigator.clipboard?.writeText(clip.prompt || "").then(() => message.success("已复制 prompt"));
+                                        setMore(false);
+                                    }}
+                                >
+                                    <Copy aria-hidden />
+                                    复制 prompt
+                                </button>
+                            </div>
+                        ) : null}
+                    </div>
                 </div>
             </div>
         </section>
@@ -174,17 +524,24 @@ function ClipPanel({ clip, act, acting }: { clip: ShortDramaClip; act: (action: 
 }
 
 /** 第 3 步「剧集」，对应 Higgs 的 /episodes。 */
-export function ShortDramaEpisodesStep({ project, onChange }: { project: ShortDramaProject; onChange: (next: ShortDramaProject) => void }) {
+export function ShortDramaEpisodesStep({ project, onChange, onEditInChat }: { project: ShortDramaProject; onChange: (next: ShortDramaProject) => void; onEditInChat: (target: ShortDramaChatTarget) => void }) {
     const { message, modal } = App.useApp();
     const episode = project.state?.episode;
+    const edit = project.state?.edit;
     const clips = useMemo(() => episode?.clips || [], [episode]);
+    const settings = episode?.settings || { model: "seedance_2_5", quality: "480p", count: 1 };
     const [selected, setSelected] = useState<number | null>(null);
     const [acting, setActing] = useState(false);
     const [playing, setPlaying] = useState(false);
+    const [moreText, setMoreText] = useState(false);
     const done = clips.filter((clip) => takeURL(clip)).length;
     const pending = clips.filter((clip) => !takeURL(clip) && !busy(clip.take));
-    const pendingCost = pending.reduce((sum, clip) => sum + clipCost(clip), 0);
+    const pendingCost = pending.reduce((sum, clip) => sum + (clip.cost || 0) * settings.count, 0);
     const current = clips.find((clip) => clip.n === selected) || clips[0];
+    const films = edit?.films || [];
+    const editing = edit?.status === "running";
+    const allDone = clips.length > 0 && done === clips.length;
+    const people = (project.state?.cast?.entities || []).filter((entity) => !entity.words);
 
     const act = async (action: ShortDramaEpisodeAction) => {
         setActing(true);
@@ -197,10 +554,28 @@ export function ShortDramaEpisodesStep({ project, onChange }: { project: ShortDr
         }
     };
 
+    const runEdit = async (input: Parameters<typeof startShortDramaEdit>[1]) => {
+        try {
+            onChange(await startShortDramaEdit(project.id, input));
+        } catch (cause) {
+            message.error(cause instanceof Error ? cause.message : "操作失败");
+        }
+    };
+
+    const download = () => {
+        const film = films.find((item) => item.id === (edit?.selected || "original")) || films.find((item) => item.kind === "original");
+        if (film?.url) {
+            window.open(film.url, "_blank", "noopener");
+            return;
+        }
+        void runEdit({ task: "original" });
+        message.info("正在合成整集，好了会出现下载按钮");
+    };
+
     const generateAll = () =>
         modal.confirm({
             title: "生成整集",
-            content: `生成 ${pending.length} 段 480p 草稿，约 ${money(pendingCost)} 积分。`,
+            content: `生成 ${pending.length} 段（${VIDEO_MODELS.find((item) => item.id === settings.model)?.label}，${settings.quality}${settings.count > 1 ? `，每段 ${settings.count} 个版本` : ""}），约 ${money(pendingCost)} 积分。`,
             okText: "生成",
             cancelText: "取消",
             onOk: () => act({ action: "generate" }),
@@ -237,6 +612,7 @@ export function ShortDramaEpisodesStep({ project, onChange }: { project: ShortDr
             </main>
         );
     }
+    const editFilms = films.filter((film) => film.kind === "edit");
     return (
         <main className="sd-page sd-episodes">
             <div className="sd-page-head">
@@ -249,24 +625,69 @@ export function ShortDramaEpisodesStep({ project, onChange }: { project: ShortDr
                             {money(pendingCost)}
                         </button>
                     ) : null}
-                    <span className="sd-chip">480p 草稿</span>
-                    <span className="sd-chip">{project.aspectRatio}</span>
+                    <Dropdown className="sd-btn-dd" label={VIDEO_QUALITIES.find((item) => item.id === settings.quality)?.label || settings.quality} value={settings.quality} options={VIDEO_QUALITIES} onChange={(quality) => void act({ action: "settings", quality })} />
+                    <Dropdown className="sd-btn-dd" label={VIDEO_MODELS.find((item) => item.id === settings.model)?.label || settings.model} value={settings.model} options={VIDEO_MODELS} onChange={(model) => void act({ action: "settings", model })} />
+                    <span className="sd-btn-dd is-static">{project.aspectRatio}</span>
                 </div>
             </div>
-            <section className="sd-card sd-episode-card">
+            <article className="sd-episode-card">
                 <div className="sd-episode-top">
                     <div className="sd-episode-info">
-                        <span className="sd-pill">
-                            {done === clips.length ? <Check aria-hidden /> : null}
-                            {done}/{clips.length} 段
-                        </span>
-                        <h2>1. {episode.title || project.title}</h2>
-                        {project.state?.analysis?.overview?.teaser ? <p>{project.state.analysis.overview.teaser}</p> : null}
-                        <div className="sd-cast-foot">
+                        {editFilms.length ? (
+                            <div className="sd-ep-switch">
+                                <button type="button" className={edit?.selected?.startsWith("edit") ? undefined : "is-active"} onClick={() => void runEdit({ task: "select", film: "original" })}>
+                                    <Video aria-hidden />
+                                    {clips.length} 段
+                                </button>
+                                {editFilms.map((film) => (
+                                    <button key={film.id} type="button" className={edit?.selected === film.id ? "is-active" : undefined} onClick={() => void runEdit({ task: "select", film: film.id })}>
+                                        <Crop aria-hidden />
+                                        剪辑 {film.number}
+                                    </button>
+                                ))}
+                            </div>
+                        ) : (
+                            <span className="sd-ep-status">
+                                {editing ? <Loader2 className="sd-spin" aria-hidden /> : allDone ? <span className="sd-ring is-done" /> : <span className="sd-ring" />}
+                                {editing ? "剪辑中" : allDone ? "可以剪辑了" : `${done} / ${clips.length} 段`}
+                            </span>
+                        )}
+                        <h3>1. {episode.title || project.title}</h3>
+                        {project.state?.analysis?.overview?.teaser ? (
+                            <p className={`sd-ep-desc${moreText ? " is-open" : ""}`}>
+                                {project.state.analysis.overview.teaser}
+                                <button type="button" onClick={() => setMoreText(!moreText)}>
+                                    {moreText ? "收起" : "更多"}
+                                </button>
+                            </p>
+                        ) : null}
+                        <div className="sd-ep-faces">
+                            {people.slice(0, 3).map((entity) => (entityPicture(entity) ? <img key={entity.id} src={entity.face?.picked || entityPicture(entity)} alt="" /> : null))}
+                            {people.length > 3 ? <span>+{people.length - 3}</span> : null}
+                        </div>
+                        <div className="sd-ep-actions">
                             <button type="button" className="sd-btn is-small is-light" disabled={!done} onClick={() => setPlaying(true)}>
                                 <Play aria-hidden />
                                 播放
                             </button>
+                            {allDone ? (
+                                <button type="button" className="sd-btn is-small is-dark" disabled={editing} onClick={() => setPlaying(true)}>
+                                    自动剪辑
+                                    <Sparkles aria-hidden />
+                                </button>
+                            ) : (
+                                <button type="button" className="sd-btn is-small is-accent" disabled={acting || !pending.length} onClick={generateAll}>
+                                    全部生成
+                                    <Sparkles aria-hidden />
+                                    {money(pendingCost)}
+                                </button>
+                            )}
+                            {allDone ? (
+                                <button type="button" className="sd-btn is-small is-dark" disabled={editing} onClick={download}>
+                                    <Download aria-hidden />
+                                    下载
+                                </button>
+                            ) : null}
                         </div>
                     </div>
                     <div className="sd-clip-strip">
@@ -276,14 +697,28 @@ export function ShortDramaEpisodesStep({ project, onChange }: { project: ShortDr
                                 <button key={clip.n} type="button" className={`sd-clip-thumb${clip.n === current?.n ? " is-active" : ""}`} onClick={() => setSelected(clip.n)}>
                                     {url ? <video src={url} muted preload="metadata" /> : busy(clip.take) ? <Loader2 className="sd-spin" aria-hidden /> : null}
                                     <span>{clip.n}</span>
+                                    {url ? <em>{settings.quality}</em> : null}
                                 </button>
                             );
                         })}
                     </div>
                 </div>
-                {current ? <ClipPanel clip={current} act={(action) => void act(action)} acting={acting} /> : null}
-            </section>
-            {playing ? <EpisodePlayer title={episode.title || project.title} clips={clips} onClose={() => setPlaying(false)} /> : null}
+                {current ? <ClipPanel project={project} clip={current} settings={settings} act={(action) => void act(action)} acting={acting} onEditInChat={onEditInChat} /> : null}
+                {edit?.status === "failed" ? <p className="sd-ep-error">{translateKnownText(edit.error || "") || "剪辑失败"}</p> : null}
+            </article>
+            {playing ? (
+                <EpisodePlayer
+                    project={project}
+                    clips={clips}
+                    films={films}
+                    selectedFilm={edit?.selected || ""}
+                    onSelectFilm={(film) => void runEdit({ task: "select", film })}
+                    onAutoEdit={(kinds) => void runEdit({ task: "edit", kinds })}
+                    onDownload={download}
+                    editing={editing}
+                    onClose={() => setPlaying(false)}
+                />
+            ) : null}
         </main>
     );
 }

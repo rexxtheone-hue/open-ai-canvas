@@ -32,6 +32,7 @@ type ShortDramaGen struct {
 	// 素材 ID 才是永久的；网址带有效期，读项目时由 ID 重新签出。
 	Resources        []string `json:"resources,omitempty"`
 	HistoryResources []string `json:"historyResources,omitempty"`
+	PendingPick      bool     `json:"pendingPick,omitempty"` // 在聊天里改的脸：做好后自动选用并重做设定图
 }
 
 type ShortDramaCastEntity struct {
@@ -235,8 +236,8 @@ func shortDramaCastFromPlan(raw []byte, style string) ([]ShortDramaCastEntity, e
 }
 
 type ShortDramaCastAction struct {
-	Entity string `json:"entity"`
-	Action string `json:"action"` // faces / pick / sheet / image / all
+	Entity   string `json:"entity"`
+	Action   string `json:"action"` // faces / pick / sheet / image / all
 	Resource string `json:"resource,omitempty"`
 }
 
@@ -399,6 +400,9 @@ func (s *Service) RefreshShortDramaCast(ctx context.Context, user *model.User, i
 				gen.Status, gen.Results, gen.Error = next, status.Results, status.Error
 				if next == "succeeded" {
 					gen.Resources = s.shortDramaJobResources(ctx, user, gen.Job)
+					if gen.PendingPick && len(gen.Resources) > 0 {
+						gen.Media, gen.PendingPick = gen.Resources[0], false
+					}
 					if !gen.Charged {
 						gen.Charged = true
 						item.UsageMicrocredit += int64(status.Credits * 1_000_000)
@@ -533,6 +537,14 @@ func (s *Service) signShortDramaState(user *model.User, item *model.ShortDramaPr
 			clip := &state.Episode.Clips[i]
 			sign(clip.Take)
 			clip.Takes = s.shortDramaResourceURLs(user, clip.TakeResources)
+		}
+	}
+	if state.Edit != nil {
+		for i := range state.Edit.Films {
+			state.Edit.Films[i].URL = s.resourcePublicPath(user.ID, state.Edit.Films[i].Resource)
+		}
+		if state.Edit.Export != nil {
+			state.Edit.Export.URL = s.resourcePublicPath(user.ID, state.Edit.Export.Resource)
 		}
 	}
 	raw, _ := json.Marshal(state)

@@ -10,7 +10,8 @@ import { ArrowRight, Check, ChevronDown, ChevronLeft, Clapperboard, FileText, La
 import { SHORT_DRAMA_RATIOS, SHORT_DRAMA_STYLES, shortDramaStyle, shortDramaStyleCover } from "./short-drama-styles";
 import { ShortDramaAnalysisStep } from "./short-drama-analysis";
 import { ShortDramaCastStep } from "./short-drama-cast";
-import { ShortDramaEpisodesStep } from "./short-drama-episodes";
+import { ShortDramaEpisodesStep, ShortDramaExportModal } from "./short-drama-episodes";
+import { ShortDramaAgentPanel, type ShortDramaChatTarget } from "./short-drama-agent";
 import "./short-drama.css";
 
 const STEPS = [
@@ -30,7 +31,7 @@ function RatioIcon({ ratio }: { ratio: string }) {
     return <span className="sd-ratio-icon" style={{ width: Math.max(6, w * scale), height: Math.max(6, h * scale) }} aria-hidden />;
 }
 
-function Header({ project, step }: { project: ShortDramaProject; step: string }) {
+function Header({ project, step, onExport }: { project: ShortDramaProject; step: string; onExport: () => void }) {
     const user = useUserStore((state) => state.user);
     const style = shortDramaStyle(project.style);
     const current = STEPS.findIndex((item) => item.id === step);
@@ -71,7 +72,7 @@ function Header({ project, step }: { project: ShortDramaProject; step: string })
                     <Layers aria-hidden />
                     用量 <b>{credits(project.usageMicrocredits)}</b>
                 </button>
-                <button type="button" className="sd-export" disabled title="生成剧集后可以导出">
+                <button type="button" className="sd-export" disabled={!project.state?.episode?.clips?.some((clip) => clip.take?.status === "succeeded")} title="生成剧集后可以导出" onClick={onExport}>
                     <Share2 aria-hidden />
                     导出
                 </button>
@@ -221,20 +222,25 @@ function ScriptStep({ project, onChange }: { project: ShortDramaProject; onChang
 function projectBusy(project?: ShortDramaProject) {
     if (!project) return false;
     if (project.status === "analyzing") return true;
-    const cast = project.state?.cast;
+    const state = project.state;
+    if (state?.chat?.running || state?.edit?.status === "running") return true;
+    const cast = state?.cast;
     if (!cast) return false;
     if (cast.status === "preparing") return true;
     const running = (gen?: { status?: string }) => gen?.status === "queued" || gen?.status === "running";
-    const episode = project.state?.episode;
-    if (episode && (episode.status === "planning" || episode.clips.some((clip) => running(clip.take)))) return true;
+    const episode = state?.episode;
+    if (episode && (episode.status === "planning" || episode.clips.some((clip) => running(clip.take) || (clip.extra || []).some(running)))) return true;
     return cast.entities.some((entity) => [entity.face, entity.outfit, entity.sheet, entity.image].some(running));
 }
 
-/** Short Drama Studio 项目页：整页布局，顶部三步导航，对应 Higgs 的 /short-drama/:id。 */
+/** Short Drama Studio 项目页：整页布局，顶部三步导航，右边 Agent 栏，对应 Higgs 的 /short-drama/:id。 */
 export default function ShortDramaProjectPage() {
     const { message } = App.useApp();
     const { projectId = "" } = useParams();
     const queryClient = useQueryClient();
+    const [agentOpen, setAgentOpen] = useState(true);
+    const [chatTarget, setChatTarget] = useState<ShortDramaChatTarget | null>(null);
+    const [exporting, setExporting] = useState(false);
     const query = useQuery({
         queryKey: ["short-drama", "project", projectId],
         queryFn: ({ signal }) => getShortDramaProject(projectId, signal),
@@ -269,18 +275,39 @@ export default function ShortDramaProjectPage() {
             message.error(cause instanceof Error ? cause.message : "操作失败");
         }
     };
+    const editInChat = (target: ShortDramaChatTarget) => {
+        setChatTarget(target);
+        setAgentOpen(true);
+    };
+    const withAgent = project.status !== "draft";
     return (
-        <div className="sd-root">
-            <Header project={project} step={step} />
-            {project.status === "draft" ? (
-                <ScriptStep project={project} onChange={setProject} />
-            ) : step === "episodes" ? (
-                <ShortDramaEpisodesStep project={project} onChange={setProject} />
-            ) : step === "cast" ? (
-                <ShortDramaCastStep project={project} onChange={setProject} onContinue={() => void run(() => startShortDramaEpisodes(project.id))} />
-            ) : (
-                <ShortDramaAnalysisStep project={project} onChange={setProject} onContinue={() => void run(() => startShortDramaCast(project.id))} />
-            )}
+        <div className={`sd-root${withAgent ? " has-agent" : ""}`}>
+            <Header project={project} step={step} onExport={() => setExporting(true)} />
+            <div className="sd-body">
+                <div className="sd-main">
+                    {project.status === "draft" ? (
+                        <ScriptStep project={project} onChange={setProject} />
+                    ) : step === "episodes" ? (
+                        <ShortDramaEpisodesStep project={project} onChange={setProject} onEditInChat={editInChat} />
+                    ) : step === "cast" ? (
+                        <ShortDramaCastStep project={project} onChange={setProject} onEditInChat={editInChat} onContinue={() => void run(() => startShortDramaEpisodes(project.id))} />
+                    ) : (
+                        <ShortDramaAnalysisStep project={project} onChange={setProject} onContinue={() => void run(() => startShortDramaCast(project.id))} />
+                    )}
+                </div>
+                {withAgent && agentOpen ? (
+                    <ShortDramaAgentPanel project={project} screen={step} onChange={setProject} target={chatTarget} onClearTarget={() => setChatTarget(null)} onCollapse={() => setAgentOpen(false)} />
+                ) : null}
+                {withAgent && !agentOpen ? (
+                    <button type="button" className="sd-agent-fab" onClick={() => setAgentOpen(true)}>
+                        <span className="sd-agent-dot">
+                            <Clapperboard aria-hidden />
+                        </span>
+                        Agent
+                    </button>
+                ) : null}
+            </div>
+            {exporting ? <ShortDramaExportModal project={project} onChange={setProject} onClose={() => setExporting(false)} /> : null}
         </div>
     );
 }

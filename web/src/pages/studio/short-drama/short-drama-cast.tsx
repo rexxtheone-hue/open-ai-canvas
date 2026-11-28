@@ -3,10 +3,13 @@ import { App } from "antd";
 
 import { actShortDramaCast, type ShortDramaCastAction, type ShortDramaCastEntity, type ShortDramaGen, type ShortDramaProject } from "@/services/api/short-drama";
 import { translateKnownText } from "@/lib/i18n/runtime";
-import { ArrowRight, Check, Loader2, RefreshCw, Sparkles } from "../studio-icons";
+import { ArrowRight, Check, ChevronDown, Download, Filter, Loader2, Maximize2, PenLine, Plus, RefreshCw, RotateCcw, Search, Sparkles, X } from "../studio-icons";
+import type { ShortDramaChatTarget } from "./short-drama-agent";
 
 // 单价（积分），与后台模型价格一致：Midjourney 一次 4 张脸、Nano Banana 2K 服装、Seedream 5.5 2K 设定图/场景/道具。
 const PRICE = { faces: 79, outfit: 40, picture: 19.72 };
+
+type Tab = "all" | "character" | "location" | "prop";
 
 function busy(gen?: ShortDramaGen) {
     return gen?.status === "queued" || gen?.status === "running";
@@ -26,7 +29,6 @@ function money(value: number) {
     return value.toLocaleString("zh-CN", { maximumFractionDigits: 2 });
 }
 
-/** 生成「全部生成」还要花的积分：每个还没有的东西各算一次。 */
 function remainingCost(entities: ShortDramaCastEntity[]) {
     let total = 0;
     for (const entity of entities) {
@@ -44,140 +46,246 @@ function remainingCost(entities: ShortDramaCastEntity[]) {
     return total;
 }
 
-function Pending({ label }: { label: string }) {
+function pictureOf(entity: ShortDramaCastEntity) {
+    if (entity.kind === "character") return entity.face?.picked || entity.sheet?.results?.[0];
+    return entity.image?.results?.[0];
+}
+
+function statusOf(entity: ShortDramaCastEntity): { label: string; tone: "ok" | "warn" | "busy" | "idle" } {
+    if (entity.words) return { label: "只用文字描述", tone: "idle" };
+    if (entityReady(entity)) return { label: "完成", tone: "ok" };
+    if (entity.kind === "character" && !entity.drawn && done(entity.face) && !entity.face?.picked) return { label: "挑一张脸", tone: "warn" };
+    if ([entity.face, entity.outfit, entity.sheet, entity.image].some(busy)) return { label: "生成中", tone: "busy" };
+    if (entity.kind === "character" && !entity.drawn) return { label: "还没有脸", tone: "idle" };
+    return { label: "还没有图", tone: "idle" };
+}
+
+function roleLabel(role?: string) {
+    const map: Record<string, string> = { underdog: "被看轻的主角", protector: "守护者", pure_heart: "纯真的主角", oppressor: "压迫者", impostor: "伪装者", witness: "旁观者", ally: "盟友", functional: "功能角色" };
+    return role ? map[role] || role : "";
+}
+
+function TileButtons({ url, onExpand }: { url?: string; onExpand: () => void }) {
+    if (!url) return null;
     return (
-        <span className="sd-gen-pending">
-            <Loader2 className="sd-spin" aria-hidden />
-            {label}
+        <span className="sd-tile-tools">
+            <a href={url} download target="_blank" rel="noreferrer" aria-label="下载" title="下载">
+                <Download aria-hidden />
+            </a>
+            <button type="button" aria-label="放大" title="放大" onClick={onExpand}>
+                <Maximize2 aria-hidden />
+            </button>
         </span>
     );
 }
 
-function StatusPill({ entity }: { entity: ShortDramaCastEntity }) {
-    if (entity.words) return <span className="sd-pill">只用文字描述</span>;
-    if (entityReady(entity)) {
-        return (
-            <span className="sd-pill is-ok">
-                <Check aria-hidden />
-                完成
-            </span>
-        );
-    }
-    if (entity.kind === "character" && !entity.drawn && done(entity.face) && !entity.face?.media) return <span className="sd-pill is-warn">挑一张脸</span>;
-    if ([entity.face, entity.outfit, entity.sheet, entity.image].some(busy)) return <span className="sd-pill">生成中</span>;
-    return <span className="sd-pill">还没生成</span>;
-}
-
-function CharacterCard({ entity, act, acting }: { entity: ShortDramaCastEntity; act: (action: ShortDramaCastAction) => void; acting: boolean }) {
-    const face = entity.face;
-    const candidates = [...(face?.results || [])];
-    const picked = face?.picked;
-    const sheetBusy = busy(entity.outfit) || busy(entity.sheet);
+function Lightbox({ url, onClose }: { url: string; onClose: () => void }) {
     return (
-        <article className="sd-card sd-cast-card">
-            <header className="sd-cast-head">
-                <strong>{entity.name}</strong>
-                <StatusPill entity={entity} />
-            </header>
-            {entity.description ? <p className="sd-cast-desc">{[entity.role, entity.description].filter(Boolean).join(" · ")}</p> : null}
-            <div className="sd-cast-media">
-                {entity.drawn ? null : picked ? (
-                    <figure className="sd-face is-picked">
-                        <img src={picked} alt="" />
-                        <figcaption>脸</figcaption>
-                    </figure>
-                ) : busy(face) ? (
-                    <div className="sd-face-grid is-loading">
-                        {[0, 1, 2, 3].map((index) => (
-                            <span key={index} className="sd-face-slot">
-                                <Loader2 className="sd-spin" aria-hidden />
-                            </span>
-                        ))}
-                    </div>
-                ) : candidates.length ? (
-                    <div className="sd-face-grid">
-                        {candidates.map((url, index) => (
-                            <button key={url} type="button" className="sd-face-option" disabled={acting || !face?.resources?.[index]} onClick={() => act({ entity: entity.id, action: "pick", resource: face?.resources?.[index] })} title="选这张脸">
-                                <img src={url} alt="" />
-                                <span>选这张</span>
-                            </button>
-                        ))}
-                    </div>
-                ) : (
-                    <div className="sd-face-empty">
-                        <strong>还没有脸</strong>
-                        <span>一次生成 4 张，挑一张。</span>
-                    </div>
-                )}
-                {entity.drawn || picked ? (
-                    <figure className="sd-sheet">
-                        {done(entity.sheet) ? <img src={entity.sheet?.results?.[0]} alt="" /> : sheetBusy ? <Pending label={busy(entity.outfit) ? "正在做服装" : "正在做设定图"} /> : <span className="sd-gen-empty">{entity.sheet?.status === "failed" ? translateKnownText(entity.sheet.error || "") || "生成失败" : "设定图"}</span>}
-                        <figcaption>设定图</figcaption>
-                    </figure>
-                ) : null}
+        <div className="sd-modal-mask" role="dialog" aria-modal="true" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+            <div className="sd-lightbox">
+                <img src={url} alt="" />
+                <button type="button" className="sd-round-btn" aria-label="关闭" onClick={onClose}>
+                    <X aria-hidden />
+                </button>
             </div>
-            <footer className="sd-cast-foot">
-                {entity.drawn ? (
-                    <button type="button" className="sd-btn is-small is-light" disabled={acting || busy(entity.sheet)} onClick={() => act({ entity: entity.id, action: "sheet" })}>
-                        {done(entity.sheet) ? <RefreshCw aria-hidden /> : <Sparkles aria-hidden />}
-                        {done(entity.sheet) ? "重做设定图" : "生成设定图"} <b>{money(PRICE.picture)}</b>
-                    </button>
-                ) : (
-                    <>
-                        <button type="button" className="sd-btn is-small is-light" disabled={acting || busy(face)} onClick={() => act({ entity: entity.id, action: "faces" })}>
-                            {face ? <RefreshCw aria-hidden /> : <Sparkles aria-hidden />}
-                            {face ? "重新生成 4 张脸" : "生成 4 张脸"} <b>{money(PRICE.faces)}</b>
-                        </button>
-                        {picked ? (
-                            <button type="button" className="sd-btn is-small is-dark" disabled={acting || sheetBusy} onClick={() => act({ entity: entity.id, action: "sheet" })}>
-                                <RefreshCw aria-hidden />
-                                重做设定图 <b>{money(PRICE.picture)}</b>
-                            </button>
-                        ) : null}
-                    </>
-                )}
-            </footer>
-        </article>
+        </div>
     );
 }
 
-function PlaceCard({ entity, act, acting }: { entity: ShortDramaCastEntity; act: (action: ShortDramaCastAction) => void; acting: boolean }) {
-    const image = entity.image;
+function EntityCard({ entity, act, acting, onEditInChat }: { entity: ShortDramaCastEntity; act: (action: ShortDramaCastAction) => void; acting: boolean; onEditInChat: (target: ShortDramaChatTarget) => void }) {
+    const [more, setMore] = useState(false);
+    const [history, setHistory] = useState(false);
+    const [zoom, setZoom] = useState<string | null>(null);
+    const [picking, setPicking] = useState(false);
+    const status = statusOf(entity);
+    const face = entity.face;
+    const isCharacter = entity.kind === "character";
+    const candidates = face?.results || [];
+    const showPicker = isCharacter && !entity.drawn && (busy(face) || (done(face) && (!face?.picked || picking)));
+    const sheetBusy = busy(entity.outfit) || busy(entity.sheet);
+    const main = isCharacter ? entity.sheet : entity.image;
+    const mainURL = main?.results?.[0];
+    const historyURLs = [...(main?.history || []), ...(isCharacter ? face?.history || [] : [])];
+    const subtitle = [roleLabel(entity.role) || (entity.kind === "location" ? "地点" : entity.kind === "prop" ? "道具" : ""), entity.description].filter(Boolean).join(" · ");
     return (
-        <article className="sd-card sd-cast-card">
-            <header className="sd-cast-head">
-                <strong>{entity.name}</strong>
-                <StatusPill entity={entity} />
-            </header>
-            {entity.description ? <p className="sd-cast-desc">{entity.description}</p> : null}
-            {entity.words ? null : (
-                <>
-                    <div className="sd-cast-media">
-                        <figure className="sd-sheet">
-                            {done(image) ? <img src={image?.results?.[0]} alt="" /> : busy(image) ? <Pending label="生成中" /> : <span className="sd-gen-empty">{image?.status === "failed" ? translateKnownText(image.error || "") || "生成失败" : entity.kind === "location" ? "场景图" : "道具图"}</span>}
-                        </figure>
-                    </div>
-                    <footer className="sd-cast-foot">
-                        <button type="button" className="sd-btn is-small is-light" disabled={acting || busy(image)} onClick={() => act({ entity: entity.id, action: "image" })}>
-                            {done(image) ? <RefreshCw aria-hidden /> : <Sparkles aria-hidden />}
-                            {done(image) ? "重新生成" : "生成"} <b>{money(PRICE.picture)}</b>
+        <li className="sd-entity-card">
+            <div className="sd-entity-head">
+                <h3>{entity.name}</h3>
+                <p className={`sd-status is-${status.tone}`}>
+                    {status.tone === "busy" ? <Loader2 className="sd-spin" aria-hidden /> : status.tone === "ok" ? <Check aria-hidden /> : <span className="sd-ring" />}
+                    <span>{status.label}</span>
+                </p>
+            </div>
+            {subtitle ? (
+                <p className={`sd-entity-desc${more ? " is-open" : ""}`}>
+                    {subtitle}
+                    {subtitle.length > 110 ? (
+                        <button type="button" onClick={() => setMore(!more)}>
+                            {more ? "收起" : "更多"}
                         </button>
-                    </footer>
-                </>
+                    ) : null}
+                </p>
+            ) : null}
+            {entity.words ? null : showPicker ? (
+                <div className="sd-entity-media">
+                    {busy(face)
+                        ? [0, 1, 2, 3].map((index) => (
+                              <span key={index} className="sd-face-slot">
+                                  <Loader2 className="sd-spin" aria-hidden />
+                              </span>
+                          ))
+                        : candidates.map((url, index) => (
+                              <button
+                                  key={url}
+                                  type="button"
+                                  className={`sd-face-option${face?.picked === url ? " is-picked" : ""}`}
+                                  disabled={acting || !face?.resources?.[index]}
+                                  onClick={() => {
+                                      setPicking(false);
+                                      act({ entity: entity.id, action: "pick", resource: face?.resources?.[index] });
+                                  }}
+                              >
+                                  <img src={url} alt="" />
+                                  <span>选这张</span>
+                              </button>
+                          ))}
+                </div>
+            ) : (
+                <div className="sd-entity-media">
+                    {isCharacter && !entity.drawn ? (
+                        <figure className="sd-tile is-face">
+                            {face?.picked ? (
+                                <img src={face.picked} alt="" />
+                            ) : (
+                                <span className="sd-tile-empty">
+                                    <span className="sd-tile-person" />
+                                </span>
+                            )}
+                            <TileButtons url={face?.picked} onExpand={() => face?.picked && setZoom(face.picked)} />
+                            {face?.picked ? (
+                                <button type="button" className="sd-tile-pill" onClick={() => setPicking(true)}>
+                                    换一张
+                                </button>
+                            ) : null}
+                            <figcaption>脸</figcaption>
+                        </figure>
+                    ) : null}
+                    {isCharacter && !entity.drawn && !face?.picked ? (
+                        <div className="sd-tile-copy">
+                            <strong>还没有脸</strong>
+                            <span>一次生成 4 张，挑一张。</span>
+                        </div>
+                    ) : (
+                        <figure className="sd-tile is-sheet">
+                            {mainURL && done(main) ? (
+                                <img src={mainURL} alt="" />
+                            ) : sheetBusy || busy(main) ? (
+                                <span className="sd-tile-empty">
+                                    <Loader2 className="sd-spin" aria-hidden />
+                                    <small>{busy(entity.outfit) ? "正在做服装" : "生成中"}</small>
+                                </span>
+                            ) : (
+                                <span className="sd-tile-empty">
+                                    <small>{main?.status === "failed" ? translateKnownText(main.error || "") || "生成失败" : "还没有图"}</small>
+                                </span>
+                            )}
+                            <TileButtons url={done(main) ? mainURL : undefined} onExpand={() => mainURL && setZoom(mainURL)} />
+                            {done(main) ? (
+                                <button type="button" className="sd-tile-pill" disabled={acting} onClick={() => act({ entity: entity.id, action: isCharacter ? "sheet" : "image" })}>
+                                    <RefreshCw aria-hidden />
+                                    重新生成
+                                </button>
+                            ) : null}
+                            <figcaption>
+                                {isCharacter ? <i>设定图</i> : null}
+                                <b>{entity.name}</b>
+                                <em>第 1 集</em>
+                            </figcaption>
+                        </figure>
+                    )}
+                    <button type="button" className="sd-tile is-add" onClick={() => onEditInChat({ entity: entity.id, name: entity.name, image: pictureOf(entity) })} title="新增造型（在聊天里说明）">
+                        <span className="sd-tile-plus">
+                            <Plus aria-hidden />
+                        </span>
+                        <small>新增造型</small>
+                    </button>
+                </div>
             )}
-        </article>
+            {history && historyURLs.length ? (
+                <div className="sd-entity-history">
+                    {historyURLs.map((url) => (
+                        <button key={url} type="button" onClick={() => setZoom(url)}>
+                            <img src={url} alt="" />
+                        </button>
+                    ))}
+                </div>
+            ) : null}
+            <div className="sd-entity-foot">
+                {entity.words ? (
+                    <span className="sd-foot-note">剧本里只出现一下，拍片时用文字描述</span>
+                ) : isCharacter && !entity.drawn ? (
+                    <>
+                        <button type="button" className="sd-foot-main" disabled={acting || busy(face)} onClick={() => act({ entity: entity.id, action: "faces" })}>
+                            {face ? <RotateCcw aria-hidden /> : <Sparkles aria-hidden />}
+                            {face ? "重新生成 4 张脸" : "生成 4 张脸"}
+                            <b>
+                                <Sparkles aria-hidden />
+                                {money(PRICE.faces)}
+                            </b>
+                        </button>
+                        {face?.picked ? (
+                            <button type="button" className="sd-foot-main" disabled={acting || sheetBusy} onClick={() => act({ entity: entity.id, action: "sheet" })}>
+                                <RotateCcw aria-hidden />
+                                全部重做
+                                <b>
+                                    <Sparkles aria-hidden />
+                                    {money(PRICE.picture)}
+                                </b>
+                            </button>
+                        ) : null}
+                    </>
+                ) : (
+                    <button type="button" className="sd-foot-main" disabled={acting || busy(main)} onClick={() => act({ entity: entity.id, action: isCharacter ? "sheet" : "image" })}>
+                        {done(main) ? <RotateCcw aria-hidden /> : <Sparkles aria-hidden />}
+                        {done(main) ? "全部重做" : "生成"}
+                        <b>
+                            <Sparkles aria-hidden />
+                            {money(PRICE.picture)}
+                        </b>
+                    </button>
+                )}
+                <span className="sd-agent-spacer" />
+                {entity.words ? null : (
+                    <>
+                        <button type="button" className="sd-foot-ghost" disabled={!historyURLs.length} onClick={() => setHistory(!history)}>
+                            <RotateCcw aria-hidden />
+                            历史
+                        </button>
+                        <button type="button" className="sd-foot-ghost" onClick={() => onEditInChat({ entity: entity.id, name: entity.name, image: pictureOf(entity) })}>
+                            <PenLine aria-hidden />
+                            在聊天里修改
+                        </button>
+                    </>
+                )}
+            </div>
+            {zoom ? <Lightbox url={zoom} onClose={() => setZoom(null)} /> : null}
+        </li>
     );
 }
 
 /** 第 2 步「角色与场景」，对应 Higgs 的 /cast。 */
-export function ShortDramaCastStep({ project, onChange, onContinue }: { project: ShortDramaProject; onChange: (next: ShortDramaProject) => void; onContinue: () => void }) {
+export function ShortDramaCastStep({ project, onChange, onContinue, onEditInChat }: { project: ShortDramaProject; onChange: (next: ShortDramaProject) => void; onContinue: () => void; onEditInChat: (target: ShortDramaChatTarget) => void }) {
     const { message, modal } = App.useApp();
     const cast = project.state?.cast;
     const [acting, setActing] = useState(false);
+    const [tab, setTab] = useState<Tab>("all");
+    const [query, setQuery] = useState("");
+    const [searching, setSearching] = useState(false);
     const entities = cast?.entities || [];
     const pictured = entities.filter((entity) => !entity.words);
     const ready = pictured.filter(entityReady).length;
     const cost = remainingCost(entities);
+    const hidden = entities.filter((entity) => entity.words);
 
     const act = async (action: ShortDramaCastAction) => {
         setActing(true);
@@ -190,7 +298,7 @@ export function ShortDramaCastStep({ project, onChange, onContinue }: { project:
         }
     };
 
-    const generateAll = () => {
+    const generateAll = () =>
         modal.confirm({
             title: "全部生成",
             content: `会为每个角色生成 4 张脸给你挑，也会生成所有场景和道具，约 ${money(cost)} 积分。挑好脸之后，服装和设定图会自动生成，每个角色另外约 ${money(PRICE.outfit + PRICE.picture)} 积分。`,
@@ -198,7 +306,6 @@ export function ShortDramaCastStep({ project, onChange, onContinue }: { project:
             cancelText: "取消",
             onOk: () => act({ action: "all" }),
         });
-    };
 
     if (!cast || cast.status === "preparing") {
         return (
@@ -231,16 +338,27 @@ export function ShortDramaCastStep({ project, onChange, onContinue }: { project:
             </main>
         );
     }
+    const allReady = pictured.length > 0 && ready === pictured.length;
+    const count = (kind: Tab) => {
+        const list = pictured.filter((entity) => kind === "all" || entity.kind === kind);
+        return `${list.filter(entityReady).length}/${list.length}`;
+    };
     const groups: { title: string; kind: ShortDramaCastEntity["kind"] }[] = [
         { title: "角色", kind: "character" },
         { title: "地点", kind: "location" },
         { title: "道具", kind: "prop" },
     ];
-    const allReady = pictured.length > 0 && ready === pictured.length;
+    const visible = (entity: ShortDramaCastEntity) => (tab === "all" || entity.kind === tab) && (!query.trim() || entity.name.toLowerCase().includes(query.trim().toLowerCase()));
     return (
         <main className="sd-page sd-cast">
             <div className="sd-page-head">
-                <h1>设定角色与场景</h1>
+                <div className="sd-head-title">
+                    <h1>设定角色与场景</h1>
+                    <span className="sd-btn-dd is-static">
+                        全部剧集
+                        <ChevronDown aria-hidden />
+                    </span>
+                </div>
                 <div className="sd-page-actions">
                     {allReady ? (
                         <button type="button" className="sd-btn is-light" onClick={onContinue}>
@@ -249,24 +367,65 @@ export function ShortDramaCastStep({ project, onChange, onContinue }: { project:
                         </button>
                     ) : (
                         <button type="button" className="sd-btn is-accent" disabled={acting || cost === 0} onClick={generateAll}>
-                            全部生成 {ready}/{pictured.length}
+                            全部生成{" "}
+                            <span className="sd-btn-dim">
+                                {ready}/{pictured.length}
+                            </span>
                             <Sparkles aria-hidden />
                             {cost ? money(cost) : null}
                         </button>
                     )}
                 </div>
             </div>
+            <div className="sd-cast-tabs">
+                {(
+                    [
+                        ["all", "全部"],
+                        ["character", "角色"],
+                        ["location", "地点"],
+                        ["prop", "道具"],
+                    ] as const
+                ).map(([id, label]) => (
+                    <button key={id} type="button" className={tab === id ? "is-active" : undefined} onClick={() => setTab(id)}>
+                        {label} <i>{count(id)}</i>
+                    </button>
+                ))}
+                {hidden.length ? (
+                    <span className="sd-cast-tab-note">
+                        只用文字 <i>{hidden.length}</i>
+                    </span>
+                ) : null}
+                <span className="sd-agent-spacer" />
+                <button type="button" className="sd-cast-tool" disabled>
+                    <Filter aria-hidden />
+                    筛选
+                </button>
+                {searching ? (
+                    <input className="sd-cast-search" autoFocus value={query} placeholder="搜索名字" onChange={(event) => setQuery(event.target.value)} onBlur={() => !query && setSearching(false)} />
+                ) : (
+                    <button type="button" className="sd-cast-tool" onClick={() => setSearching(true)}>
+                        <Search aria-hidden />
+                        搜索
+                    </button>
+                )}
+            </div>
             {groups.map((group) => {
-                const items = entities.filter((entity) => entity.kind === group.kind);
+                const items = entities.filter((entity) => entity.kind === group.kind && visible(entity));
                 if (!items.length) return null;
+                const all = pictured.filter((entity) => entity.kind === group.kind);
                 return (
                     <section key={group.kind} className="sd-cast-group">
                         <h2>
-                            {group.title} <span>{items.filter(entityReady).length}/{items.length}</span>
+                            {group.title}{" "}
+                            <span>
+                                {all.filter(entityReady).length}/{all.length}
+                            </span>
                         </h2>
-                        {items.map((entity) =>
-                            entity.kind === "character" ? <CharacterCard key={entity.id} entity={entity} act={(action) => void act(action)} acting={acting} /> : <PlaceCard key={entity.id} entity={entity} act={(action) => void act(action)} acting={acting} />,
-                        )}
+                        <ul>
+                            {items.map((entity) => (
+                                <EntityCard key={entity.id} entity={entity} act={(action) => void act(action)} acting={acting} onEditInChat={onEditInChat} />
+                            ))}
+                        </ul>
                     </section>
                 );
             })}

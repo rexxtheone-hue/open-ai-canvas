@@ -91,6 +91,37 @@ func RegisterShortDramaRoutes(r *gin.RouterGroup, svc *service.Service) {
 		item, err := svc.ShortDramaEpisodeAct(c.Request.Context(), user, c.Param("id"), req)
 		respond(c, item, err)
 	}))
+	r.POST("/short-drama/projects/:id/chat", withUser(func(c *gin.Context, user *model.User) {
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 64<<10)
+		var req service.ShortDramaChatInput
+		if err := c.ShouldBindJSON(&req); err != nil {
+			fail(c, http.StatusBadRequest, err)
+			return
+		}
+		item, err := svc.ShortDramaChatSend(c.Request.Context(), user, c.Param("id"), req)
+		respond(c, item, err)
+	}))
+	r.POST("/short-drama/projects/:id/chat/decide", withUser(func(c *gin.Context, user *model.User) {
+		var req struct {
+			Action  string `json:"action"`
+			Approve bool   `json:"approve"`
+		}
+		if err := c.ShouldBindJSON(&req); err != nil {
+			fail(c, http.StatusBadRequest, err)
+			return
+		}
+		item, err := svc.ShortDramaChatDecide(c.Request.Context(), user, c.Param("id"), req.Action, req.Approve)
+		respond(c, item, err)
+	}))
+	r.POST("/short-drama/projects/:id/edit", withUser(func(c *gin.Context, user *model.User) {
+		var req service.ShortDramaEditInput
+		if err := c.ShouldBindJSON(&req); err != nil {
+			fail(c, http.StatusBadRequest, err)
+			return
+		}
+		item, err := svc.StartShortDramaEdit(c.Request.Context(), user, c.Param("id"), requestBaseURL(c), req)
+		respond(c, item, err)
+	}))
 	r.DELETE("/short-drama/projects/:id", withUser(func(c *gin.Context, user *model.User) {
 		respond(c, gin.H{"deleted": true}, svc.DeleteShortDramaProject(user.ID, c.Param("id")))
 	}))

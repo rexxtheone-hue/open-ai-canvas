@@ -17,27 +17,88 @@ import (
 // check.py clips 写出请求文件；网页上按生成后由后端送 Seedance。
 
 type ShortDramaClip struct {
-	N       int            `json:"n"`
-	Scene   string         `json:"scene,omitempty"`
-	Title   string         `json:"title,omitempty"`
-	Seconds float64        `json:"seconds"`
-	Prompt  string         `json:"prompt,omitempty"`
-	Cast    []string       `json:"cast,omitempty"`
-	Params  map[string]any `json:"params,omitempty"`
-	Take    *ShortDramaGen `json:"take,omitempty"`
-	Takes   []string       `json:"takes,omitempty"` // 显示用，读项目时重新签名
+	N       int              `json:"n"`
+	Scene   string           `json:"scene,omitempty"`
+	Title   string           `json:"title,omitempty"`
+	Seconds float64          `json:"seconds"`
+	Prompt  string           `json:"prompt,omitempty"`
+	Cast    []string         `json:"cast,omitempty"`
+	Params  map[string]any   `json:"params,omitempty"`
+	Take    *ShortDramaGen   `json:"take,omitempty"`
+	Extra   []*ShortDramaGen `json:"extra,omitempty"` // 一次生成多个版本时，其余的版本
+	Cost    float64          `json:"cost,omitempty"`  // 用目前的模型和画质，生成一次的积分
+	Takes   []string         `json:"takes,omitempty"` // 显示用，读项目时重新签名
 	// 旧版本的素材 ID（永久）。
 	TakeResources []string `json:"takeResources,omitempty"`
 }
 
+// ShortDramaEpisodeSettings 是剧集页上方和每段控制列的选项：模型、画质、一次生成几个版本。
+type ShortDramaEpisodeSettings struct {
+	Model   string `json:"model"`
+	Quality string `json:"quality"`
+	Count   int    `json:"count"`
+}
+
+// shortDramaVideoModels 是网页上可选的视频模型；prompt 照 Seedance 的写法，Wan 3.0 也能读同样的参考图。
+var shortDramaVideoModels = map[string]string{"seedance_2_5": "Seedance 2.5", "seedance_2_5_flash": "Seedance 2.5 Flash", "wan_3_0": "Wan 3.0"}
+
+var shortDramaQualities = map[string]bool{"480p": true, "720p": true}
+
+func (settings ShortDramaEpisodeSettings) normalized() ShortDramaEpisodeSettings {
+	if _, ok := shortDramaVideoModels[settings.Model]; !ok {
+		settings.Model = "seedance_2_5"
+	}
+	if !shortDramaQualities[settings.Quality] {
+		settings.Quality = "480p"
+	}
+	if settings.Count < 1 {
+		settings.Count = 1
+	}
+	if settings.Count > 4 {
+		settings.Count = 4
+	}
+	return settings
+}
+
+// shortDramaClipParams 把 check.py 写好的请求换成网页上选的模型和画质。
+func shortDramaClipParams(params map[string]any, settings ShortDramaEpisodeSettings) map[string]any {
+	out := map[string]any{}
+	for key, value := range params {
+		out[key] = value
+	}
+	settings = settings.normalized()
+	out["model"] = settings.Model
+	out["resolution"] = settings.Quality
+	delete(out, "draft")
+	delete(out, "get_cost")
+	return out
+}
+
+func (s *Service) priceShortDramaClips(ctx context.Context, user *model.User, episode *ShortDramaEpisode) {
+	for i := range episode.Clips {
+		clip := &episode.Clips[i]
+		if clip.Params == nil {
+			continue
+		}
+		res, err := s.EstimateWorkflowCost(ctx, user, "video", shortDramaClipParams(clip.Params, episode.Settings))
+		if err != nil {
+			continue
+		}
+		if credits, ok := res["credits"].(float64); ok {
+			clip.Cost = credits
+		}
+	}
+}
+
 type ShortDramaEpisode struct {
-	Status    string           `json:"status"` // planning / planned / failed
-	Error     string           `json:"error,omitempty"`
-	StartedAt time.Time        `json:"startedAt"`
-	Rounds    int              `json:"rounds"`
-	Title     string           `json:"title,omitempty"`
-	Synopsis  string           `json:"synopsis,omitempty"`
-	Clips     []ShortDramaClip `json:"clips"`
+	Settings  ShortDramaEpisodeSettings `json:"settings"`
+	Status    string                    `json:"status"` // planning / planned / failed
+	Error     string                    `json:"error,omitempty"`
+	StartedAt time.Time                 `json:"startedAt"`
+	Rounds    int                       `json:"rounds"`
+	Title     string                    `json:"title,omitempty"`
+	Synopsis  string                    `json:"synopsis,omitempty"`
+	Clips     []ShortDramaClip          `json:"clips"`
 }
 
 func shortDramaClipsPrompt(item *model.ShortDramaProject, folder string) string {
@@ -213,12 +274,33 @@ func (s *Service) runShortDramaClipsPlan(ctx context.Context, user *model.User, 
 		fail("读不到 plan.json")
 		return
 	}
-	listing, err := s.SandboxExec(ctx, user, SandboxExecInput{Command: fmt.Sprintf("cd %s/args 2>/dev/null && ls clips-*.json 2>/dev/null | grep -v -E '\\.(sent|slots|quote|price|unapproved|meta)' ", folder), TimeoutSeconds: 30})
-	if err != nil {
-		fail("读不到视频请求文件")
+	requests := s.shortDramaClipRequests(ctx, user, folder)
+	clips, title, synopsis := shortDramaClipsFromPlan(raw, requests)
+	if len(clips) == 0 {
+		fail("没有写出任何一段视频")
 		return
 	}
+	episode := &ShortDramaEpisode{Settings: ShortDramaEpisodeSettings{}.normalized(), Clips: clips}
+	s.priceShortDramaClips(ctx, user, episode)
+	clips = episode.Clips
+	s.updateShortDramaEpisode(projectID, user.ID, func(state *ShortDramaState, _ *model.ShortDramaProject) {
+		state.Plan = json.RawMessage(raw)
+		state.Episode.Settings = state.Episode.Settings.normalized()
+		state.Episode.Clips = clips
+		state.Episode.Title = title
+		state.Episode.Synopsis = synopsis
+		state.Episode.Status = "planned"
+	})
+}
+
+// shortDramaClipRequests 读 check.py clips 写好的请求：网页上由用户在按钮上确认价格，
+// 所以直接读 args/.held/ 里等报价放行的那份；args/<名>.slots.json 写明每个请求是哪一段（clips.N.job）。
+func (s *Service) shortDramaClipRequests(ctx context.Context, user *model.User, folder string) map[int]map[string]any {
 	requests := map[int]map[string]any{}
+	listing, err := s.SandboxExec(ctx, user, SandboxExecInput{Command: fmt.Sprintf("cd %s/args 2>/dev/null && ls .held/clips-*.json clips-*.json 2>/dev/null | grep -v -E '\\.(sent|slots|quote|quote-[0-9]+|price|unapproved|meta)\\.json$'", folder), TimeoutSeconds: 30})
+	if err != nil {
+		return requests
+	}
 	for _, name := range strings.Fields(listing.Stdout) {
 		data, err := s.ReadSandboxFile(ctx, user, folder+"/args/"+name, 2<<20)
 		if err != nil {
@@ -226,31 +308,30 @@ func (s *Service) runShortDramaClipsPlan(ctx context.Context, user *model.User, 
 		}
 		var file struct {
 			Requests []WorkflowBatchItem `json:"requests"`
-			Clips    []int               `json:"clips"`
 		}
 		if json.Unmarshal(data, &file) != nil {
 			continue
 		}
+		stem := strings.TrimSuffix(strings.TrimPrefix(name, ".held/"), ".json")
+		var slots []string
+		if raw, err := s.ReadSandboxFile(ctx, user, folder+"/args/"+stem+".slots.json", 1<<20); err == nil {
+			_ = json.Unmarshal(raw, &slots)
+		}
 		for i, request := range file.Requests {
 			n := request.Index
-			if i < len(file.Clips) {
-				n = file.Clips[i]
+			if i < len(slots) {
+				var clipN int
+				if _, err := fmt.Sscanf(slots[i], "clips.%d.job", &clipN); err == nil && clipN > 0 {
+					n = clipN
+				}
 			}
-			requests[n] = request.Params
+			if request.Params != nil {
+				delete(request.Params, "get_cost")
+				requests[n] = request.Params
+			}
 		}
 	}
-	clips, title, synopsis := shortDramaClipsFromPlan(raw, requests)
-	if len(clips) == 0 {
-		fail("没有写出任何一段视频")
-		return
-	}
-	s.updateShortDramaEpisode(projectID, user.ID, func(state *ShortDramaState, _ *model.ShortDramaProject) {
-		state.Plan = json.RawMessage(raw)
-		state.Episode.Clips = clips
-		state.Episode.Title = title
-		state.Episode.Synopsis = synopsis
-		state.Episode.Status = "planned"
-	})
+	return requests
 }
 
 func shortDramaClipsFromPlan(raw []byte, requests map[int]map[string]any) ([]ShortDramaClip, string, string) {
@@ -259,9 +340,14 @@ func shortDramaClipsFromPlan(raw []byte, requests map[int]map[string]any) ([]Sho
 		Clips      []map[string]any `json:"clips"`
 		Scenes     []map[string]any `json:"scenes"`
 		Characters []map[string]any `json:"characters"`
+		Locations  []map[string]any `json:"locations"`
 	}
 	if json.Unmarshal(raw, &plan) != nil {
 		return nil, "", ""
+	}
+	places := map[string]string{}
+	for _, l := range plan.Locations {
+		places[planString(l["id"])] = firstNonEmptyString(planString(l["name"]), planString(l["id"]))
 	}
 	names := map[string]string{}
 	for _, c := range plan.Characters {
@@ -269,7 +355,8 @@ func shortDramaClipsFromPlan(raw []byte, requests map[int]map[string]any) ([]Sho
 	}
 	sceneTitles := map[string]string{}
 	for _, scene := range plan.Scenes {
-		sceneTitles[planString(scene["id"])] = firstNonEmptyString(planString(scene["title"]), planString(scene["heading"]), planString(scene["place"]))
+		place := firstNonEmptyString(planString(scene["place"]), planString(scene["location"]))
+		sceneTitles[planString(scene["id"])] = firstNonEmptyString(planString(scene["title"]), planString(scene["heading"]), places[place], place)
 	}
 	out := []ShortDramaClip{}
 	for _, c := range plan.Clips {
@@ -300,9 +387,12 @@ func shortDramaClipsFromPlan(raw []byte, requests map[int]map[string]any) ([]Sho
 }
 
 type ShortDramaEpisodeAction struct {
-	Action string `json:"action"` // generate / regenerate
-	Clip   int    `json:"clip,omitempty"`
-	Take   string `json:"take,omitempty"`
+	Model   string `json:"model,omitempty"`
+	Quality string `json:"quality,omitempty"`
+	Count   int    `json:"count,omitempty"`
+	Action  string `json:"action"` // generate / regenerate / use / settings
+	Clip    int    `json:"clip,omitempty"`
+	Take    string `json:"take,omitempty"`
 }
 
 // ShortDramaEpisodeAct 生成或重拍片段，或把旧版本挑回来。
@@ -317,6 +407,48 @@ func (s *Service) ShortDramaEpisodeAct(ctx context.Context, user *model.User, id
 	state := readShortDramaState(item)
 	if state.Episode == nil || state.Episode.Status != "planned" {
 		return ShortDramaProjectView{}, BadAuthRequest("分镜还没排好")
+	}
+	state.Episode.Settings = state.Episode.Settings.normalized()
+	if action.Action == "settings" {
+		next := state.Episode.Settings
+		if action.Model != "" {
+			next.Model = action.Model
+		}
+		if action.Quality != "" {
+			next.Quality = action.Quality
+		}
+		if action.Count != 0 {
+			next.Count = action.Count
+		}
+		state.Episode.Settings = next.normalized()
+	}
+	missing := false
+	for _, clip := range state.Episode.Clips {
+		if clip.Params == nil {
+			missing = true
+		}
+	}
+	if missing {
+		requests := s.shortDramaClipRequests(ctx, user, shortDramaFolder(item.ID))
+		for i := range state.Episode.Clips {
+			clip := &state.Episode.Clips[i]
+			if params, ok := requests[clip.N]; ok && clip.Params == nil {
+				clip.Params = params
+				if duration, ok := params["duration"].(float64); ok && duration > 0 {
+					clip.Seconds = duration
+				}
+			}
+		}
+		if raw := state.Plan; len(raw) > 0 {
+			fresh, _, _ := shortDramaClipsFromPlan(raw, nil)
+			for i := range state.Episode.Clips {
+				for _, f := range fresh {
+					if f.N == state.Episode.Clips[i].N && state.Episode.Clips[i].Title == "" {
+						state.Episode.Clips[i].Title = f.Title
+					}
+				}
+			}
+		}
 	}
 	for i := range state.Episode.Clips {
 		clip := &state.Episode.Clips[i]
@@ -334,16 +466,26 @@ func (s *Service) ShortDramaEpisodeAct(ctx context.Context, user *model.User, id
 			if clip.Take != nil && len(clip.Take.Resources) > 0 {
 				clip.TakeResources = append(clip.TakeResources, clip.Take.Resources[0])
 			}
-			jobs := s.SubmitWorkflowBatch(ctx, user, "video", []WorkflowBatchItem{{Index: clip.N, Params: clip.Params}})
-			if len(jobs) == 0 || jobs[0].JobID == "" {
-				message := "送出失败"
-				if len(jobs) > 0 && jobs[0].Error != "" {
-					message = jobs[0].Error
-				}
-				clip.Take = &ShortDramaGen{Status: "failed", Error: message}
-				continue
+			items := []WorkflowBatchItem{}
+			for k := 0; k < state.Episode.Settings.Count; k++ {
+				items = append(items, WorkflowBatchItem{Index: clip.N*10 + k, Params: shortDramaClipParams(clip.Params, state.Episode.Settings)})
 			}
-			clip.Take = &ShortDramaGen{Job: jobs[0].JobID, Status: "queued"}
+			jobs := s.SubmitWorkflowBatch(ctx, user, "video", items)
+			clip.Extra = nil
+			for k, job := range jobs {
+				gen := &ShortDramaGen{Job: job.JobID, Status: "queued"}
+				if job.JobID == "" {
+					gen = &ShortDramaGen{Status: "failed", Error: firstNonEmptyString(job.Error, "送出失败")}
+				}
+				if k == 0 {
+					clip.Take = gen
+				} else if job.JobID != "" {
+					clip.Extra = append(clip.Extra, gen)
+				}
+			}
+			if len(jobs) == 0 {
+				clip.Take = &ShortDramaGen{Status: "failed", Error: "送出失败"}
+			}
 		case "use":
 			for t, resource := range clip.TakeResources {
 				if resource != action.Take {
@@ -359,10 +501,13 @@ func (s *Service) ShortDramaEpisodeAct(ctx context.Context, user *model.User, id
 			}
 		}
 	}
+	if action.Action == "settings" || missing {
+		s.priceShortDramaClips(ctx, user, state.Episode)
+	}
 	if err := s.saveShortDramaState(item, state); err != nil {
 		return ShortDramaProjectView{}, err
 	}
-	return shortDramaView(item), nil
+	return s.ShortDramaProjectLive(ctx, user, item.ID)
 }
 
 // refreshShortDramaEpisode 读项目时更新还在生成的片段。
@@ -373,7 +518,28 @@ func (s *Service) refreshShortDramaEpisode(ctx context.Context, user *model.User
 	}
 	changed := false
 	for i := range state.Episode.Clips {
-		gen := state.Episode.Clips[i].Take
+		clip := &state.Episode.Clips[i]
+		for _, extra := range clip.Extra {
+			if !shortDramaGenBusy(extra) {
+				continue
+			}
+			statuses := s.WorkflowJobStatuses(ctx, user, []WorkflowJob{{Index: 0, JobID: extra.Job}})
+			if len(statuses) == 0 || !statuses[0].Terminal {
+				continue
+			}
+			extra.Status = "failed"
+			if statuses[0].Status == "succeeded" {
+				extra.Status = "succeeded"
+				extra.Resources = s.shortDramaJobResources(ctx, user, extra.Job)
+				clip.TakeResources = append(clip.TakeResources, extra.Resources...)
+				if !extra.Charged {
+					extra.Charged = true
+					item.UsageMicrocredit += int64(statuses[0].Credits * 1_000_000)
+				}
+			}
+			changed = true
+		}
+		gen := clip.Take
 		if !shortDramaGenBusy(gen) {
 			continue
 		}

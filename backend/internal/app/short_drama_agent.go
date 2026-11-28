@@ -55,6 +55,8 @@ type ShortDramaState struct {
 	Analysis *ShortDramaAnalysis `json:"analysis,omitempty"`
 	Cast     *ShortDramaCast     `json:"cast,omitempty"`
 	Episode  *ShortDramaEpisode  `json:"episode,omitempty"`
+	Chat     *ShortDramaChat     `json:"chat,omitempty"`
+	Edit     *ShortDramaEdit     `json:"edit,omitempty"`
 	Plan     json.RawMessage     `json:"plan,omitempty"`
 }
 
@@ -68,6 +70,9 @@ var shortDramaAnalysisSteps = []ShortDramaStep{
 }
 
 var shortDramaRuns sync.Map // projectID -> context.CancelFunc
+
+// shortDramaPendingImages 暂存 agent 要看的图，这一轮工具结果之后以图片消息交给模型。
+var shortDramaPendingImages sync.Map
 
 func readShortDramaState(item *model.ShortDramaProject) ShortDramaState {
 	var state ShortDramaState
@@ -306,6 +311,7 @@ func shortDramaAgentTools() []map[string]interface{} {
 			"command":         map[string]any{"type": "string"},
 			"timeout_seconds": map[string]any{"type": "integer", "minimum": 1, "maximum": 120},
 			"background":      map[string]any{"type": "boolean"},
+			"image_paths":     map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "maxItems": 4, "description": "Up to 4 PNG/JPEG files (512 KB in all) to look at, with a foreground command; they come back as images."},
 		}, []string{"command"}),
 		tool("read_reference", "Read a file of the short-drama manual bundle, e.g. references/script.md, references/pictures.md, references/clips.md, references/styles.md.", map[string]any{
 			"path": map[string]any{"type": "string"},
@@ -411,18 +417,23 @@ func (s *Service) runShortDramaTool(ctx context.Context, user *model.User, proje
 	switch name {
 	case "sandbox_exec":
 		var in struct {
-			Command        string `json:"command"`
-			TimeoutSeconds int    `json:"timeout_seconds"`
-			Background     bool   `json:"background"`
+			Command        string   `json:"command"`
+			TimeoutSeconds int      `json:"timeout_seconds"`
+			Background     bool     `json:"background"`
+			ImagePaths     []string `json:"image_paths"`
 		}
 		if err := json.Unmarshal([]byte(arguments), &in); err != nil || strings.TrimSpace(in.Command) == "" {
 			return "error: command is required", false
 		}
-		res, err := s.SandboxExec(ctx, user, SandboxExecInput{Command: in.Command, TimeoutSeconds: in.TimeoutSeconds, Background: in.Background})
+		res, err := s.SandboxExec(ctx, user, SandboxExecInput{Command: in.Command, TimeoutSeconds: in.TimeoutSeconds, Background: in.Background, ImagePaths: in.ImagePaths})
 		if err != nil {
 			return "error: " + err.Error(), false
 		}
 		raw, _ := json.Marshal(res)
+		if len(res.Images) > 0 {
+			shortDramaPendingImages.Store(projectID, res.Images)
+			return string(raw) + "\n(the images follow in the next message)", false
+		}
 		return string(raw), false
 	case "read_reference":
 		var in struct {
@@ -576,6 +587,13 @@ func (s *Service) shortDramaAgentLoop(ctx context.Context, user *model.User, pro
 				finished = true
 			}
 			messages = append(messages, map[string]interface{}{"role": "tool", "tool_call_id": call.ID, "content": clipAgentToolOutput(output)})
+		}
+		if value, ok := shortDramaPendingImages.LoadAndDelete(projectID); ok {
+			parts := []interface{}{map[string]interface{}{"type": "text", "text": "The images you asked to look at:"}}
+			for _, image := range value.([]SandboxImage) {
+				parts = append(parts, map[string]interface{}{"type": "text", "text": image.Path}, map[string]interface{}{"type": "image_url", "image_url": map[string]interface{}{"url": "data:" + image.MIMEType + ";base64," + base64.StdEncoding.EncodeToString(image.Data)}})
+			}
+			messages = append(messages, map[string]interface{}{"role": "user", "content": parts})
 		}
 		if run.OnRound != nil {
 			run.OnRound(round + 1)
