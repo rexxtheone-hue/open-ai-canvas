@@ -101,6 +101,7 @@ function EpisodePlayer({
     onAutoEdit,
     onDownload,
     editing,
+    openMenu,
     onClose,
 }: {
     project: ShortDramaProject;
@@ -111,6 +112,7 @@ function EpisodePlayer({
     onAutoEdit: (kinds: string[]) => void;
     onDownload: () => void;
     editing: boolean;
+    openMenu?: boolean;
     onClose: () => void;
 }) {
     const playable = clips.filter((clip) => takeURL(clip));
@@ -118,7 +120,7 @@ function EpisodePlayer({
     const [index, setIndex] = useState(0);
     const [time, setTime] = useState(0);
     const [paused, setPaused] = useState(false);
-    const [menu, setMenu] = useState(false);
+    const [menu, setMenu] = useState(Boolean(openMenu));
     const [kinds, setKinds] = useState<string[]>(["montage"]);
     const [showAll, setShowAll] = useState(false);
     const videoRef = useRef<HTMLVideoElement>(null);
@@ -526,7 +528,7 @@ export function ShortDramaEpisodesStep({ project, onChange, onEditInChat }: { pr
     const settings = episode?.settings || { model: "seedance_2_5", quality: "480p", count: 1 };
     const [selected, setSelected] = useState<number | null>(null);
     const [acting, setActing] = useState(false);
-    const [playing, setPlaying] = useState(false);
+    const [playing, setPlaying] = useState<"" | "play" | "edit">("");
     const [moreText, setMoreText] = useState(false);
     const done = clips.filter((clip) => takeURL(clip)).length;
     const pending = clips.filter((clip) => !takeURL(clip) && !busy(clip.take));
@@ -677,12 +679,12 @@ export function ShortDramaEpisodesStep({ project, onChange, onEditInChat }: { pr
                             {people.length > 3 ? <span>+{people.length - 3}</span> : null}
                         </div>
                         <div className="sd-ep-actions">
-                            <button type="button" className="sd-btn is-small is-light" disabled={!done} onClick={() => setPlaying(true)}>
+                            <button type="button" className="sd-btn is-small is-light" disabled={!done} onClick={() => setPlaying("play")}>
                                 <Play aria-hidden />
                                 播放
                             </button>
                             {allDone ? (
-                                <button type="button" className="sd-btn is-small is-dark" disabled={editing} onClick={() => setPlaying(true)}>
+                                <button type="button" className="sd-btn is-small is-dark" disabled={editing} onClick={() => setPlaying("edit")}>
                                     自动剪辑
                                     <Sparkles aria-hidden />
                                 </button>
@@ -727,7 +729,8 @@ export function ShortDramaEpisodesStep({ project, onChange, onEditInChat }: { pr
                     onAutoEdit={(kinds) => void runEdit({ task: "edit", kinds })}
                     onDownload={download}
                     editing={editing}
-                    onClose={() => setPlaying(false)}
+                    openMenu={playing === "edit"}
+                    onClose={() => setPlaying("")}
                 />
             ) : null}
         </main>

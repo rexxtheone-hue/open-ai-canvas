@@ -3773,3 +3773,16 @@
     color: var(--sd-text);
     background: rgba(214, 225, 255, 0.06);
 }
+
+/* 播放器右栏照 Higgs：浮在右侧的圆角卡片 */
+.sd-player-side {
+    margin: 8px 8px 8px 0;
+    border: 1px solid var(--sd-line);
+    border-radius: 16px;
+    background: var(--sd-card);
+    overflow: hidden;
+}
+
+.sd-player-side footer {
+    border-top: 0;
+}
