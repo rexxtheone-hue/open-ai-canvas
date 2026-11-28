@@ -313,6 +313,11 @@ func shortDramaAgentTools() []map[string]interface{} {
 			"background":      map[string]any{"type": "boolean"},
 			"image_paths":     map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "maxItems": 4, "description": "Up to 4 PNG/JPEG files (512 KB in all) to look at, with a foreground command; they come back as images."},
 		}, []string{"command"}),
+		tool("wait_background", "Wait for a background sandbox command to finish without polling: give its status_path and log_path from the background result. Blocks up to max_seconds (default 600) and returns the status and the log's tail. Always use this instead of polling with sandbox_exec.", map[string]any{
+			"status_path": map[string]any{"type": "string"},
+			"log_path":    map[string]any{"type": "string"},
+			"max_seconds": map[string]any{"type": "integer", "minimum": 10, "maximum": 900},
+		}, []string{"status_path"}),
 		tool("read_reference", "Read a file of the short-drama manual bundle, e.g. references/script.md, references/pictures.md, references/clips.md, references/styles.md.", map[string]any{
 			"path": map[string]any{"type": "string"},
 		}, []string{"path"}),
@@ -435,6 +440,44 @@ func (s *Service) runShortDramaTool(ctx context.Context, user *model.User, proje
 			return string(raw) + "\n(the images follow in the next message)", false
 		}
 		return string(raw), false
+	case "wait_background":
+		var in struct {
+			StatusPath string `json:"status_path"`
+			LogPath    string `json:"log_path"`
+			MaxSeconds int    `json:"max_seconds"`
+		}
+		if err := json.Unmarshal([]byte(arguments), &in); err != nil || strings.TrimSpace(in.StatusPath) == "" {
+			return "error: status_path is required", false
+		}
+		if in.MaxSeconds <= 0 || in.MaxSeconds > 900 {
+			in.MaxSeconds = 600
+		}
+		deadline := time.Now().Add(time.Duration(in.MaxSeconds) * time.Second)
+		status := ""
+		for time.Now().Before(deadline) {
+			res, err := s.SandboxExec(ctx, user, SandboxExecInput{Command: "cat " + shellQuote(in.StatusPath) + " 2>/dev/null", TimeoutSeconds: 20})
+			if err != nil {
+				return "error: " + err.Error(), false
+			}
+			if status = strings.TrimSpace(res.Stdout); status != "" && status != "running" {
+				break
+			}
+			select {
+			case <-ctx.Done():
+				return "error: stopped", false
+			case <-time.After(8 * time.Second):
+			}
+		}
+		tail := ""
+		if in.LogPath != "" {
+			if res, err := s.SandboxExec(ctx, user, SandboxExecInput{Command: "tail -c 4000 " + shellQuote(in.LogPath) + " 2>/dev/null", TimeoutSeconds: 20}); err == nil {
+				tail = res.Stdout
+			}
+		}
+		if status == "" || status == "running" {
+			return "still running after " + fmt.Sprint(in.MaxSeconds) + "s; call wait_background again. log tail: " + tail, false
+		}
+		return "status: " + status + ". log tail: " + tail, false
 	case "read_reference":
 		var in struct {
 			Path string `json:"path"`
@@ -520,6 +563,68 @@ type shortDramaAgentRun struct {
 	First     string
 	Nudge     string
 	OnRound   func(round int)
+	// Budget 是这次 run 最多送给模型的输入（约略 token 数，按字数估）；0 用默认值。
+	Budget int
+}
+
+const shortDramaAgentDefaultBudget = 2_500_000
+
+// shortDramaApproxTokens 按字数粗估 token（英文约 4 字一个，图片按 1600 算）。
+func shortDramaApproxTokens(system string, messages []map[string]interface{}) int {
+	total := len(system) / 4
+	for _, message := range messages {
+		switch content := message["content"].(type) {
+		case string:
+			total += len(content) / 4
+		case []interface{}:
+			for _, part := range content {
+				block, _ := part.(map[string]interface{})
+				if block["type"] == "image_url" {
+					total += 1600
+					continue
+				}
+				total += len(fmt.Sprint(block["text"])) / 4
+			}
+		}
+		if calls, ok := message["tool_calls"].([]interface{}); ok {
+			raw, _ := json.Marshal(calls)
+			total += len(raw) / 4
+		}
+	}
+	return total
+}
+
+// shortDramaDropOldImages 只留最后一则图片消息里的图，较早的图换成一行字，免得每一轮都重送。
+func shortDramaDropOldImages(messages []map[string]interface{}) {
+	last := -1
+	for i, message := range messages {
+		if parts, ok := message["content"].([]interface{}); ok {
+			for _, part := range parts {
+				if block, _ := part.(map[string]interface{}); block["type"] == "image_url" {
+					last = i
+				}
+			}
+		}
+	}
+	for i, message := range messages {
+		parts, ok := message["content"].([]interface{})
+		if !ok || i == last {
+			continue
+		}
+		kept := make([]interface{}, 0, len(parts))
+		dropped := false
+		for _, part := range parts {
+			if block, _ := part.(map[string]interface{}); block["type"] == "image_url" {
+				dropped = true
+				continue
+			}
+			kept = append(kept, part)
+		}
+		if dropped {
+			kept = append(kept, map[string]interface{}{"type": "text", "text": "(these images were shown earlier and are no longer attached)"})
+			message["content"] = kept
+		}
+	}
 }
 
 func (s *Service) shortDramaAgentModelKey() (string, error) {
@@ -542,9 +647,20 @@ func (s *Service) shortDramaAgentLoop(ctx context.Context, user *model.User, pro
 	}
 	messages := []map[string]interface{}{{"role": "user", "content": run.First}}
 	stream := true
+	budget := run.Budget
+	if budget <= 0 {
+		budget = shortDramaAgentDefaultBudget
+	}
+	spent := 0
 	for round := 0; round < shortDramaAgentMaxRounds; round++ {
 		if ctx.Err() != nil {
 			return false, ""
+		}
+		shortDramaDropOldImages(messages)
+		spent += shortDramaApproxTokens(run.System, messages)
+		if spent > budget {
+			slog.Warn("short drama agent over budget", "project", projectID, "operation", run.Operation, "round", round, "tokens", spent)
+			return false, "这一步用的 AI 额度超过上限，已经停下，请联系我们"
 		}
 		callCtx, cancel := context.WithTimeout(ctx, shortDramaAgentCallTimeout)
 		callCtx = context.WithValue(callCtx, providerAnalyticsKey{}, providerAnalyticsContext{
@@ -586,7 +702,10 @@ func (s *Service) shortDramaAgentLoop(ctx context.Context, user *model.User, pro
 			if done {
 				finished = true
 			}
-			messages = append(messages, map[string]interface{}{"role": "tool", "tool_call_id": call.ID, "content": clipAgentToolOutput(output)})
+			if call.Function.Name != "read_reference" {
+				output = clipAgentToolOutput(output)
+			}
+			messages = append(messages, map[string]interface{}{"role": "tool", "tool_call_id": call.ID, "content": output})
 		}
 		if value, ok := shortDramaPendingImages.LoadAndDelete(projectID); ok {
 			parts := []interface{}{map[string]interface{}{"type": "text", "text": "The images you asked to look at:"}}

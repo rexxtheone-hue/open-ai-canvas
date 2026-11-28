@@ -290,6 +290,7 @@ func claudeAgentBody(request map[string]interface{}) map[string]interface{} {
 			}
 			claudeMessages = append(claudeMessages, map[string]interface{}{"role": role, "content": content})
 		}
+		claudeCacheLastMessage(claudeMessages)
 		body["messages"] = claudeMessages
 		if len(system) > 0 {
 			body["system"] = []interface{}{map[string]interface{}{
@@ -454,4 +455,33 @@ func parseAgentToolPayload(payload map[string]interface{}, protocol string) (map
 	}
 	result["toolCalls"] = calls
 	return result, nil
+}
+
+// claudeCacheLastMessage 在最后一则消息上加缓存标记：多轮工具调用时，下一轮整段旧对话走缓存，不再按原价重算。
+// 加上 system 和 tools 共三个标记，在 Claude 的上限四个之内。
+func claudeCacheLastMessage(messages []interface{}) {
+	if len(messages) == 0 {
+		return
+	}
+	message, _ := messages[len(messages)-1].(map[string]interface{})
+	if message == nil {
+		return
+	}
+	switch content := message["content"].(type) {
+	case string:
+		if strings.TrimSpace(content) == "" {
+			return
+		}
+		message["content"] = []interface{}{map[string]interface{}{"type": "text", "text": content, "cache_control": map[string]interface{}{"type": "ephemeral"}}}
+	case []interface{}:
+		for i := len(content) - 1; i >= 0; i-- {
+			if block, ok := content[i].(map[string]interface{}); ok {
+				if block["type"] == "thinking" || block["type"] == "redacted_thinking" {
+					continue
+				}
+				block["cache_control"] = map[string]interface{}{"type": "ephemeral"}
+				return
+			}
+		}
+	}
 }

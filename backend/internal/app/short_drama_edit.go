@@ -196,9 +196,10 @@ func shortDramaEditPrompt(folder string, kinds []string) string {
 Every clip of the episode is made, downloaded and chosen: %s/plan.json has each clip's "take" (clips/NN.mp4). The user pressed "Run auto-edit" with these kinds: %s. No music.
 
 Your task:
-1. "4. The film": run the clips stage / film check (check.py film plan.json clips) until it prints the ASSEMBLE FLAGS and the JOIN line, then join the plain film as episode.mp4 in %s with the JOIN command, run in the background and polled until it finishes. Skip media_upload and show_result: the web app uploads.
+1. "4. The film": run the clips stage / film check (check.py film plan.json clips) until it prints the ASSEMBLE FLAGS and the JOIN line, then join the plain film as episode.mp4 in %s with the JOIN command, run in the background; wait for it with wait_background (never poll with sandbox_exec). Skip media_upload and show_result: the web app uploads.
 2. "6. The edited film": load references/auto-edit.md and follow it exactly with the kinds above (look at every sheet, strip and QC page with sandbox_exec image_paths). Skip the upload and showing; leave the result where the reference puts it.
 3. Write %s/web-result.json: {"plain": "<absolute path of episode.mp4>", "edit": "<absolute path of the edited mp4>", "seconds": <the edit's length in seconds>}.
+Every background command (render, transcribe, joins): start it with background true, then call wait_background with its status_path and log_path; never poll with sandbox_exec or sleep. Batch shell steps into one command where the manual allows. Look at images only where the manual says to.
 Report progress with report_progress ("staging" when the plain film is joined, "check" when the edit passes QC) and call finish.`, folder, strings.Join(kinds, ", "), folder, folder)
 }
 
