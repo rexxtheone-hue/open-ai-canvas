@@ -336,6 +336,13 @@ func shortDramaAgentTools() []map[string]interface{} {
 		tool("estimate_image_cost", "Price one image request without making it: pass the quote file's params (or {\"ref\": \"sandbox:<path>#<pointer>\"}).", map[string]any{
 			"params": map[string]any{"type": "object"},
 		}, []string{"params"}),
+		tool("generate_music", "Make the score's cues with ElevenLabs Music v2.5 (paid with the user's credits) and save each take in the edit's work folder as music/edit/<id>.mp3. One call for all cues; it blocks until they are made.", map[string]any{
+			"cues": map[string]any{"type": "array", "maxItems": 10, "items": map[string]any{"type": "object", "properties": map[string]any{
+				"id":      map[string]any{"type": "string", "description": "m1, m2, ..."},
+				"prompt":  map[string]any{"type": "string", "description": "the cue's prompt (music.md, section 3), with its length in seconds written in it"},
+				"seconds": map[string]any{"type": "number", "description": "the cue's span plus 2 seconds, 3 to 300"},
+			}, "required": []string{"id", "prompt", "seconds"}}},
+		}, []string{"cues"}),
 		tool("finish", "Call once your task is done and the step check was reported.", map[string]any{
 			"summary": map[string]any{"type": "string"},
 		}, nil),
@@ -441,6 +448,8 @@ func (s *Service) runShortDramaTool(ctx context.Context, user *model.User, proje
 			return string(raw) + "\n(the images follow in the next message)", false
 		}
 		return string(raw), false
+	case "generate_music":
+		return s.shortDramaGenerateMusic(ctx, user, projectID, arguments), false
 	case "wait_background":
 		var in struct {
 			StatusPath string `json:"status_path"`

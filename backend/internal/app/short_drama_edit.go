@@ -39,7 +39,7 @@ type ShortDramaEdit struct {
 	Export   *ShortDramaFilm  `json:"export,omitempty"`
 }
 
-var shortDramaEditKinds = map[string]bool{"montage": true, "screen_text": true, "subtitles": true}
+var shortDramaEditKinds = map[string]bool{"montage": true, "screen_text": true, "subtitles": true, "music": true}
 
 func (s *Service) updateShortDramaEdit(projectID, userID string, change func(*ShortDramaState, *model.ShortDramaProject)) {
 	lock := shortDramaChatLock(projectID)
@@ -211,7 +211,7 @@ func (s *Service) shortDramaUploadFile(ctx context.Context, user *model.User, ba
 func shortDramaEditPrompt(folder string, kinds []string, language string) string {
 	return fmt.Sprintf(`You are running inside OmniMuse Short Drama Studio, a web app. There is no chat: nobody reads your text and nobody answers questions. Work only through the tools.
 
-The user pressed "Run auto-edit" with these kinds: %[2]s. No music.
+The user pressed "Run auto-edit" with these kinds: %[2]s.
 
 Already done for you, do not run them again: the plain film is joined (%[1]s/episode.mp4), the run folder %[1]s/edit is made by edit_input.py with exactly these kinds (fonts copied), and prepare.py has finished (run name: edit). Start at step 2 of the Auto-edit reference below.
 
@@ -224,13 +224,14 @@ B. With montage: read drama-work/joins/edit.md and look at its strips, two or mo
 C. Write drama-work/edl/edit.py per the EDL reference. The studio's card design is fixed, do not design one: card_style = {"font": "Montserrat", "weight": 700} and nothing else; every name card dur=3, pos="low", align="right"; time captions pos="high" with their default look. Then in one command run it, edl_check.py and production.py validate. Fix and rerun until there are no errors; answer each warning in a note.
 D. With subtitles: subtitles=True in the EDL, then subs.py, and fix its words against the script lines.
 E. Render and QC in one background call (step 5 of the reference), then wait_background. Look at the QC pages; check each name card sits on that character's face. Fix and rerun only when something is wrong.
-F. Run production.py validate: every asked kind must print done. Then write %[1]s/web-result.json: {"plain": "%[1]s/episode.mp4", "edit": "<absolute path of drama-work/out/edit/edit_edit.mp4>", "seconds": <its length>} and call finish. finish is refused while an asked kind is not done.
+G. With music only, once the clean edit has passed QC: score it as the Auto-edit reference's "The score" and the music reference say: the beat list (timeline.py), one cue per scene, the concept and the prompts. Make every cue in ONE generate_music call (it replaces check.py music / price / sent / fetch and generate_audio_batch: never run those); each cue's seconds is its span plus 2, and its prompt writes that length ("23 seconds long"). Then music.py takes edit, the music parts in the EDL with music_asked="Add music", edl_check.py, production.py validate, and in one background call: python3 "$HF_WORKFLOWS/short-drama/scripts/check.py" edited ../plan.json . && python3 $S/render.py drama-work/edl/edit.json --audio-only && python3 $S/qc_check.py edit --audio-only. Read the mix report; change a cue only where a measure shows a problem. Never generate a cue again unless its take is missing.
+F. Run production.py validate: every asked kind must print done. Then write %[1]s/web-result.json: {"plain": "%[1]s/episode.mp4", "edit": "<absolute path of the video validate prints: drama-work/out/edit/edit_music.mp4 with music, else drama-work/out/edit/edit_edit.mp4>", "seconds": <its length>} and call finish. finish is refused while an asked kind is not done.
 
 Every background command: start it with background true, then call wait_background with its status_path and log_path; never poll. Skip uploads, showing and the report: the web app does them.`, folder, strings.Join(kinds, ", "), language)
 }
 
 // shortDramaEditReferences 是剪辑要用的说明书（Higgs 的 Auto-edit 和它指到的几份），一开始整份放进 system，缓存命中，不让 agent 一份份去读。
-var shortDramaEditReferences = []string{"references/auto-edit.md", "references/editing.md", "references/edl.md", "references/pacing.md", "references/qc.md"}
+var shortDramaEditReferences = []string{"references/auto-edit.md", "references/editing.md", "references/edl.md", "references/pacing.md", "references/qc.md", "references/sound.md", "references/music.md"}
 
 func (s *Service) shortDramaEditManual() (string, error) {
 	var b strings.Builder

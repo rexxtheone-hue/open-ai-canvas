@@ -25,7 +25,7 @@ const EDIT_KINDS = [
     { id: "montage", label: "自动剪接", icon: Scissors },
     { id: "screen_text", label: "片名和人名卡", icon: TextSize },
     { id: "subtitles", label: "加字幕", icon: Captions },
-    { id: "music", label: "加配乐", icon: Music, soon: true },
+    { id: "music", label: "加配乐", icon: Music },
 ];
 
 function busy(gen?: ShortDramaGen) {
@@ -131,7 +131,7 @@ function EpisodePlayer({
     const [time, setTime] = useState(0);
     const [paused, setPaused] = useState(false);
     const [menu, setMenu] = useState(Boolean(openMenu));
-    const [kinds, setKinds] = useState<string[]>(["montage", "screen_text", "subtitles"]);
+    const [kinds, setKinds] = useState<string[]>(["montage", "screen_text", "subtitles", "music"]);
     const [showAll, setShowAll] = useState(false);
     const videoRef = useRef<HTMLVideoElement>(null);
     const total = film?.seconds || playable.reduce((sum, clip) => sum + clip.seconds, 0);
@@ -279,7 +279,7 @@ function EpisodePlayer({
                     {menu ? (
                         <div className="sd-edit-menu">
                             {EDIT_KINDS.map((kind) => {
-                                const on = !kind.soon && kinds.includes(kind.id);
+                                const on = kinds.includes(kind.id);
                                 return (
                                     <button
                                         key={kind.id}
@@ -287,8 +287,6 @@ function EpisodePlayer({
                                         role="menuitemcheckbox"
                                         aria-checked={on}
                                         className={on ? "is-on" : ""}
-                                        disabled={kind.soon}
-                                        title={kind.soon ? "配乐即将推出" : undefined}
                                         onClick={() => setKinds(on ? kinds.filter((item) => item !== kind.id) : [...kinds, kind.id])}
                                     >
                                         <i>
