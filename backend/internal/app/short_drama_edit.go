@@ -37,6 +37,9 @@ type ShortDramaEdit struct {
 	Export   *ShortDramaFilm  `json:"export,omitempty"`
 }
 
+// shortDramaEditDefaultModel 是自动剪辑默认用的模型（照 Higgs 流程后 Haiku 5.5 就够，其他步骤仍用 Sonnet 5.5）。
+const shortDramaEditDefaultModel = "haiku-5.5"
+
 var shortDramaEditKinds = map[string]bool{"montage": true, "screen_text": true, "subtitles": true, "music": true}
 
 func (s *Service) updateShortDramaEdit(projectID, userID string, n int, change func(*ShortDramaState, *model.ShortDramaProject)) {
@@ -114,7 +117,7 @@ func (s *Service) StartShortDramaEdit(ctx context.Context, user *model.User, id,
 		defer cancel()
 		shortDramaRuns.Store(shortDramaRunKey(item.ID, n)+":edit", cancel)
 		defer shortDramaRuns.Delete(shortDramaRunKey(item.ID, n) + ":edit")
-		s.runShortDramaEdit(ctx, &user, item.ID, n, baseURL, input.Task, kinds, strings.TrimSpace(input.Model))
+		s.runShortDramaEdit(ctx, &user, item.ID, n, baseURL, input.Task, kinds, firstNonEmptyString(strings.TrimSpace(input.Model), shortDramaEditDefaultModel))
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			s.updateShortDramaEdit(item.ID, user.ID, n, func(state *ShortDramaState, _ *model.ShortDramaProject) {
 				if state.Edit.Status == "running" {
