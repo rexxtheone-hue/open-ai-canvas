@@ -443,6 +443,10 @@ func (s *Service) runShortDramaAnalysis(ctx context.Context, user *model.User, p
 			item.Title = strings.TrimSpace(plan.Title)
 		}
 	})
+	// 剧本比一集长：照 Higgs 自动分集，把剩下的交给第 2 集。
+	if fresh, err := s.repo.ShortDramaProject(user.ID, projectID); err == nil && fresh != nil && len(readShortDramaState(fresh).More) == 0 {
+		s.autoNextShortDramaEpisode(user, projectID, folder, item.ScriptText, 2)
+	}
 }
 
 func (s *Service) runShortDramaTool(ctx context.Context, user *model.User, projectID string, episode int, name, arguments string) (string, bool) {

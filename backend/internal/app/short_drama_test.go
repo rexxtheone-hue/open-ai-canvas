@@ -119,3 +119,17 @@ func TestShortDramaAspect(t *testing.T) {
 		t.Fatal("auto must not parse")
 	}
 }
+
+func TestShortDramaScriptRemainder(t *testing.T) {
+	source := "EP 1\nINT. ROOM - NIGHT\nMEI: “Hello.”\nShe leaves.\n\nEXT. STREET - DAY\nDARREN: Bye.\nHe waves."
+	episode := "INT. ROOM - NIGHT\n\nMEI: \"Hello.\"\n\nShe  leaves."
+	if got := shortDramaScriptRemainder(source, episode); got != "EXT. STREET - DAY\nDARREN: Bye.\nHe waves." {
+		t.Fatalf("rest = %q", got)
+	}
+	if got := shortDramaScriptRemainder(source, "DARREN: Bye.\nHe waves."); got != "" {
+		t.Fatalf("whole script used, rest = %q", got)
+	}
+	if got := shortDramaScriptRemainder(source, "not in it"); got != "" {
+		t.Fatalf("unknown episode, rest = %q", got)
+	}
+}

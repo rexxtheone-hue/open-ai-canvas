@@ -17,10 +17,12 @@ import (
 // 有自己的剧本、分析步骤、plan、片段和剪辑，沙盒文件夹 <slug>-epN。角色与场景整部剧共用。
 
 type ShortDramaEpisodeSlot struct {
-	Number    int                 `json:"number"`
-	Title     string              `json:"title"`
-	Synopsis  string              `json:"synopsis,omitempty"`
-	Script    string              `json:"script"`
+	Number   int    `json:"number"`
+	Title    string `json:"title"`
+	Synopsis string `json:"synopsis,omitempty"`
+	Script   string `json:"script"`
+	// Rest 表示 Script 是上传剧本剩下的部分（自动分集）：这一集只从开头切一集的长度。
+	Rest      bool                `json:"rest,omitempty"`
 	Analysis  *ShortDramaAnalysis `json:"analysis,omitempty"`
 	Plan      json.RawMessage     `json:"plan,omitempty"`
 	Episode   *ShortDramaEpisode  `json:"episode,omitempty"`
@@ -148,19 +150,18 @@ func (s *Service) AddShortDramaEpisode(user *model.User, id string, input ShortD
 	if err := s.saveShortDramaState(item, state); err != nil {
 		return ShortDramaProjectView{}, err
 	}
-	n := slot.Number
-	ctx, cancel := context.WithTimeout(context.Background(), shortDramaAnalysisTimeout)
-	shortDramaRuns.Store(shortDramaRunKey(item.ID, n), cancel)
-	go func(projectID string, user model.User) {
-		defer cancel()
-		defer shortDramaRuns.Delete(shortDramaRunKey(projectID, n))
-		s.runShortDramaEpisodeAnalysis(ctx, &user, projectID, n)
-	}(item.ID, *user)
+	s.startShortDramaEpisodeRun(user, item.ID, slot.Number)
 	return shortDramaView(item), nil
 }
 
-func shortDramaEpisodeAnalysisPrompt(item *model.ShortDramaProject, folder string, n int, title string) string {
-	return fmt.Sprintf(`You are running inside OmniMuse Short Drama Studio, a web app. There is no chat: nobody reads your text and nobody answers questions. Work only through the tools.
+func shortDramaEpisodeAnalysisPrompt(item *model.ShortDramaProject, folder string, n int, title string, rest bool) string {
+	cut := ""
+	if rest {
+		cut = `
+This episode comes from the user's uploaded script, which is longer than one episode: script.user.txt holds the rest of it, from the end of the previous episode. Cut THIS episode from its start by its screen-time count, as script.md section 2 says: script.txt is only that part, and episode_lines cover only it. Give the episode a short title in the script's language as plan.json "episode_title".
+`
+	}
+	return cut + fmt.Sprintf(`You are running inside OmniMuse Short Drama Studio, a web app. There is no chat: nobody reads your text and nobody answers questions. Work only through the tools.
 
 This is episode %[3]d of the series %[4]q (look: style_id %[5]q, style %[6]q, aspect ratio %[7]s; a series keeps them). The user added it on the web page with the title %[8]q and wrote its script.
 
@@ -239,7 +240,7 @@ func (s *Service) runShortDramaEpisodeAnalysis(ctx context.Context, user *model.
 	finished, failMessage := s.shortDramaAgentLoop(ctx, user, projectID, shortDramaAgentRun{
 		Operation:   "short_drama_analysis",
 		Episode:     n,
-		System:      shortDramaEpisodeAnalysisPrompt(item, folder, n, slot.Title) + manual,
+		System:      shortDramaEpisodeAnalysisPrompt(item, folder, n, slot.Title, slot.Rest) + manual,
 		FinishCheck: s.shortDramaPlanFinishCheck(ctx, user, folder, true),
 		First:       "Start. The files are saved; make this episode's plan.",
 		Nudge:       "Nobody reads text here. Continue with the tools, and call finish once the checks pass.",
@@ -263,9 +264,16 @@ func (s *Service) runShortDramaEpisodeAnalysis(ctx context.Context, user *model.
 		return
 	}
 	entities, _ := shortDramaCastFromPlan(raw, item.Style)
+	var named struct {
+		EpisodeTitle string `json:"episode_title"`
+	}
+	_ = json.Unmarshal(raw, &named)
 	s.updateShortDramaSlot(projectID, user.ID, n, func(state *ShortDramaState, slot *ShortDramaEpisodeSlot, _ *model.ShortDramaProject) {
 		now := time.Now().UTC()
 		slot.Plan = json.RawMessage(raw)
+		if slot.Rest && strings.TrimSpace(named.EpisodeTitle) != "" {
+			slot.Title = strings.TrimSpace(named.EpisodeTitle)
+		}
 		slot.Synopsis = firstNonEmptyString(summary, slot.Synopsis)
 		slot.Analysis.Status, slot.Analysis.FinishedAt = "completed", &now
 		for i := range slot.Analysis.Steps {
@@ -275,6 +283,9 @@ func (s *Service) runShortDramaEpisodeAnalysis(ctx context.Context, user *model.
 			state.Cast.Entities = mergeShortDramaCast(state.Cast.Entities, entities)
 		}
 	})
+	if slot.Rest {
+		s.autoNextShortDramaEpisode(user, projectID, folder, slot.Script, n+1)
+	}
 }
 
 // mergeShortDramaCast 把新一集的角色、场景、道具加进整部剧的名单：同 id（或同类同名）的是回来的，保留原来的图。
