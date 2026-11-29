@@ -43,14 +43,20 @@ type ShortDramaEpisodeSettings struct {
 	Count   int    `json:"count"`
 }
 
-// shortDramaVideoModels 是网页上可选的视频模型；prompt 照 Seedance 的写法，Wan 3.0 也能读同样的参考图。
-var shortDramaVideoModels = map[string]string{"seedance_2_5": "Seedance 2.5", "seedance_2_5_flash": "Seedance 2.5 Flash", "wan_3_0": "Wan 3.0"}
+// shortDramaVideoModels 是 admin 在网页上可选的片段模型（一般用户固定 Seedance 2.5）：都读得懂 Seedance 写法的参考图和参考音频。
+var shortDramaVideoModels = map[string]string{
+	"seedance_2_5": "Seedance 2.5", "seedance_2_5_flash": "Seedance 2.5 Flash",
+	"MODEL_000064": "Seedance 2.0", "MODEL_000065": "Seedance 2.0 Fast", "MODEL_000066": "Seedance 2.0 Mini",
+	"wan_3_0": "Wan 3.0", "wan3_0_prime": "Wan 3.0 Prime",
+}
 
 var shortDramaQualities = map[string]bool{"480p": true, "720p": true}
 
 func (settings ShortDramaEpisodeSettings) normalized() ShortDramaEpisodeSettings {
-	// 网页不再让用户选模型，一律用 Seedance 2.5。
-	settings.Model = "seedance_2_5"
+	// 一般用户不能选模型，一律 Seedance 2.5；admin 选的要在清单里。
+	if _, ok := shortDramaVideoModels[settings.Model]; !ok {
+		settings.Model = "seedance_2_5"
+	}
 	if !shortDramaQualities[settings.Quality] {
 		settings.Quality = "480p"
 	}
@@ -530,6 +536,12 @@ func (s *Service) ShortDramaEpisodeAct(ctx context.Context, user *model.User, id
 	if action.Action == "settings" {
 		next := state.Episode.Settings
 		if action.Model != "" {
+			if user.Role != model.UserRoleAdmin {
+				return ShortDramaProjectView{}, Forbidden("需要管理员权限")
+			}
+			if _, ok := shortDramaVideoModels[action.Model]; !ok {
+				return ShortDramaProjectView{}, BadAuthRequest("不认识的模型")
+			}
 			next.Model = action.Model
 		}
 		if action.Quality != "" {

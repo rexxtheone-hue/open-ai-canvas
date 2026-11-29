@@ -3160,7 +3160,7 @@
     position: relative;
 }
 
-.sd-history-item > button,
+.sd-history-item > button:not(.sd-history-edit),
 .sd-history-pending {
     position: relative;
     width: 51px;
@@ -3185,7 +3185,7 @@
     height: 16px;
 }
 
-.sd-history-item > button {
+.sd-history-item > button:not(.sd-history-edit) {
     outline: 1px solid transparent;
     outline-offset: 0;
 }
@@ -3193,6 +3193,10 @@
 .sd-history-item > button.is-current,
 .sd-history-item > button.is-open {
     outline: 1px solid #fff;
+}
+
+.sd-history-item > button:not(.sd-history-edit):disabled {
+    cursor: default;
 }
 
 .sd-history-item > button:focus-visible {
@@ -3214,13 +3218,56 @@
     color: #fff;
 }
 
-.sd-history-menu {
+.sd-history-edit {
     position: absolute;
-    top: calc(100% + 6px);
-    left: 0;
-    right: auto;
-    z-index: 20;
-    min-width: 168px;
+    top: 4px;
+    right: 4px;
+    width: 24px;
+    height: 24px;
+    border: 0;
+    padding: 0;
+    border-radius: 999px;
+    display: grid;
+    place-items: center;
+    background: rgba(0, 0, 0, 0.65);
+    color: #fff;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.15s ease;
+}
+
+.sd-history-edit svg {
+    width: 14px;
+    height: 14px;
+}
+
+.sd-history-item:hover .sd-history-edit,
+.sd-history-edit:focus-visible {
+    opacity: 1;
+}
+
+.sd-history-edit::after {
+    content: attr(data-tip);
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: var(--sd-card-2);
+    border: 1px solid var(--sd-line-strong);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.15s ease;
+}
+
+.sd-history-edit:hover::after,
+.sd-history-edit:focus-visible::after {
+    opacity: 1;
 }
 
 .sd-history video {

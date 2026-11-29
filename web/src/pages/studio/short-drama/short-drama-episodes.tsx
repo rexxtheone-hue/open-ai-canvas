@@ -15,8 +15,20 @@ import {
     type ShortDramaProject,
 } from "@/services/api/short-drama";
 import { translateKnownText } from "@/lib/i18n/runtime";
-import { Captions, Check, Music, Scissors, TextSize, ChevronDown, ChevronRight, Copy, Download, Loader2, Maximize2, Play, RefreshCw, Crop, Sparkles, Video, Volume2, X } from "../studio-icons";
+import { useUserStore } from "@/stores/use-user-store";
+import { Captions, Check, Music, Scissors, TextSize, ChevronDown, ChevronRight, Copy, Download, Loader2, Maximize2, Play, RefreshCw, Crop, Sparkles, Video, Volume2, WandSparkles, X } from "../studio-icons";
 import type { ShortDramaChatTarget } from "./short-drama-agent";
+
+/** admin 可选的片段模型（一般用户看不到，固定 Seedance 2.5）。 */
+const VIDEO_MODELS = [
+    { id: "seedance_2_5", label: "Seedance 2.5" },
+    { id: "seedance_2_5_flash", label: "Seedance 2.5 Flash" },
+    { id: "MODEL_000064", label: "Seedance 2.0" },
+    { id: "MODEL_000065", label: "Seedance 2.0 Fast" },
+    { id: "MODEL_000066", label: "Seedance 2.0 Mini" },
+    { id: "wan_3_0", label: "Wan 3.0" },
+    { id: "wan3_0_prime", label: "Wan 3.0 Prime" },
+];
 
 export const VIDEO_QUALITIES = [
     { id: "480p", label: "480p" },
@@ -544,9 +556,9 @@ function ClipPanel({
     onEditInChat: (target: ShortDramaChatTarget) => void;
 }) {
     const { message } = App.useApp();
+    const isAdmin = useUserStore((state) => state.user?.role === "admin");
     const [open, setOpen] = useState(false);
     const [more, setMore] = useState(false);
-    const [picked, setPicked] = useState<number | null>(null);
     const url = takeURL(clip);
     const entities = project.state?.cast?.entities || [];
     const castNames = new Set(clip.cast || []);
@@ -614,38 +626,26 @@ function ClipPanel({
                         <div className="sd-history">
                             {[...(clip.takes || []).map((take, i) => ({ take, resource: clip.takeResources?.[i], current: false })), ...(url ? [{ take: url, resource: clip.take?.resources?.[0], current: true }] : [])].map((version, i) => (
                                 <div key={version.take} className="sd-history-item">
-                                    <button type="button" className={`${version.current ? "is-current" : ""}${picked === i ? " is-open" : ""}`} onClick={() => setPicked(picked === i ? null : i)} aria-expanded={picked === i}>
+                                    <button
+                                        type="button"
+                                        className={version.current ? "is-current" : undefined}
+                                        disabled={acting || version.current || !version.resource}
+                                        title={version.current ? "目前用的版本" : "改用这个版本"}
+                                        onClick={() => act({ action: "use", clip: clip.n, take: version.resource })}
+                                    >
                                         <video src={version.take} muted preload="metadata" />
                                         <b>{i + 1}</b>
                                         <small>{settings.quality}</small>
                                     </button>
-                                    {picked === i ? (
-                                        <div className="sd-dd-menu is-actions sd-history-menu" onMouseLeave={() => setPicked(null)}>
-                                            {!version.current && version.resource ? (
-                                                <button
-                                                    type="button"
-                                                    disabled={acting}
-                                                    onClick={() => {
-                                                        act({ action: "use", clip: clip.n, take: version.resource });
-                                                        setPicked(null);
-                                                    }}
-                                                >
-                                                    <Check aria-hidden />
-                                                    改用这个版本
-                                                </button>
-                                            ) : null}
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    onEditInChat({ entity: `clip:${episode}.${clip.n}`, name: `${episode}.${clip.n} ${clip.title || ""}`.trim() });
-                                                    setPicked(null);
-                                                }}
-                                            >
-                                                <Sparkles aria-hidden />
-                                                在聊天里修改
-                                            </button>
-                                        </div>
-                                    ) : null}
+                                    <button
+                                        type="button"
+                                        className="sd-history-edit"
+                                        aria-label="在聊天里修改"
+                                        data-tip={translateKnownText("在聊天里修改") || "在聊天里修改"}
+                                        onClick={() => onEditInChat({ entity: `clip:${episode}.${clip.n}`, name: `${episode}.${clip.n} ${clip.title || ""}`.trim() })}
+                                    >
+                                        <WandSparkles aria-hidden />
+                                    </button>
                                 </div>
                             ))}
                             {(clip.extra || []).filter(busy).map((gen, i) => (
@@ -666,6 +666,9 @@ function ClipPanel({
                         </b>
                     </button>
                     <span className="sd-bar-seg">{project.aspectRatio}</span>
+                    {isAdmin ? (
+                        <Dropdown className="sd-bar-seg" label={VIDEO_MODELS.find((item) => item.id === settings.model)?.label || settings.model} value={settings.model} options={VIDEO_MODELS} onChange={(model) => act({ action: "settings", model })} />
+                    ) : null}
                     <Dropdown
                         className="sd-bar-seg is-lit"
                         label={VIDEO_QUALITIES.find((item) => item.id === settings.quality)?.label || settings.quality}
