@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { App } from "antd";
 import { useQueryClient } from "@tanstack/react-query";
-import { Box, Clapperboard, Image as ImageIcon, Loader2, Mountain, Palette, Pencil, Plus, Search, Sparkles, Trash2, UserRound, X } from "./studio-icons";
+import { Box, Clapperboard, Image as ImageIcon, Loader2, Mountain, Palette, Pencil, Plus, Search, Trash2, UserRound, X } from "./studio-icons";
 import { useNavigate, useSearchParams } from "react-router";
 
 import { AppModal } from "@/components/ui/product/app-modal/app-modal";
@@ -163,7 +163,6 @@ export default function StudioCharactersPage() {
                             <div className="studio-character-actions">
                                 <button type="button" title="生成图片" aria-label={`用 ${item.name} 生成图片`} onClick={() => sendToTool(item, "image")}><ImageIcon aria-hidden />图片</button>
                                 <button type="button" title="生成视频" aria-label={`用 ${item.name} 生成视频`} onClick={() => sendToTool(item, "video")}><Clapperboard aria-hidden />视频</button>
-                                {kind === "character" ? <button type="button" title="交给 AI 导演" aria-label={`把 ${item.name} 交给 AI 导演`} onClick={() => navigate(`/studio/director?character=${encodeURIComponent(item.id)}`)}><Sparkles aria-hidden />导演</button> : null}
                             </div>
                         </article>
                     );

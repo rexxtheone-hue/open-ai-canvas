@@ -76,15 +76,6 @@ const IMAGE_TOOLS = [
     { cover: "image-upscale", title: "图片高清", text: "放大到 4K 不糊" },
 ];
 
-const INDUSTRIES = [
-    { cover: "quick-product-ad", genre: "product-ad", title: "产品广告", text: "一张产品图，生成带卖点、配乐和字幕的 15 秒广告片" },
-    { cover: "quick-ugc", genre: "ugc", title: "真人口播", text: "AI 主播拿着你的产品讲解，像顾客自拍分享" },
-    { cover: "quick-food", genre: "food", title: "餐饮探店", text: "把菜品拍得诱人，适合 Facebook 和 TikTok" },
-    { cover: "quick-real-estate", genre: "real-estate", title: "房地产看房", text: "房源照片变成平稳运镜的看房视频" },
-    { cover: "quick-brand-film", genre: "brand-film", title: "品牌短片", text: "电影感的品牌故事，适合官网和活动开场" },
-    { cover: "quick-short-drama", genre: "short-drama", title: "短剧", text: "从剧本到分镜到成片，角色前后一致" },
-];
-
 /** 作品墙：后台设置的 site-gallery-N 排在前面，之后是平台作品图。 */
 // 每格先按素材比例占好位置，图片加载、视频滚远释放时高度都不变，滚动时作品墙不会跳。
 const GALLERY_RATIOS = ["9/16", "9/16", "9/16", "9/16", "3/4", "3/4", "16/9", "1/1", "9/16", "3/2", "3/4", "1/1", "16/9", "3/4", "3/4", "1/1", "9/16", "3/2", "3/4", "16/9"];
@@ -538,7 +529,6 @@ export default function LandingPage() {
     };
 
     const nav = [
-        { href: "#cases", label: "应用场景" },
         { href: "#video", label: "视频" },
         { href: "#image", label: "图片" },
         { href: "#canvas", label: "画布" },
@@ -626,26 +616,10 @@ export default function LandingPage() {
 
                 {isPlatform ? (
                     <>
-                        <section id="cases" className="landing-section">
-                            <div className="landing-wrap">
-                                <SectionHead index="01 · 应用场景" title="你的生意，都有现成拍法" text="选一个类型，填几句话，AI 导演按这个类型写脚本、排镜头、出成片。" />
-                                <div className="landing-cases">
-                                    {INDUSTRIES.map((item) => (
-                                        <Link key={item.genre} className="landing-tile is-wide" to={register(`/studio/director?genre=${item.genre}`)}>
-                                            <LandingMedia src={covers[`site-case-${item.genre}`] || covers[item.cover]} label={item.title} />
-                                            <span className="landing-tile-copy">
-                                                <strong>{item.title}</strong>
-                                                <span>{item.text}</span>
-                                            </span>
-                                        </Link>
-                                    ))}
-                                </div>
-                            </div>
-                        </section>
 
                         <section id="video" className="landing-section">
                             <div className="landing-wrap">
-                                <SectionHead index="02 · 视频" title="想拍什么都能拍" text="生成、换人、对口型、延长、高清，做一条视频要用的都在这里。" action={{ to: register("/studio/video"), label: "全部视频工具" }} />
+                                <SectionHead index="01 · 视频" title="想拍什么都能拍" text="生成、换人、对口型、延长、高清，做一条视频要用的都在这里。" action={{ to: register("/studio/video"), label: "全部视频工具" }} />
                                 <div className="landing-bento">
                                     {VIDEO_TOOLS.map((tool) => (
                                         <Link key={tool.cover} className="landing-tile" to={register(tool.path)}>
@@ -662,7 +636,7 @@ export default function LandingPage() {
 
                         <section id="image" className="landing-section">
                             <div className="landing-wrap">
-                                <SectionHead index="03 · 图片" title="产品图、海报、模特图" text="生成、改图、换背景、重新打光，电商和社媒要的图一次做完。" action={{ to: register("/studio/image"), label: "全部图片工具" }} />
+                                <SectionHead index="02 · 图片" title="产品图、海报、模特图" text="生成、改图、换背景、重新打光，电商和社媒要的图一次做完。" action={{ to: register("/studio/image"), label: "全部图片工具" }} />
                                 <div className="landing-grid">
                                     {IMAGE_TOOLS.map((tool) => (
                                         <Link key={tool.cover} className="landing-tile is-square" to={register("/studio/image")}>
@@ -677,14 +651,14 @@ export default function LandingPage() {
                             </div>
                         </section>
 
-                        <CanvasSection index="04 · 画布" covers={covers} />
+                        <CanvasSection index="03 · 画布" covers={covers} />
 
-                        <AgentsSection index="05 · MCP / CLI" brandName={brandName} origin={origin} covers={covers} />
+                        <AgentsSection index="04 · MCP / CLI" brandName={brandName} origin={origin} covers={covers} />
 
                         {COMPARE_MODELS.some((model) => covers[model.slot]) ? (
                             <section id="models" className="landing-section">
                                 <div className="landing-wrap">
-                                    <SectionHead index="06 · 模型" title="同一句话，四个模型" text="不同模型各有所长。一个账号全部能用，挑最合适的那个，不用另外订阅。" action={{ to: register("/studio/create-video"), label: "自己试一句" }} />
+                                    <SectionHead index="05 · 模型" title="同一句话，四个模型" text="不同模型各有所长。一个账号全部能用，挑最合适的那个，不用另外订阅。" action={{ to: register("/studio/create-video"), label: "自己试一句" }} />
                                     <p className="landing-compare-prompt">
                                         <span className="landing-meta">提示词</span>
                                         {COMPARE_PROMPT}
@@ -703,7 +677,7 @@ export default function LandingPage() {
 
                         <section id="camera" className="landing-section is-flush">
                             <div className="landing-wrap">
-                                <SectionHead index="07 · 运镜" title="电影级运镜，点一下就有" text="希区柯克变焦、环绕、FPV 穿越，不用懂摄影术语，选好镜头就能拍。" />
+                                <SectionHead index="06 · 运镜" title="电影级运镜，点一下就有" text="希区柯克变焦、环绕、FPV 穿越，不用懂摄影术语，选好镜头就能拍。" />
                             </div>
                             <div className="landing-wrap landing-strip-frame">
                                 <div ref={stripRef} className="landing-strip" tabIndex={0} aria-label="运镜效果">
@@ -720,7 +694,7 @@ export default function LandingPage() {
 
                         <section id="gallery" className="landing-section">
                             <div className="landing-wrap">
-                                <SectionHead index="08 · 作品" title="都是用 OmniMuse 做的" text="没有一张是拍的。" action={{ to: register("/studio/inspire"), label: "去灵感社区" }} />
+                                <SectionHead index="07 · 作品" title="都是用 OmniMuse 做的" text="没有一张是拍的。" action={{ to: register("/studio/inspire"), label: "去灵感社区" }} />
                                 <div className="landing-masonry">
                                     {gallery.map((item, index) => (
                                         <figure key={item.src} className="landing-masonry-item" style={{ aspectRatio: item.ratio }}>

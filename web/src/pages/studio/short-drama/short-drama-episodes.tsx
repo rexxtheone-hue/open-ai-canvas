@@ -49,14 +49,6 @@ function filmName(film: ShortDramaFilm) {
     return `剪辑 ${film.number}`;
 }
 
-function filmModel(key: string) {
-    const lower = key.toLowerCase();
-    if (lower.includes("deepseek")) return "DeepSeek";
-    if (lower.includes("sonnet")) return "Sonnet";
-    if (lower.includes("haiku")) return "Haiku";
-    return key.split("/").pop() || key;
-}
-
 function formatTime(seconds: number) {
     const s = Math.max(0, Math.floor(seconds));
     return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
@@ -240,7 +232,6 @@ function EpisodePlayer({
                                     <button key={item.id} type="button" className={selectedFilm === item.id ? "is-active" : undefined} onClick={() => onSelectFilm(item.id)}>
                                         <Crop aria-hidden />
                                         {filmName(item)}
-                                        {item.model ? <small className="sd-film-model">{filmModel(item.model)}</small> : null}
                                         {selectedFilm === item.id ? <Check aria-hidden /> : null}
                                     </button>
                                 ))}
@@ -730,7 +721,7 @@ function EpisodeView({
                                     const others = editFilms.length - 1;
                                     return (
                                         <>
-                                            <button type="button" className={edit?.selected === shown.id ? "is-active" : undefined} title={shown.model ? filmModel(shown.model) : undefined} onClick={() => void runEdit({ task: "select", film: shown.id })}>
+                                            <button type="button" className={edit?.selected === shown.id ? "is-active" : undefined} onClick={() => void runEdit({ task: "select", film: shown.id })}>
                                                 <Crop aria-hidden />
                                                 {filmName(shown)}
                                             </button>

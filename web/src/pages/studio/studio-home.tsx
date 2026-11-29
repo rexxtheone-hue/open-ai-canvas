@@ -1,14 +1,13 @@
 import { useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { requireUser } from "@/stores/use-auth-gate-store";
-import { ArrowRight, ArrowUp, ChevronLeft, ChevronRight, Clapperboard, Film, ImageIcon, LayoutGrid, MessageSquareText, Music, Sparkles, Wand2 } from "./studio-icons";
+import { ArrowRight, ArrowUp, Clapperboard, Film, ImageIcon, LayoutGrid, MessageSquareText, Music, Sparkles, Wand2 } from "./studio-icons";
 import { Link, useNavigate } from "react-router";
 
 import { modelDisplayName, selectableModelsByCapability, useEffectiveConfig } from "@/stores/use-config-store";
 import { useUserStore } from "@/stores/use-user-store";
 import { loadGalleryPool } from "@/services/inspiration-catalog";
 import { StudioPosterCard } from "./studio-poster-card";
-import { STUDIO_QUICK_STARTS } from "./studio-quickstarts";
 import { StudioShell } from "./studio-shell";
 import { StudioSelect } from "./studio-select";
 import { useStudioTemplateLauncher } from "./studio-templates";
@@ -64,7 +63,6 @@ export default function StudioHomePage({ initialMode = "agents" }: { initialMode
     const [runModes, setRunModes] = useState<Record<AgentMode, string>>(() => ({ chat: readLocal(RUN_KEYS.chat.key, "ask"), director: readLocal(RUN_KEYS.director.key, "guide") }));
     const [prompt, setPrompt] = useState("");
     const inputRef = useRef<HTMLTextAreaElement>(null);
-    const railRef = useRef<HTMLDivElement>(null);
     const tools = useAvailableStudioTools();
     const covers = useStudioToolCovers();
     // 热门模板取自 AI Canvas 的模板库（首页用较小的画廊池，精选的排前面）。
@@ -114,7 +112,6 @@ export default function StudioHomePage({ initialMode = "agents" }: { initialMode
         navigate(target);
     };
 
-    const scrollRail = (direction: 1 | -1) => railRef.current?.scrollBy({ left: direction * 640, behavior: "smooth" });
 
     return (
         <StudioShell title="首页">
@@ -174,21 +171,6 @@ export default function StudioHomePage({ initialMode = "agents" }: { initialMode
                     )}
                 </section>
 
-                <section className="studio-section" aria-labelledby="studio-quick-title">
-                    <div className="studio-section-head">
-                        <h2 id="studio-quick-title">让 AI 导演你的视频</h2>
-                        <Link to="/studio/director" className="studio-more-link">更多<ArrowRight aria-hidden /></Link>
-                    </div>
-                    <div className="studio-rail-wrap">
-                        <div className="studio-rail" ref={railRef}>
-                            {STUDIO_QUICK_STARTS.map((item) => (
-                                <StudioPosterCard key={item.genre} to={`/studio/director?genre=${item.genre}`} title={item.label} icon={item.icon} gradient={item.gradient} cover={covers[item.coverId]} badge={item.badge} />
-                            ))}
-                        </div>
-                        <button type="button" className="studio-rail-arrow is-left" aria-label="向左滚动" onClick={() => scrollRail(-1)}><ChevronLeft aria-hidden /></button>
-                        <button type="button" className="studio-rail-arrow is-right" aria-label="向右滚动" onClick={() => scrollRail(1)}><ChevronRight aria-hidden /></button>
-                    </div>
-                </section>
 
                 {templates.length ? (
                     <section className="studio-section" aria-labelledby="studio-templates-title">
