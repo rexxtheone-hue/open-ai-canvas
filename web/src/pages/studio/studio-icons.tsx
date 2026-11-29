@@ -91,6 +91,9 @@ import {
     Suitcase as IconoirSuitcase,
     SunLight as IconoirSunLight,
     Text as IconoirText,
+    TextSize as IconoirTextSize,
+    Scissor as IconoirScissor,
+    ClosedCaptionsTag as IconoirClosedCaptionsTag,
     Trash as IconoirTrash,
     Undo as IconoirUndo,
     Upload as IconoirUpload,
@@ -235,6 +238,9 @@ export const Tag = iconoir(IconoirLabel as IconoirComponent, "Tag");
 export const ToolsFill = iconoir(IconoirSparks as IconoirComponent, "ToolsFill");
 export const Trash2 = iconoir(IconoirTrash as IconoirComponent, "Trash2");
 export const Type = iconoir(IconoirText as IconoirComponent, "Type");
+export const TextSize = iconoir(IconoirTextSize as IconoirComponent, "TextSize");
+export const Scissors = iconoir(IconoirScissor as IconoirComponent, "Scissors");
+export const Captions = iconoir(IconoirClosedCaptionsTag as IconoirComponent, "Captions");
 export const Upload = iconoir(IconoirUpload as IconoirComponent, "Upload");
 export const UserCheck = iconoir(IconoirUserBadgeCheck as IconoirComponent, "UserCheck");
 export const UserPen = iconoir(IconoirUserCircle as IconoirComponent, "UserPen");

@@ -13,7 +13,7 @@ import {
     type ShortDramaProject,
 } from "@/services/api/short-drama";
 import { translateKnownText } from "@/lib/i18n/runtime";
-import { Check, ChevronDown, ChevronRight, Copy, Download, Loader2, Maximize2, MessageSquareText, Play, RefreshCw, Crop, Sparkles, Video, Volume2, X } from "../studio-icons";
+import { Captions, Check, Music, Scissors, TextSize, ChevronDown, ChevronRight, Copy, Download, Loader2, Maximize2, Play, RefreshCw, Crop, Sparkles, Video, Volume2, X } from "../studio-icons";
 import type { ShortDramaChatTarget } from "./short-drama-agent";
 
 export const VIDEO_QUALITIES = [
@@ -22,9 +22,10 @@ export const VIDEO_QUALITIES = [
 ];
 
 const EDIT_KINDS = [
-    { id: "montage", label: "自动剪接", icon: Crop },
-    { id: "screen_text", label: "片名和人名卡", icon: Copy },
-    { id: "subtitles", label: "加字幕", icon: MessageSquareText },
+    { id: "montage", label: "自动剪接", icon: Scissors },
+    { id: "screen_text", label: "片名和人名卡", icon: TextSize },
+    { id: "subtitles", label: "加字幕", icon: Captions },
+    { id: "music", label: "加配乐", icon: Music, soon: true },
 ];
 
 function busy(gen?: ShortDramaGen) {
@@ -277,18 +278,32 @@ function EpisodePlayer({
                 <footer>
                     {menu ? (
                         <div className="sd-edit-menu">
-                            {EDIT_KINDS.map((kind) => (
-                                <label key={kind.id}>
-                                    <kind.icon aria-hidden />
-                                    <span>{kind.label}</span>
-                                    <input type="checkbox" checked={kinds.includes(kind.id)} onChange={(event) => setKinds(event.target.checked ? [...kinds, kind.id] : kinds.filter((item) => item !== kind.id))} />
-                                </label>
-                            ))}
+                            {EDIT_KINDS.map((kind) => {
+                                const on = !kind.soon && kinds.includes(kind.id);
+                                return (
+                                    <button
+                                        key={kind.id}
+                                        type="button"
+                                        role="menuitemcheckbox"
+                                        aria-checked={on}
+                                        className={on ? "is-on" : ""}
+                                        disabled={kind.soon}
+                                        title={kind.soon ? "配乐即将推出" : undefined}
+                                        onClick={() => setKinds(on ? kinds.filter((item) => item !== kind.id) : [...kinds, kind.id])}
+                                    >
+                                        <i>
+                                            <kind.icon aria-hidden />
+                                        </i>
+                                        <span>{kind.label}</span>
+                                        <Check className="sd-edit-check" aria-hidden />
+                                    </button>
+                                );
+                            })}
                         </div>
                     ) : null}
                     <button
                         type="button"
-                        className="sd-btn is-accent is-block"
+                        className="sd-btn is-accent is-block sd-edit-run"
                         disabled={editing || (menu && kinds.length === 0)}
                         onClick={() => {
                             if (!menu) {
