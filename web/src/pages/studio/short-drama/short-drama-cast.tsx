@@ -7,7 +7,7 @@ import { ArrowRight, Check, ChevronDown, Download, Film, Filter, Loader2, Maximi
 import type { ShortDramaChatTarget } from "./short-drama-agent";
 
 // 单价（积分），与后台模型价格一致：Midjourney 一次 4 张脸、Nano Banana 2K 服装、Seedream 5.5 2K 设定图/场景/道具。
-const PRICE = { faces: 79, outfit: 40, picture: 19.72 };
+const PRICE = { faces: 79, ageFace: 40, outfit: 40, picture: 19.72 };
 
 type Tab = "all" | "character" | "location" | "prop";
 
@@ -69,7 +69,7 @@ function remainingCost(entities: ShortDramaCastEntity[]) {
             if (!done(entity.sheet) && !busy(entity.sheet)) total += PRICE.picture;
             continue;
         }
-        if (!entity.face) total += PRICE.faces;
+        if (!entity.face) total += entity.ageOf ? PRICE.ageFace : PRICE.faces;
     }
     return total;
 }
@@ -82,6 +82,7 @@ function pictureOf(entity: ShortDramaCastEntity) {
 function statusOf(entity: ShortDramaCastEntity): { label: string; tone: "ok" | "warn" | "busy" | "idle" } {
     if (entity.words) return { label: "只用文字描述", tone: "idle" };
     if (entityReady(entity)) return { label: "完成", tone: "ok" };
+    if (entity.waiting) return { label: `等 ${entity.waiting} 的脸`, tone: "idle" };
     if (entity.kind === "character" && !entity.drawn && done(entity.face) && !entity.face?.picked) return { label: "挑一张脸", tone: "warn" };
     if ([entity.face, entity.outfit, entity.sheet, entity.image].some(busy)) return { label: "生成中", tone: "busy" };
     if (entity.kind === "character" && !entity.drawn) return { label: "还没有脸", tone: "idle" };
@@ -317,12 +318,12 @@ function EntityCard({ entity, episodes, act, acting, onEditInChat }: { entity: S
                     <span className="sd-foot-note">剧本里只出现一下，拍片时用文字描述</span>
                 ) : isCharacter && !entity.drawn ? (
                     <>
-                        <button type="button" className="sd-foot-main" disabled={acting || busy(face)} onClick={() => act({ entity: entity.id, action: "faces" })}>
+                        <button type="button" className="sd-foot-main" disabled={acting || busy(face) || Boolean(entity.waiting)} onClick={() => act({ entity: entity.id, action: "faces" })}>
                             {face ? <RotateCcw aria-hidden /> : <Sparkles aria-hidden />}
-                            {face ? "重新生成 4 张脸" : "生成 4 张脸"}
+                            {entity.ageOf ? (face ? "重新生成这个年龄的脸" : "生成这个年龄的脸") : face ? "重新生成 4 张脸" : "生成 4 张脸"}
                             <b>
                                 <Sparkles aria-hidden />
-                                {money(PRICE.faces)}
+                                {money(entity.ageOf ? PRICE.ageFace : PRICE.faces)}
                             </b>
                         </button>
                         {face?.picked ? (

@@ -62,30 +62,11 @@ func (s *Service) translateShortDramaLines(ctx context.Context, user *model.User
 
 // translateShortDramaTexts 一次 Haiku 调用：送一个 JSON 物件，收回同样 key 的 JSON；没翻到的照原文。
 func (s *Service) translateShortDramaTexts(ctx context.Context, user *model.User, texts map[string]string, system string) (map[string]string, error) {
-	channel, channelModel, err := s.shortDramaPreferredModel("haiku-5.5")
-	if err != nil {
-		channel, channelModel, err = s.shortDramaAgentModel()
-	}
-	if err != nil {
-		return nil, err
-	}
-	config, err := s.resolveProviderConfig(providerConfig{ChannelID: channel.ID, ChannelModelKey: channelModel.ModelKey})
-	if err != nil {
-		return nil, err
-	}
-	callCtx := context.WithValue(ctx, providerAnalyticsKey{}, providerAnalyticsContext{
-		Service: s, Billing: s.taskBilling(), UserID: user.ID, ChannelID: channel.ID, Capability: "text",
-		Operation: "short_drama_edit", Model: channelModel.ModelKey, ProxyURL: channel.ProxyURL,
-	})
-	callCtx = withProtocolRegistry(callCtx, s.protocolRegistry())
 	raw, _ := json.Marshal(texts)
-	stream := true
-	canonical := &canonicalAgentRequest{Messages: []map[string]interface{}{{"role": "user", "content": string(raw)}}, ToolChoice: "auto", SystemPrompt: system}
-	result, err := runAgentToolTask(callCtx, canvasGenerationInput{Mode: "text", Config: config, Metadata: map[string]interface{}{}, AgentRequests: &agentToolRequests{Canonical: canonical}, TextOptions: canvasTextOptions{Stream: &stream, MaxOutputTokens: 4000}})
+	text, err := s.shortDramaHaikuText(ctx, user, "short_drama_edit", system, string(raw))
 	if err != nil {
 		return nil, err
 	}
-	text, _ := result["text"].(string)
 	start, end := strings.Index(text, "{"), strings.LastIndex(text, "}")
 	if start < 0 || end <= start {
 		return nil, fmt.Errorf("翻译不是 JSON")
@@ -100,6 +81,34 @@ func (s *Service) translateShortDramaTexts(ctx context.Context, user *model.User
 		}
 	}
 	return out, nil
+}
+
+// shortDramaHaikuText 用 Haiku（没有就用预设模型）回一段文字，给翻译、读年龄这类小工作。
+func (s *Service) shortDramaHaikuText(ctx context.Context, user *model.User, operation, system, input string) (string, error) {
+	channel, channelModel, err := s.shortDramaPreferredModel("haiku-5.5")
+	if err != nil {
+		channel, channelModel, err = s.shortDramaAgentModel()
+	}
+	if err != nil {
+		return "", err
+	}
+	config, err := s.resolveProviderConfig(providerConfig{ChannelID: channel.ID, ChannelModelKey: channelModel.ModelKey})
+	if err != nil {
+		return "", err
+	}
+	callCtx := context.WithValue(ctx, providerAnalyticsKey{}, providerAnalyticsContext{
+		Service: s, Billing: s.taskBilling(), UserID: user.ID, ChannelID: channel.ID, Capability: "text",
+		Operation: operation, Model: channelModel.ModelKey, ProxyURL: channel.ProxyURL,
+	})
+	callCtx = withProtocolRegistry(callCtx, s.protocolRegistry())
+	stream := true
+	canonical := &canonicalAgentRequest{Messages: []map[string]interface{}{{"role": "user", "content": input}}, ToolChoice: "auto", SystemPrompt: system}
+	result, err := runAgentToolTask(callCtx, canvasGenerationInput{Mode: "text", Config: config, Metadata: map[string]interface{}{}, AgentRequests: &agentToolRequests{Canonical: canonical}, TextOptions: canvasTextOptions{Stream: &stream, MaxOutputTokens: 4000}})
+	if err != nil {
+		return "", err
+	}
+	text, _ := result["text"].(string)
+	return text, nil
 }
 
 // shortDramaIntroducedCharacters 是第 n 集之前各集已经出现过的角色名字（这些人第 n 集不再打名字字卡）。

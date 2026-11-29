@@ -1,0 +1,66 @@
+package app
+
+import "testing"
+
+func TestShortDramaFaceWithAge(t *testing.T) {
+	got := shortDramaFaceWithAge("front-view shot, face close up of a Chinese Malaysian boy, with natural facial features", "8-year-old")
+	if got != "front-view shot, face close up of an 8-year-old Chinese Malaysian boy, with natural facial features" {
+		t.Fatalf("got %q", got)
+	}
+	got = shortDramaFaceWithAge("front-view shot, face close up of an elderly Malay Malaysian man", "75-year-old")
+	if got != "front-view shot, face close up of a 75-year-old elderly Malay Malaysian man" {
+		t.Fatalf("got %q", got)
+	}
+	if shortDramaFaceWithAge("face close up of a man", "") != "face close up of a man" {
+		t.Fatal("no age must leave the prompt alone")
+	}
+}
+
+func TestApplyShortDramaAgesChains(t *testing.T) {
+	str := func(s string) *string { return &s }
+	num := func(n float64) *float64 { return &n }
+	entities := []ShortDramaCastEntity{
+		{ID: "ahkiat", Kind: "character"}, {ID: "ahkiat_8", Kind: "character"}, {ID: "ahkiat_15", Kind: "character"},
+		{ID: "ahkiat_18", Kind: "character"}, {ID: "hamid", Kind: "character"}, {ID: "hamid_old", Kind: "character"},
+		{ID: "photo", Kind: "prop"},
+	}
+	people := []shortDramaPlanPerson{
+		{ID: "ahkiat", IsPerson: true}, {ID: "ahkiat_8", SameAs: "ahkiat", IsPerson: true}, {ID: "ahkiat_15", SameAs: "ahkiat", IsPerson: true},
+		{ID: "ahkiat_18", SameAs: "ahkiat", IsPerson: true}, {ID: "hamid", IsPerson: true}, {ID: "hamid_old", SameAs: "hamid", IsPerson: true},
+	}
+	var answer shortDramaAgesAnswer
+	answer.Characters = map[string]struct {
+		Age   *string  `json:"age"`
+		Years *float64 `json:"years"`
+	}{
+		"ahkiat": {str("38-year-old"), num(38)}, "ahkiat_8": {str("8-year-old"), num(8)}, "ahkiat_15": {str("15-year-old"), num(15)},
+		"ahkiat_18": {str("18-year-old"), num(18)}, "hamid": {str("sixty-something"), num(60)}, "hamid_old": {str("75-year-old"), num(75)},
+	}
+	answer.Depicts = map[string][]string{"photo": {"hamid", "ahkiat_8"}}
+	applyShortDramaAges(entities, people, answer)
+	want := map[string]string{"ahkiat": "", "ahkiat_18": "ahkiat", "ahkiat_15": "ahkiat_18", "ahkiat_8": "ahkiat_15", "hamid": "", "hamid_old": "hamid"}
+	for _, e := range entities {
+		if e.Kind == "character" && e.AgeOf != want[e.ID] {
+			t.Fatalf("%s ageOf %q, want %q", e.ID, e.AgeOf, want[e.ID])
+		}
+	}
+	if entities[1].Age != "8-year-old" || len(entities[6].Depicts) != 2 {
+		t.Fatalf("ages or depicts not applied: %+v", entities)
+	}
+}
+
+func TestShortDramaFaceRequestWaits(t *testing.T) {
+	entities := []ShortDramaCastEntity{
+		{ID: "hamid", Name: "Pak Hamid", Kind: "character", Face: &ShortDramaGen{Status: "succeeded"}},
+		{ID: "hamid_old", Name: "Hamid Tua", Kind: "character", AgeOf: "hamid", Age: "75-year-old", Prompts: map[string]any{"face": "face close up of a Malay man"}},
+	}
+	params, _, waiting := shortDramaFaceRequest(entities, &entities[1])
+	if params != nil || waiting != "Pak Hamid" {
+		t.Fatalf("must wait for Pak Hamid's face, got %v %q", params, waiting)
+	}
+	entities[0].Face.Media = "res1"
+	params, autoPick, _ := shortDramaFaceRequest(entities, &entities[1])
+	if params == nil || !autoPick || params["model"] != shortDramaAgeFaceModel {
+		t.Fatalf("want a reference face request, got %v", params)
+	}
+}

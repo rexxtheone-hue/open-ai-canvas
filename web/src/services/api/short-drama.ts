@@ -58,6 +58,10 @@ export type ShortDramaCastEntity = {
     sheet?: ShortDramaGen;
     image?: ShortDramaGen;
     voice?: ShortDramaVoice;
+    age?: string;
+    ageOf?: string;
+    depicts?: string[];
+    waiting?: string;
 };
 
 export type ShortDramaVoice = {

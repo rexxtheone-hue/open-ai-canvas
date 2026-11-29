@@ -52,6 +52,13 @@ type ShortDramaCastEntity struct {
 	Image       *ShortDramaGen `json:"image,omitempty"`
 	// Voice 是角色的声音（整部剧共用，做一次就好）。
 	Voice *ShortDramaVoice `json:"voice,omitempty"`
+	// Age 是剧本写的年龄（英文，放进脸的 prompt）；AgeOf 是同一个人上一个年龄的角色，要等它的脸选好再做这一个。
+	Age   string `json:"age,omitempty"`
+	AgeOf string `json:"ageOf,omitempty"`
+	// Depicts 是道具或场景里看得到脸的角色（例如旧照片），等他们的脸选好再做。
+	Depicts []string `json:"depicts,omitempty"`
+	// Waiting 是已经按了生成、正在等谁的脸选好。
+	Waiting string `json:"waiting,omitempty"`
 }
 
 type ShortDramaCast struct {
@@ -62,6 +69,8 @@ type ShortDramaCast struct {
 	Entities   []ShortDramaCastEntity `json:"entities"`
 	UpdatedAt  time.Time              `json:"updatedAt"`
 	PromptNote string                 `json:"promptNote,omitempty"`
+	// AgesFor 是读过年龄时的卡片数；卡片数变了就重读。
+	AgesFor int `json:"agesFor,omitempty"`
 }
 
 func shortDramaPicturesPrompt(item *model.ShortDramaProject, folder string) string {
@@ -185,6 +194,19 @@ func (s *Service) runShortDramaCastPrompts(ctx context.Context, user *model.User
 			}
 		}
 		state.Cast.Entities = entities
+	})
+	if current, err := s.repo.ShortDramaProject(user.ID, projectID); err == nil && current != nil {
+		people := shortDramaPlanPeople(readShortDramaState(current))
+		if answer, err := s.readShortDramaAges(ctx, user, current.ScriptText, people); err == nil {
+			s.updateShortDramaCast(projectID, user.ID, func(state *ShortDramaState, _ *model.ShortDramaProject) {
+				applyShortDramaAges(state.Cast.Entities, people, answer)
+				state.Cast.AgesFor = len(state.Cast.Entities)
+			})
+		} else {
+			slog.Warn("short drama ages failed", "project", projectID, "error", err)
+		}
+	}
+	s.updateShortDramaCast(projectID, user.ID, func(state *ShortDramaState, _ *model.ShortDramaProject) {
 		state.Cast.Status = "ready"
 	})
 }
@@ -355,18 +377,24 @@ func (s *Service) ShortDramaCastAct(ctx context.Context, user *model.User, id st
 		}
 		switch {
 		case action.Action == "all":
-			s.castGenerateNext(ctx, user, entity, false)
+			s.castGenerateNext(ctx, user, state.Cast.Entities, entity, false)
 		case action.Action == "faces" && entity.Kind == "character" && !entity.Drawn:
 			if shortDramaGenBusy(entity.Face) {
 				continue
+			}
+			params, autoPick, waiting := shortDramaFaceRequest(state.Cast.Entities, entity)
+			if params == nil {
+				return ShortDramaProjectView{}, BadAuthRequest("请先选好 " + waiting + " 的脸，这个年龄要用那张脸来做")
 			}
 			history := []string{}
 			if entity.Face != nil {
 				history = append(append(history, entity.Face.HistoryResources...), entity.Face.Resources...)
 			}
-			entity.Face = s.submitShortDramaGen(ctx, user, map[string]any{"model": shortDramaFaceModel, "prompt": castPromptOf(entity, "face"), "aspect_ratio": "3:4"})
+			entity.Face = s.submitShortDramaGen(ctx, user, params)
 			entity.Face.HistoryResources = history
+			entity.Face.PendingPick = autoPick
 			entity.Sheet = nil
+			entity.Waiting = ""
 		case action.Action == "pick" && entity.Kind == "character":
 			resource := strings.TrimSpace(action.Resource)
 			if resource == "" || entity.Face == nil || !containsString(append(append([]string{}, entity.Face.Resources...), entity.Face.HistoryResources...), resource) {
@@ -374,9 +402,9 @@ func (s *Service) ShortDramaCastAct(ctx context.Context, user *model.User, id st
 			}
 			entity.Face.Media = resource
 			entity.Sheet = nil
-			s.castGenerateNext(ctx, user, entity, true)
+			s.castGenerateNext(ctx, user, state.Cast.Entities, entity, true)
 		case action.Action == "sheet" || action.Action == "image":
-			s.castGenerateNext(ctx, user, entity, true)
+			s.castGenerateNext(ctx, user, state.Cast.Entities, entity, true)
 		}
 	}
 	if err := s.saveShortDramaState(item, state); err != nil {
@@ -386,16 +414,26 @@ func (s *Service) ShortDramaCastAct(ctx context.Context, user *model.User, id st
 }
 
 // castGenerateNext 送出这个卡片的下一步：脸 → 服装 → 设定图；场景和道具直接出图。
-func (s *Service) castGenerateNext(ctx context.Context, user *model.User, entity *ShortDramaCastEntity, redo bool) {
+func (s *Service) castGenerateNext(ctx context.Context, user *model.User, entities []ShortDramaCastEntity, entity *ShortDramaCastEntity, redo bool) {
 	if entity.Kind != "character" {
 		if shortDramaGenBusy(entity.Image) || (entity.Image != nil && entity.Image.Status == "succeeded" && !redo) {
 			return
 		}
+		medias, lead, waiting := shortDramaDepictedRefs(entities, entity)
+		if waiting != "" {
+			entity.Waiting = waiting
+			return
+		}
+		entity.Waiting = ""
 		history := []string{}
 		if entity.Image != nil {
 			history = append(append(history, entity.Image.HistoryResources...), entity.Image.Resources...)
 		}
-		entity.Image = s.submitShortDramaGen(ctx, user, map[string]any{"model": shortDramaPictureModel, "prompt": castPromptOf(entity, "image"), "aspect_ratio": "16:9", "resolution": "2k"})
+		params := map[string]any{"model": shortDramaPictureModel, "prompt": lead + castPromptOf(entity, "image"), "aspect_ratio": "16:9", "resolution": "2k"}
+		if len(medias) > 0 {
+			params["medias"] = medias
+		}
+		entity.Image = s.submitShortDramaGen(ctx, user, params)
 		entity.Image.HistoryResources = history
 		return
 	}
@@ -408,7 +446,14 @@ func (s *Service) castGenerateNext(ctx context.Context, user *model.User, entity
 	}
 	if entity.Face == nil || entity.Face.Media == "" {
 		if entity.Face == nil && !redo {
-			entity.Face = s.submitShortDramaGen(ctx, user, map[string]any{"model": shortDramaFaceModel, "prompt": castPromptOf(entity, "face"), "aspect_ratio": "3:4"})
+			params, autoPick, waiting := shortDramaFaceRequest(entities, entity)
+			if params == nil {
+				entity.Waiting = waiting
+				return
+			}
+			entity.Waiting = ""
+			entity.Face = s.submitShortDramaGen(ctx, user, params)
+			entity.Face.PendingPick = autoPick
 		}
 		return
 	}
@@ -477,8 +522,8 @@ func (s *Service) RefreshShortDramaCast(ctx context.Context, user *model.User, i
 			}
 		}
 		before, _ := json.Marshal(entity)
-		if entity.Kind == "character" && !entity.Drawn && entity.Face != nil && entity.Face.Media != "" {
-			s.castGenerateNext(ctx, user, entity, false)
+		if (entity.Kind == "character" && !entity.Drawn && entity.Face != nil && entity.Face.Media != "") || entity.Waiting != "" {
+			s.castGenerateNext(ctx, user, state.Cast.Entities, entity, false)
 		}
 		after, _ := json.Marshal(entity)
 		if string(before) != string(after) {
@@ -506,6 +551,7 @@ func (s *Service) ShortDramaProjectLive(ctx context.Context, user *model.User, i
 	s.releaseShortDramaLinks(user, item)
 	s.fillShortDramaOverview(user, item)
 	s.localizeShortDrama(user, item)
+	s.ensureShortDramaAges(user, item)
 	s.backfillShortDramaResources(ctx, user, item)
 	view := shortDramaView(item)
 	view.State = s.signShortDramaState(user, item)
