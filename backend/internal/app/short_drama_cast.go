@@ -168,6 +168,7 @@ if 0<len(c)<=10 and n:
 	}
 	finished, failMessage := s.shortDramaAgentLoop(ctx, user, projectID, shortDramaAgentRun{
 		Operation: "short_drama_pictures",
+		Prefer:    shortDramaLightModel,
 		System:    shortDramaPicturesPrompt(item, folder) + shortDramaManualHeader + manual.Content,
 		First:     "Start. Write the picture prompts.",
 		Nudge:     "Nobody reads text here. Continue with the tools, and call finish once the prompts are saved and checked.",

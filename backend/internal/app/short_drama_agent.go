@@ -22,6 +22,8 @@ const (
 	shortDramaAgentToolOutMax  = 12000
 	shortDramaAnalysisTimeout  = 40 * time.Minute
 	shortDramaAgentCallTimeout = 6 * time.Minute
+	// shortDramaLightModel：剧本分析、加一集、准备角色、Edit in chat 和剪辑都用 Haiku 5.5；片段规划用预设的 Sonnet。
+	shortDramaLightModel = "haiku-5.5"
 	// 每次 agent 跑（一次分析、一次剪辑）AI 费用的上限，US$3（micros）；到了就停，不再花。
 	shortDramaAgentCostCapMicros = 3_000_000
 )
@@ -423,7 +425,7 @@ func (s *Service) runShortDramaAnalysis(ctx context.Context, user *model.User, p
 		s.failShortDramaAnalysis(projectID, user.ID, "读不到 short-drama 说明书："+err.Error())
 		return
 	}
-	modelKey, _ := s.shortDramaAgentModelKey()
+	modelKey := shortDramaLightModel
 	s.updateShortDramaAnalysis(projectID, user.ID, func(state *ShortDramaState, _ *model.ShortDramaProject) {
 		state.Analysis.Folder = folder
 		state.Analysis.Model = modelKey
@@ -431,6 +433,7 @@ func (s *Service) runShortDramaAnalysis(ctx context.Context, user *model.User, p
 	system := shortDramaPlanPromptV2(item, folder, saved.Stdout) + manual
 	finished, failMessage := s.shortDramaAgentLoop(ctx, user, projectID, shortDramaAgentRun{
 		Operation:   "short_drama_analysis",
+		Prefer:      shortDramaLightModel,
 		StallRounds: 25,
 		System:      system,
 		First:       "Start at stage 1.",

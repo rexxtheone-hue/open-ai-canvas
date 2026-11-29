@@ -243,13 +243,14 @@ func (s *Service) runShortDramaEpisodeAnalysis(ctx context.Context, user *model.
 		fail("读不到 short-drama 说明书：" + err.Error())
 		return
 	}
-	modelKey, _ := s.shortDramaAgentModelKey()
+	modelKey := shortDramaLightModel
 	s.updateShortDramaSlot(projectID, user.ID, n, func(_ *ShortDramaState, slot *ShortDramaEpisodeSlot, _ *model.ShortDramaProject) {
 		slot.Analysis.Folder, slot.Analysis.Model = folder, modelKey
 	})
 	summary := ""
 	finished, failMessage := s.shortDramaAgentLoop(ctx, user, projectID, shortDramaAgentRun{
 		Operation:   "short_drama_analysis",
+		Prefer:      shortDramaLightModel,
 		StallRounds: 25,
 		Episode:     n,
 		System:      shortDramaEpisodeAnalysisPrompt(item, folder, n, slot.Title, slot.Rest) + manual,

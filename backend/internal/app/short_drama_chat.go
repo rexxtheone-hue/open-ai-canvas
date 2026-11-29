@@ -261,7 +261,10 @@ func (s *Service) runShortDramaChat(user *model.User, projectID, screen string) 
 	if len(messages) == 0 {
 		return
 	}
-	channel, channelModel, err := s.shortDramaAgentModel()
+	channel, channelModel, err := s.shortDramaPreferredModel(shortDramaLightModel)
+	if err != nil {
+		channel, channelModel, err = s.shortDramaAgentModel()
+	}
 	if err != nil {
 		return
 	}
