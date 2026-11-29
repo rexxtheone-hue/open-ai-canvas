@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"yingce/backend/internal/model"
 )
 
 func strPtr(value string) *string { return &value }
@@ -162,5 +164,17 @@ func TestWithShortDramaVoices(t *testing.T) {
 	}
 	if same := withShortDramaVoices(params, state, 2); same["prompt"] != prompt {
 		t.Fatal("a clip with no speech keeps its prompt")
+	}
+}
+
+func TestShortDramaChannelBeforePrefersRunningHub(t *testing.T) {
+	rh := &model.ModelChannel{BaseURL: "https://llm.runninghub.ai/v1", SortOrder: 5}
+	cw := &model.ModelChannel{BaseURL: "https://api.cloudwise.ai/api", SortOrder: 0}
+	if !shortDramaChannelBefore(rh, cw) || shortDramaChannelBefore(cw, rh) {
+		t.Fatal("RunningHub LLM must win over a lower sort order")
+	}
+	other := &model.ModelChannel{BaseURL: "https://x", SortOrder: 1}
+	if !shortDramaChannelBefore(cw, other) {
+		t.Fatal("otherwise the lower sort order wins")
 	}
 }

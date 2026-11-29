@@ -266,7 +266,7 @@ func (s *Service) shortDramaAgentModel() (*model.ModelChannel, *model.ChannelMod
 				continue
 			}
 			// 同一级的模型，排序在前的渠道优先（后台渠道排序可以决定走哪一家）。
-			if bestModel == nil || rank(candidate.ModelKey) < rank(bestModel.ModelKey) || (rank(candidate.ModelKey) == rank(bestModel.ModelKey) && channel.SortOrder < bestChannel.SortOrder) {
+			if bestModel == nil || rank(candidate.ModelKey) < rank(bestModel.ModelKey) || (rank(candidate.ModelKey) == rank(bestModel.ModelKey) && shortDramaChannelBefore(channel, bestChannel)) {
 				bestChannel, bestModel = channel, candidate
 			}
 		}
@@ -842,7 +842,7 @@ func (s *Service) shortDramaPreferredModel(prefer string) (*model.ModelChannel, 
 			if !candidate.Enabled || candidate.Capability != "text" || !strings.Contains(strings.ToLower(candidate.ModelKey), prefer) {
 				continue
 			}
-			if bestModel == nil || channel.SortOrder < bestChannel.SortOrder {
+			if bestModel == nil || shortDramaChannelBefore(channel, bestChannel) {
 				bestChannel, bestModel = channel, candidate
 			}
 		}
@@ -851,4 +851,16 @@ func (s *Service) shortDramaPreferredModel(prefer string) (*model.ModelChannel, 
 		return nil, nil, BadAuthRequest("找不到模型：" + prefer)
 	}
 	return bestChannel, bestModel, nil
+}
+
+// shortDramaChannelBefore 决定同一个模型在两个渠道都有时走哪家：Short Drama 的 AI 固定先走 RunningHub LLM
+// （有自动缓存、比较省），其次才看后台的渠道排序。渠道排序只拿来排模型选单，不再影响这里。
+func shortDramaChannelBefore(a, b *model.ModelChannel) bool {
+	preferred := func(c *model.ModelChannel) bool {
+		return strings.Contains(strings.ToLower(c.BaseURL), "llm.runninghub.ai")
+	}
+	if preferred(a) != preferred(b) {
+		return preferred(a)
+	}
+	return a.SortOrder < b.SortOrder
 }
