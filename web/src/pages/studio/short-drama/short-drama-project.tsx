@@ -34,6 +34,12 @@ function RatioIcon({ ratio }: { ratio: string }) {
 }
 
 function Header({ project, step, reached, onStep, onExport }: { project: ShortDramaProject; step: string; reached: number; onStep: (id: string) => void; onExport: () => void }) {
+    // 加了新的一集以后：新角色还没生成，「角色与场景」不算完成；有集还没排分镜，「剧集」不算完成（跟 Higgs 一样）。
+    const entities = project.state?.cast?.entities || [];
+    const castOpen = entities.some((entity) => !entity.words && (entity.kind === "character" ? entity.sheet?.status !== "succeeded" : entity.image?.status !== "succeeded"));
+    const episodesOpen = (project.state?.more || []).some((slot) => slot.analysis?.status === "completed" && !slot.episode?.clips?.length);
+    const open = (index: number) => (index === 1 && castOpen) || (index === 2 && episodesOpen);
+    const exportReady = [project.state?.episode, ...(project.state?.more || []).map((slot) => slot.episode)].some((episode) => episode?.clips?.some((clip) => clip.take?.status === "succeeded"));
     const user = useUserStore((state) => state.user);
     const style = shortDramaStyle(project.style);
     const current = STEPS.findIndex((item) => item.id === step);
@@ -69,7 +75,7 @@ function Header({ project, step, reached, onStep, onExport }: { project: ShortDr
                             disabled={index > reached || index === current}
                             onClick={() => onStep(item.id)}
                         >
-                            <span className="sd-step-num">{index < reached || (index === reached && index !== current) ? <Check aria-hidden /> : index + 1}</span>
+                            <span className="sd-step-num">{(index < reached || (index === reached && index !== current)) && !open(index) ? <Check aria-hidden /> : index + 1}</span>
                             {item.label}
                         </button>
                     </span>
@@ -80,7 +86,7 @@ function Header({ project, step, reached, onStep, onExport }: { project: ShortDr
                     <Layers aria-hidden />
                     用量 <b>{credits(project.usageMicrocredits)}</b>
                 </button>
-                <button type="button" className="sd-export" disabled={!project.state?.episode?.clips?.some((clip) => clip.take?.status === "succeeded")} title="生成剧集后可以导出" onClick={onExport}>
+                <button type="button" className="sd-export" disabled={!exportReady} title="生成剧集后可以导出" onClick={onExport}>
                     <Share2 aria-hidden />
                     导出
                 </button>

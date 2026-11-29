@@ -326,7 +326,7 @@ func (s *Service) runShortDramaEdit(ctx context.Context, user *model.User, proje
 			state.Edit.Status, state.Edit.Notes = "idle", notes
 		})
 	case "export":
-		zip := fmt.Sprintf("cd %s && rm -f export.zip && zip -q -r export.zip clips episode-original.mp4 $(python3 -c \"import json;r=json.load(open('web-result.json'));print(r.get('edit',''))\" 2>/dev/null) 2>/dev/null; ls -la export.zip", folder)
+		zip := fmt.Sprintf("cd %s && rm -f export.zip && zip -q -r export.zip clips $(ls episode.mp4 episode-original.mp4 2>/dev/null) $(python3 -c \"import json;r=json.load(open('web-result.json'));print(r.get('edit',''))\" 2>/dev/null) 2>/dev/null; ls -la export.zip", folder)
 		res, err := s.SandboxExec(ctx, user, SandboxExecInput{Command: zip, Background: true})
 		if err == nil {
 			err = s.waitShortDramaBackground(ctx, user, res, 15*time.Minute)

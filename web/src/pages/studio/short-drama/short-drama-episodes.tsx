@@ -339,9 +339,12 @@ function EpisodePlayer({
 }
 
 /** 导出窗口：原片、剪辑版、片段、角色与场景，打包下载。 */
-export function ShortDramaExportModal({ project, onClose, onChange }: { project: ShortDramaProject; onClose: () => void; onChange: (next: ShortDramaProject) => void }) {
+export function ShortDramaExportModal({ project: fullProject, onClose, onChange }: { project: ShortDramaProject; onClose: () => void; onChange: (next: ShortDramaProject) => void }) {
     const { message } = App.useApp();
     const [tab, setTab] = useState<"all" | "videos" | "assets">("all");
+    const exportable = [1, ...(fullProject.state?.more || []).map((slot) => slot.number)].filter((number) => (episodeProject(fullProject, number).state?.episode?.clips || []).some((clip) => takeURL(clip)));
+    const [episodeNumber, setEpisodeNumber] = useState(exportable[0] || 1);
+    const project = episodeProject(fullProject, episodeNumber);
     const clips = project.state?.episode?.clips || [];
     const films = project.state?.edit?.films || [];
     const exportFile = project.state?.edit?.export;
@@ -367,7 +370,7 @@ export function ShortDramaExportModal({ project, onClose, onChange }: { project:
             return;
         }
         try {
-            onChange(await startShortDramaEdit(project.id, { task: "export" }));
+            onChange(await startShortDramaEdit(project.id, { task: "export", episode: episodeNumber }));
         } catch (cause) {
             message.error(cause instanceof Error ? cause.message : "操作失败");
         }
@@ -381,6 +384,15 @@ export function ShortDramaExportModal({ project, onClose, onChange }: { project:
                         <X aria-hidden />
                     </button>
                 </header>
+                {exportable.length > 1 ? (
+                    <div className="sd-export-tabs">
+                        {exportable.map((number) => (
+                            <button key={number} type="button" className={episodeNumber === number ? "is-active" : undefined} onClick={() => setEpisodeNumber(number)}>
+                                第 {number} 集
+                            </button>
+                        ))}
+                    </div>
+                ) : null}
                 <div className="sd-export-tabs">
                     {(
                         [
@@ -713,13 +725,18 @@ function EpisodeView({
                                     <Video aria-hidden />
                                     {clips.length} 段
                                 </button>
-                                {editFilms.map((film) => (
+                                {editFilms.slice(-2).map((film) => (
                                     <button key={film.id} type="button" className={edit?.selected === film.id ? "is-active" : undefined} onClick={() => void runEdit({ task: "select", film: film.id })}>
                                         <Crop aria-hidden />
                                         {filmName(film)}
                                         {film.model ? <small className="sd-film-model">{filmModel(film.model)}</small> : null}
                                     </button>
                                 ))}
+                                {editFilms.length > 2 ? (
+                                    <button type="button" title="其他剪辑版本在播放器的历史版本里" onClick={() => setPlaying("play")}>
+                                        +{editFilms.length - 2}
+                                    </button>
+                                ) : null}
                             </div>
                         ) : (
                             <span className="sd-ep-status">
