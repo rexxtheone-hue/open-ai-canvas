@@ -296,28 +296,6 @@ func shortDramaStyleKind(style string) string {
 	}
 }
 
-func shortDramaAnalysisPrompt(item *model.ShortDramaProject, folder string) string {
-	return fmt.Sprintf(`You are running inside OmniMuse Short Drama Studio, a web app. There is no chat: nobody reads your text and nobody answers questions. Work only through the tools.
-
-The user already made every choice on the web page:
-- Title: %q (keep it unless the script states its own title).
-- Look: style_id %q, style %q.
-- Aspect ratio %s. Quality "480p". Edit kinds: ["montage", "screen_text", "subtitles"]. No music.
-- Mode: full auto, episode 1 only.
-
-Your task now is ONLY the plan (step 0's script save and folder, then "1. The plan") from the Short Drama manual below:
-1. The user's script is already in the sandbox at %s/script.user.txt (word for word as uploaded). Use the project folder %s (it exists). Save script.txt and script.full.txt from it as the manual says.
-2. Load the references you need with read_reference (script, pictures, clips, styles) before writing the plan.
-3. Write plan.json in %s and run check.py plan until it prints OK. Fill characters, locations, props, scenes, states, left_out, hook and outline the clips, exactly as the manual and references define.
-4. Unclear ages stay null (protected); never invent an age. Do not ask anything.
-5. Do NOT: run the vision test, quote prices, write plan_shown, generate any picture, clip or audio, or show anything to the user.
-
-Report progress with report_progress as you go: "read" after you have read the people, places and props (include the overview: a two-sentence teaser written for a viewer, genre, tone, tropes, setting and time period), "split" after you cut the episode, "scenes" after the scenes are found, "staging" after the staging is written, "catalog" after characters, locations and props are in plan.json, "check" when check.py plan prints OK. Then call finish.
-
-Write the teaser and notes in the language of the script.`,
-		item.Title, item.Style, shortDramaStyleKind(item.Style), item.AspectRatio, folder, folder, folder)
-}
-
 func shortDramaAgentTools() []map[string]interface{} {
 	tool := func(name, description string, properties map[string]any, required []string) map[string]interface{} {
 		parameters := map[string]any{"type": "object", "properties": properties}
@@ -387,15 +365,36 @@ func (s *Service) runShortDramaAnalysis(ctx context.Context, user *model.User, p
 		return
 	}
 	folder := shortDramaFolder(projectID)
-	encoded := base64.StdEncoding.EncodeToString([]byte(item.ScriptText))
-	setup := fmt.Sprintf("mkdir -p %s && echo %s | base64 -d > %s/script.user.txt && wc -l %s/script.user.txt", folder, encoded, folder, folder)
-	if _, err := s.SandboxExec(ctx, user, SandboxExecInput{Command: setup, TimeoutSeconds: 60}); err != nil {
+	if _, err := s.SandboxExec(ctx, user, SandboxExecInput{Command: "mkdir -p " + shellPath(folder), TimeoutSeconds: 60}); err != nil {
 		s.failShortDramaAnalysis(projectID, user.ID, "沙盒开不起来："+err.Error())
 		return
 	}
-	manual, err := s.WorkflowInstructions("short-drama")
+	if err := s.writeSandboxText(ctx, user, folder+"/script.user.txt", item.ScriptText); err != nil {
+		s.failShortDramaAnalysis(projectID, user.ID, "剧本写不进沙盒："+err.Error())
+		return
+	}
+	saved, err := s.SandboxExec(ctx, user, SandboxExecInput{Command: fmt.Sprintf(`cd %s && python3 "$HF_WORKFLOWS/short-drama/scripts/check.py" script-save script.user.txt`, shellPath(folder)), TimeoutSeconds: 60})
+	if err != nil || saved == nil || !strings.Contains(saved.Stdout, "SAVED") {
+		s.failShortDramaAnalysis(projectID, user.ID, "存剧本失败")
+		return
+	}
+	// 剧集设定（Higgs 的 series bible）：一次便宜模型调用，跟做计划同时进行。
+	go func() {
+		overview, err := s.shortDramaOverviewFromScript(ctx, user, item.ScriptText)
+		s.updateShortDramaAnalysis(projectID, user.ID, func(state *ShortDramaState, _ *model.ShortDramaProject) {
+			if err == nil {
+				state.Analysis.Overview = overview
+			}
+			for i := range state.Analysis.Steps {
+				if state.Analysis.Steps[i].Key == "read" {
+					state.Analysis.Steps[i].Status = "done"
+				}
+			}
+		})
+	}()
+	manual, err := s.shortDramaPlanManual(false)
 	if err != nil {
-		s.failShortDramaAnalysis(projectID, user.ID, "读不到 short-drama 说明书")
+		s.failShortDramaAnalysis(projectID, user.ID, "读不到 short-drama 说明书："+err.Error())
 		return
 	}
 	modelKey, _ := s.shortDramaAgentModelKey()
@@ -403,12 +402,13 @@ func (s *Service) runShortDramaAnalysis(ctx context.Context, user *model.User, p
 		state.Analysis.Folder = folder
 		state.Analysis.Model = modelKey
 	})
-	system := shortDramaAnalysisPrompt(item, folder) + shortDramaManualHeader + manual.Content
+	system := shortDramaPlanPromptV2(item, folder, saved.Stdout) + manual
 	finished, failMessage := s.shortDramaAgentLoop(ctx, user, projectID, shortDramaAgentRun{
-		Operation: "short_drama_analysis",
-		System:    system,
-		First:     "Start. The script is saved; make the plan.",
-		Nudge:     "Nobody reads text here. Continue with the tools, and call finish once check.py plan prints OK.",
+		Operation:   "short_drama_analysis",
+		System:      system,
+		First:       "Start at stage 1.",
+		Nudge:       "Nobody reads text here. Continue with the tools, and call finish once check.py plan prints OK.",
+		FinishCheck: s.shortDramaPlanFinishCheck(ctx, user, folder, false),
 		OnRound: func(round int) {
 			s.updateShortDramaAnalysis(projectID, user.ID, func(state *ShortDramaState, _ *model.ShortDramaProject) {
 				state.Analysis.Rounds = round

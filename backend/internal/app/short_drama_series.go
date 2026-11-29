@@ -171,7 +171,7 @@ Everything is already in the episode folder %[1]s:
 Your task is ONLY this episode's plan, as the manual's "More episodes" says, then the picture prompts for anyone or anything new:
 1. Save script.txt from script.user.txt (its lines from 1). Write plan.json in %[1]s with "previous_plan": "previous.plan.json", the same style_id, style and aspect_ratio, quality "480p", edit kinds ["montage", "screen_text", "subtitles"].
 2. Copy every returning character, location and prop entry from previous.plan.json word for word (id, prompts, wardrobe, profile, age, voice, looks, picture job ids) and their reviews[] entries. Keep each returning id exactly as it was. Add new entries only for people, places and things this episode introduces.
-3. Find the scenes, write the staging and details, the states, left_out, hook and the clips outline, as the manual and its references define (read_reference script, clips, pictures, styles as you need them).
+3. Find the scenes, write the staging and details, the states, left_out, hook and the clips outline, as the manual parts below define. Everything you need is below: do not read other references. Save each stage as its own part with check.py plan-put.
 4. For each NEW character, location and prop only: the cast read, role, profile, wardrobe and voice, and the picture prompts exactly as references/pictures.md says (characters[].prompts face, outfit, sheet; locations[].prompt; props[].prompt). Never change a returning entry's prompts.
 5. Run: cd %[1]s && python3 "$HF_WORKFLOWS/short-drama/scripts/check.py" plan plan.json --script script.txt, then check.py pictures plan.json. Fix every problem until both pass. When check.py stops only because the plan screen, the price or plan_shown is missing, that is expected: do not write prices or plan_shown.
 6. Unclear ages stay null. Do not ask anything. Never send, price or generate a picture, clip or audio.
@@ -225,9 +225,9 @@ func (s *Service) runShortDramaEpisodeAnalysis(ctx context.Context, user *model.
 			return
 		}
 	}
-	manual, err := s.WorkflowInstructions("short-drama")
+	manual, err := s.shortDramaPlanManual(true)
 	if err != nil {
-		fail("读不到 short-drama 说明书")
+		fail("读不到 short-drama 说明书：" + err.Error())
 		return
 	}
 	modelKey, _ := s.shortDramaAgentModelKey()
@@ -236,12 +236,13 @@ func (s *Service) runShortDramaEpisodeAnalysis(ctx context.Context, user *model.
 	})
 	summary := ""
 	finished, failMessage := s.shortDramaAgentLoop(ctx, user, projectID, shortDramaAgentRun{
-		Operation: "short_drama_analysis",
-		Episode:   n,
-		System:    shortDramaEpisodeAnalysisPrompt(item, folder, n, slot.Title) + shortDramaManualHeader + manual.Content,
-		First:     "Start. The files are saved; make this episode's plan.",
-		Nudge:     "Nobody reads text here. Continue with the tools, and call finish once the checks pass.",
-		OnFinish:  func(text string) { summary = strings.TrimSpace(text) },
+		Operation:   "short_drama_analysis",
+		Episode:     n,
+		System:      shortDramaEpisodeAnalysisPrompt(item, folder, n, slot.Title) + manual,
+		FinishCheck: s.shortDramaPlanFinishCheck(ctx, user, folder, true),
+		First:       "Start. The files are saved; make this episode's plan.",
+		Nudge:       "Nobody reads text here. Continue with the tools, and call finish once the checks pass.",
+		OnFinish:    func(text string) { summary = strings.TrimSpace(text) },
 		OnRound: func(round int) {
 			s.updateShortDramaSlot(projectID, user.ID, n, func(_ *ShortDramaState, slot *ShortDramaEpisodeSlot, _ *model.ShortDramaProject) {
 				slot.Analysis.Rounds = round

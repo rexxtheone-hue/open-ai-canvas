@@ -97,3 +97,16 @@ func TestShortDramaShellPathExpandsHome(t *testing.T) {
 		t.Fatalf("got %s", got)
 	}
 }
+
+func TestMarkdownSection(t *testing.T) {
+	doc := "# Top\n\n## Who can be in it\nages\n### detail\nmore\n## 1. The plan (stop 1)\nplan body\n**Price.** quote\nafter\n## 2. Pictures\npics"
+	if got := markdownSection(doc, "## Who can be in it", ""); got != "## Who can be in it\nages\n### detail\nmore" {
+		t.Fatalf("who = %q", got)
+	}
+	if got := markdownSection(doc, "## 1. The plan (stop 1)", "**Price.**"); got != "## 1. The plan (stop 1)\nplan body" {
+		t.Fatalf("plan = %q", got)
+	}
+	if got := markdownSection(doc, "## Missing", ""); got != "" {
+		t.Fatalf("missing = %q", got)
+	}
+}
