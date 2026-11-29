@@ -33,6 +33,8 @@ type ShortDramaGen struct {
 	Resources        []string `json:"resources,omitempty"`
 	HistoryResources []string `json:"historyResources,omitempty"`
 	PendingPick      bool     `json:"pendingPick,omitempty"` // 在聊天里改的脸：做好后自动选用并重做设定图
+	// Grid 是一张 2×2 的四宫格（同一个人另一个年龄的四个版本），做好后裁成 4 张给用户挑。
+	Grid bool `json:"grid,omitempty"`
 	// Check 是片段的文件检查（形状、长度、声音）发现的问题；空的表示没问题。
 	Check string `json:"check,omitempty"`
 }
@@ -382,7 +384,7 @@ func (s *Service) ShortDramaCastAct(ctx context.Context, user *model.User, id st
 			if shortDramaGenBusy(entity.Face) {
 				continue
 			}
-			params, autoPick, waiting := shortDramaFaceRequest(state.Cast.Entities, entity)
+			params, grid, waiting := shortDramaFaceRequest(state.Cast.Entities, entity)
 			if params == nil {
 				return ShortDramaProjectView{}, BadAuthRequest("请先选好 " + waiting + " 的脸，这个年龄要用那张脸来做")
 			}
@@ -392,7 +394,7 @@ func (s *Service) ShortDramaCastAct(ctx context.Context, user *model.User, id st
 			}
 			entity.Face = s.submitShortDramaGen(ctx, user, params)
 			entity.Face.HistoryResources = history
-			entity.Face.PendingPick = autoPick
+			entity.Face.Grid = grid
 			entity.Sheet = nil
 			entity.Waiting = ""
 		case action.Action == "pick" && entity.Kind == "character":
@@ -446,14 +448,14 @@ func (s *Service) castGenerateNext(ctx context.Context, user *model.User, entiti
 	}
 	if entity.Face == nil || entity.Face.Media == "" {
 		if entity.Face == nil && !redo {
-			params, autoPick, waiting := shortDramaFaceRequest(entities, entity)
+			params, grid, waiting := shortDramaFaceRequest(entities, entity)
 			if params == nil {
 				entity.Waiting = waiting
 				return
 			}
 			entity.Waiting = ""
 			entity.Face = s.submitShortDramaGen(ctx, user, params)
-			entity.Face.PendingPick = autoPick
+			entity.Face.Grid = grid
 		}
 		return
 	}
@@ -510,6 +512,13 @@ func (s *Service) RefreshShortDramaCast(ctx context.Context, user *model.User, i
 				gen.Status, gen.Results, gen.Error = next, status.Results, status.Error
 				if next == "succeeded" {
 					gen.Resources = s.shortDramaJobResources(ctx, user, gen.Job)
+					if gen.Grid && len(gen.Resources) == 1 {
+						if crops, err := s.shortDramaCropGrid(ctx, user, gen.Resources[0]); err == nil {
+							gen.Resources = crops
+						} else {
+							slog.Warn("short drama grid crop failed", "project", item.ID, "error", err)
+						}
+					}
 					if gen.PendingPick && len(gen.Resources) > 0 {
 						gen.Media, gen.PendingPick = gen.Resources[0], false
 					}

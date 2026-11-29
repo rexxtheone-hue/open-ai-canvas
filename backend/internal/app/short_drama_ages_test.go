@@ -59,8 +59,8 @@ func TestShortDramaFaceRequestWaits(t *testing.T) {
 		t.Fatalf("must wait for Pak Hamid's face, got %v %q", params, waiting)
 	}
 	entities[0].Face.Media = "res1"
-	params, autoPick, _ := shortDramaFaceRequest(entities, &entities[1])
-	if params == nil || !autoPick || params["model"] != shortDramaAgeFaceModel {
+	params, grid, _ := shortDramaFaceRequest(entities, &entities[1])
+	if params == nil || !grid || params["model"] != shortDramaAgeFaceModel {
 		t.Fatalf("want a reference face request, got %v", params)
 	}
 }

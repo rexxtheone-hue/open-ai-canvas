@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -258,7 +259,7 @@ func shortDramaEntityAt(entities []ShortDramaCastEntity, kind, id string) *Short
 }
 
 // shortDramaFaceRequest 是这个角色的脸要怎么做：一般用 Midjourney 出 4 张；同一个人的另一个年龄，等上一个年龄的脸选好，
-// 用那张脸当参考做 1 张（自动选用）。还在等的话回传等谁。
+// 用那张脸当参考做一张 2×2 四宫格（Midjourney 不能放参考图），做好裁成 4 张给用户挑。还在等的话回传等谁。
 func shortDramaFaceRequest(entities []ShortDramaCastEntity, entity *ShortDramaCastEntity) (map[string]any, bool, string) {
 	prompt := shortDramaFaceWithAge(castPromptOf(entity, "face"), entity.Age)
 	if entity.AgeOf == "" {
@@ -272,7 +273,7 @@ func shortDramaFaceRequest(entities []ShortDramaCastEntity, entity *ShortDramaCa
 		return nil, false, prev.Name
 	}
 	age := firstNonEmptyString(entity.Age, "different-age")
-	text := "The attached reference image is the same person at another age; it is the single source of truth for who this is: the same facial structure, brows, eyes, nose, lips, skin tone and origin, so anyone can tell it is the same person. Show this person as " + age + " now: hair, skin, lines, weight and posture change the way they naturally do over the years. Where the description below and the reference disagree about facial structure, the reference wins; age, hair, skin, expression, clothes and framing follow the description.\n\n" + prompt
+	text := "A 2x2 grid of four separate portraits of the same person, four equal panels in two rows and two columns divided by thin plain white gutters, no text and no labels. Each panel follows the description below; the four differ only slightly in expression, head angle and light, like four takes of one photo shoot. The attached reference image is this same person at another age; it is the single source of truth for who this is: the same facial structure, brows, eyes, nose, lips, skin tone and origin, so anyone can tell it is the same person. Show this person as " + age + " now: hair, skin, lines, weight and posture change the way they naturally do over the years. Where the description and the reference disagree about facial structure, the reference wins; age, hair, skin, expression, clothes and framing follow the description.\n\nEach panel: " + prompt
 	return map[string]any{
 		"model": shortDramaAgeFaceModel, "prompt": text, "aspect_ratio": "3:4", "resolution": "2k",
 		"medias": []any{map[string]any{"role": "image_references", "value": prev.Face.Media}},
@@ -301,4 +302,47 @@ func shortDramaDepictedRefs(entities []ShortDramaCastEntity, entity *ShortDramaC
 		return nil, "", ""
 	}
 	return medias, "The people in this picture must have the faces of the attached reference images: " + strings.Join(names, "; ") + ". Match each face exactly, at the age shown.\n\n", ""
+}
+
+// shortDramaCropGrid 把四宫格裁成 4 张（左上、右上、左下、右下），存成用户的图片素材。
+func (s *Service) shortDramaCropGrid(ctx context.Context, user *model.User, resourceID string) ([]string, error) {
+	url := s.resourcePublicPath(user.ID, resourceID)
+	if url == "" {
+		return nil, fmt.Errorf("四宫格读不到")
+	}
+	dir := "~/short-drama/grids"
+	command := fmt.Sprintf(`mkdir -p %[1]s && cd %[1]s && curl -sfL -A 'Mozilla/5.0 OmniMuseSandbox/1.0' -o %[2]s.src %[3]s && IM=$(command -v magick || command -v convert) && $IM %[2]s.src -crop 2x2@ +repage -shave 1.5%%x1.5%% +repage -quality 92 %[2]s-%%d.jpg && rm -f %[2]s.src && ls %[2]s-0.jpg %[2]s-1.jpg %[2]s-2.jpg %[2]s-3.jpg >/dev/null && echo GRID_OK`,
+		shellPath(dir), resourceID, shellQuote(url))
+	out, err := s.SandboxExec(ctx, user, SandboxExecInput{Command: command, TimeoutSeconds: 110})
+	if err != nil {
+		return nil, err
+	}
+	if !strings.Contains(out.Stdout, "GRID_OK") {
+		return nil, fmt.Errorf("四宫格裁不开：%s", firstRunes(out.Stderr+out.Stdout, 200))
+	}
+	ids := []string{}
+	for i := 0; i < 4; i++ {
+		name := fmt.Sprintf("%s-%d.jpg", resourceID, i)
+		data, err := s.ReadSandboxFile(ctx, user, dir+"/"+name, 20<<20)
+		if err != nil {
+			return nil, err
+		}
+		width, height := imageDimensions(data)
+		size := int64(len(data))
+		day, err := s.reserveUserUploadQuota(user.ID, size)
+		if err != nil {
+			return nil, err
+		}
+		resource, stored, err := s.storeResource(user.ID, "image", "face-"+name, "image/jpeg", size, width, height, 0, bytes.NewReader(data), nil, false)
+		if err != nil || !stored {
+			s.releaseUserUploadQuota(user.ID, day, size)
+		} else {
+			s.commitUserUploadQuota(user.ID, size)
+		}
+		if err != nil {
+			return nil, err
+		}
+		ids = append(ids, resource.ID)
+	}
+	return ids, nil
 }
