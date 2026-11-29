@@ -203,9 +203,9 @@ func TestShortDramaIntroducedCharacters(t *testing.T) {
 }
 
 func TestShortDramaSubtitleLanguage(t *testing.T) {
-	for _, c := range [][3]string{{"ms", "en", "ms"}, {"", "en", "en"}, {"", "zh", "zh"}, {"fr", "", "zh"}} {
-		if got := shortDramaSubtitleLanguage(c[0], c[1]); got != c[2] {
-			t.Fatalf("%q %q = %q", c[0], c[1], got)
+	for _, c := range [][2]string{{"ms", "ms"}, {"zh", "zh"}, {"", "en"}, {"fr", "en"}} {
+		if got := shortDramaSubtitleLanguage(c[0]); got != c[1] {
+			t.Fatalf("%q = %q", c[0], got)
 		}
 	}
 }

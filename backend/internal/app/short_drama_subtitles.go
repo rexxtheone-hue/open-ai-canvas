@@ -14,14 +14,12 @@ import (
 
 var shortDramaSubtitleLanguages = map[string]string{"zh": "Simplified Chinese", "en": "English", "ms": "Malay (Bahasa Melayu)"}
 
-func shortDramaSubtitleLanguage(code, locale string) string {
+// shortDramaSubtitleLanguage 是用户选的字幕语言，没选就是英文。
+func shortDramaSubtitleLanguage(code string) string {
 	if _, ok := shortDramaSubtitleLanguages[code]; ok {
 		return code
 	}
-	if locale == "en" {
-		return "en"
-	}
-	return "zh"
+	return "en"
 }
 
 // shortDramaPlanLines 是 plan.json 里每句要讲出来的台词，key 是「段:第几句」。

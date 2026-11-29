@@ -101,7 +101,7 @@ type ShortDramaEditInput struct {
 	Film    string   `json:"film,omitempty"`
 	// Model 指定剪辑用的 agent 模型（模型名里含这段字，例如 deepseek、sonnet）；空的用默认。
 	Model string `json:"model,omitempty"`
-	// SubtitleLanguage 是字幕要用的语言（zh / en / ms）；空的跟用户介面语言。
+	// SubtitleLanguage 是字幕要用的语言（zh / en / ms）；空的是英文。
 	SubtitleLanguage string `json:"subtitleLanguage,omitempty"`
 }
 
@@ -151,7 +151,7 @@ func (s *Service) StartShortDramaEdit(ctx context.Context, user *model.User, id,
 		defer cancel()
 		shortDramaRuns.Store(shortDramaRunKey(item.ID, n)+":edit", cancel)
 		defer shortDramaRuns.Delete(shortDramaRunKey(item.ID, n) + ":edit")
-		s.runShortDramaEdit(ctx, &user, item.ID, n, baseURL, input.Task, kinds, firstNonEmptyString(strings.TrimSpace(input.Model), shortDramaEditDefaultModel), shortDramaSubtitleLanguage(strings.TrimSpace(input.SubtitleLanguage), readShortDramaState(item).Locale))
+		s.runShortDramaEdit(ctx, &user, item.ID, n, baseURL, input.Task, kinds, firstNonEmptyString(strings.TrimSpace(input.Model), shortDramaEditDefaultModel), shortDramaSubtitleLanguage(strings.TrimSpace(input.SubtitleLanguage)))
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			s.updateShortDramaEdit(item.ID, user.ID, n, func(state *ShortDramaState, _ *model.ShortDramaProject) {
 				if state.Edit.Status == "running" {

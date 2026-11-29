@@ -14,7 +14,7 @@ import {
     type ShortDramaPlan,
     type ShortDramaProject,
 } from "@/services/api/short-drama";
-import { currentLocale, translateKnownText } from "@/lib/i18n/runtime";
+import { translateKnownText } from "@/lib/i18n/runtime";
 import { Captions, Check, Music, Scissors, TextSize, ChevronDown, ChevronRight, Copy, Download, Loader2, Maximize2, Play, RefreshCw, Crop, Sparkles, Video, Volume2, X } from "../studio-icons";
 import type { ShortDramaChatTarget } from "./short-drama-agent";
 
@@ -147,7 +147,7 @@ function EpisodePlayer({
     const musicQuote = project.state?.episode?.musicQuote || 0;
     const [kinds, setKinds] = useState<string[]>(["montage", "screen_text", "subtitles", "music"]);
     const [showAll, setShowAll] = useState(false);
-    const [subtitleLanguage, setSubtitleLanguage] = useState<string>(currentLocale === "en" ? "en" : "zh");
+    const [subtitleLanguage, setSubtitleLanguage] = useState<string>("en");
     const videoRef = useRef<HTMLVideoElement>(null);
     const pendingSeek = useRef<number | null>(null);
     const total = film?.seconds || playable.reduce((sum, clip) => sum + clip.seconds, 0);
