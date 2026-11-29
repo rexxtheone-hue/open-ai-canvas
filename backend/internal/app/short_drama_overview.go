@@ -53,8 +53,8 @@ func (s *Service) fillShortDramaOverview(user *model.User, item *model.ShortDram
 		canonical := &canonicalAgentRequest{Messages: []map[string]interface{}{{"role": "user", "content": script}}, ToolChoice: "auto", SystemPrompt: system}
 		result, err := runAgentToolTask(callCtx, canvasGenerationInput{Mode: "text", Config: config, Metadata: map[string]interface{}{}, AgentRequests: &agentToolRequests{Canonical: canonical}, TextOptions: canvasTextOptions{Stream: &stream, MaxOutputTokens: 1000}})
 		if err != nil {
+			// 失败不马上重试（页面每 3 秒轮询），服务重启后才会再补一次。
 			slog.Warn("short drama overview failed", "project", projectID, "error", err)
-			shortDramaOverviewFilling.Delete(projectID)
 			return
 		}
 		text, _ := result["text"].(string)
