@@ -4131,6 +4131,7 @@
   "剧本分析开始后，剧本、比例和画风就不能再改了": "Once analysis starts, the script, aspect ratio and style can no longer change.",
   "剧本分析还没有可用的 Claude 模型，请联系管理员": "No model is available for script analysis yet. Please contact the admin.",
   "剧本太长，请分开上传": "The script is too long. Please upload it in parts.",
+  "这一步 AI 的用量到了上限（US$3），已经停下，不会再花钱。请稍后再试；一直这样请联络我们。": "This step reached the AI usage limit (US$3) and stopped, so nothing more is spent. Please try again later, or contact us if it keeps happening.",
   "剧本已经做完了，后面没有可以拍的剧情。": "The script is finished. Nothing after it is story to film.",
   "剧本是空的": "The script is empty.",
   "剧本是空的，请换一个文件": "The script is empty. Please choose another file.",

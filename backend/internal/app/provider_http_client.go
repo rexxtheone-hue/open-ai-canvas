@@ -454,6 +454,13 @@ func recordProviderRequest(req *http.Request, startedAt time.Time, statusCode in
 	}
 	metadata.Service.EnrichAPICallLog(&callLog, responseBody)
 	callLog.Error = withUserVisibleLogError(requestErr, callLog.Error)
+	if metadata.CostSink != nil {
+		priced := callLog
+		metadata.Service.estimateCallCost(&priced)
+		if priced.CostAvailable {
+			metadata.CostSink.Add(priced.EstimatedCostMicros)
+		}
+	}
 	if err := metadata.Service.LogAPICall(callLog); err != nil {
 		if !channelSlotFailure && metadata.Billing != nil {
 			if uncertainErr := metadata.Billing.MarkBillingUncertain(metadata.BillingOrderID, "上游调用日志写入失败，费用状态待核对"); uncertainErr != nil {

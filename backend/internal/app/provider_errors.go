@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"yingce/backend/internal/model"
@@ -84,6 +85,8 @@ type providerAnalyticsContext struct {
 	RequestKind       string
 	ProviderRequestID string
 	ConcurrencyLimit  int
+	// CostSink 不是 nil 时，每次上游调用的估算费用（micros，模型定价的币别）累加进去。
+	CostSink *atomic.Int64
 }
 
 func withProviderAnalytics(ctx context.Context, service *Service, task model.Task) context.Context {

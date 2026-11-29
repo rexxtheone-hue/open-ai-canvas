@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"yingce/backend/internal/model"
@@ -21,6 +22,8 @@ const (
 	shortDramaAgentToolOutMax  = 12000
 	shortDramaAnalysisTimeout  = 40 * time.Minute
 	shortDramaAgentCallTimeout = 6 * time.Minute
+	// 每次 agent 跑（一次分析、一次剪辑）AI 费用的上限，US$3（micros）；到了就停，不再花。
+	shortDramaAgentCostCapMicros = 3_000_000
 )
 
 type ShortDramaStep struct {
@@ -721,9 +724,14 @@ func (s *Service) shortDramaAgentLoop(ctx context.Context, user *model.User, pro
 	messages := []map[string]interface{}{{"role": "user", "content": run.First}}
 	stream := true
 	lastProgress := 0
+	spent := &atomic.Int64{}
 	for round := 0; round < shortDramaAgentMaxRounds; round++ {
 		if ctx.Err() != nil {
 			return false, ""
+		}
+		if cost := spent.Load(); cost >= shortDramaAgentCostCapMicros {
+			slog.Warn("short drama agent cost cap", "project", projectID, "operation", run.Operation, "episode", run.Episode, "round", round, "cost_micros", cost)
+			return false, shortDramaAgentCostCapMessage
 		}
 		if run.StallRounds > 0 && round-lastProgress >= run.StallRounds {
 			slog.Warn("short drama agent stalled", "project", projectID, "operation", run.Operation, "episode", run.Episode, "round", round)
@@ -733,7 +741,7 @@ func (s *Service) shortDramaAgentLoop(ctx context.Context, user *model.User, pro
 		callCtx, cancel := context.WithTimeout(ctx, shortDramaAgentCallTimeout)
 		callCtx = context.WithValue(callCtx, providerAnalyticsKey{}, providerAnalyticsContext{
 			Service: s, Billing: s.taskBilling(), UserID: user.ID, ChannelID: channel.ID, Capability: "text",
-			Operation: run.Operation, Model: channelModel.ModelKey, ProxyURL: channel.ProxyURL,
+			Operation: run.Operation, Model: channelModel.ModelKey, ProxyURL: channel.ProxyURL, CostSink: spent,
 		})
 		callCtx = withProtocolRegistry(callCtx, s.protocolRegistry())
 		canonical := &canonicalAgentRequest{Messages: messages, Tools: shortDramaAgentTools(), ToolChoice: "auto", SystemPrompt: run.System, PromptCacheKey: strings.ReplaceAll(run.Operation, "_", "-")}
@@ -814,6 +822,8 @@ func (s *Service) shortDramaAgentLoop(ctx context.Context, user *model.User, pro
 	}
 	return false, ""
 }
+
+const shortDramaAgentCostCapMessage = "这一步 AI 的用量到了上限（US$3），已经停下，不会再花钱。请稍后再试；一直这样请联络我们。"
 
 const shortDramaManualHeader = "\n\n---\n\n# The Short Drama manual\n\n"
 
