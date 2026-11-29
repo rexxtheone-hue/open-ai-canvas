@@ -648,41 +648,12 @@ type shortDramaAgentRun struct {
 	OnRound   func(round int)
 	// Prefer 指定模型（模型名里含这段字）；空的用默认的 Claude Sonnet。
 	Prefer string
-	// Budget 是这次 run 最多送给模型的输入（约略 token 数，按字数估）；0 用默认值。
-	Budget int
 	// Episode 是这次跑的集数（0/1 是第 1 集）。
 	Episode int
 	// OnFinish 收到 finish 的 summary。
 	OnFinish func(summary string)
 	// FinishCheck 在 agent 叫 finish 时跑；回非空字串就不让它结束，把字串当工具结果还给它。
 	FinishCheck func() string
-}
-
-const shortDramaAgentDefaultBudget = 2_500_000
-
-// shortDramaApproxTokens 按字数粗估 token（英文约 4 字一个，图片按 1600 算）。
-func shortDramaApproxTokens(system string, messages []map[string]interface{}) int {
-	total := len(system) / 4
-	for _, message := range messages {
-		switch content := message["content"].(type) {
-		case string:
-			total += len(content) / 4
-		case []interface{}:
-			for _, part := range content {
-				block, _ := part.(map[string]interface{})
-				if block["type"] == "image_url" {
-					total += 1600
-					continue
-				}
-				total += len(fmt.Sprint(block["text"])) / 4
-			}
-		}
-		if calls, ok := message["tool_calls"].([]interface{}); ok {
-			raw, _ := json.Marshal(calls)
-			total += len(raw) / 4
-		}
-	}
-	return total
 }
 
 // shortDramaDropOldImages 只留最后一则图片消息里的图，较早的图换成一行字，免得每一轮都重送。
@@ -744,21 +715,11 @@ func (s *Service) shortDramaAgentLoop(ctx context.Context, user *model.User, pro
 	}
 	messages := []map[string]interface{}{{"role": "user", "content": run.First}}
 	stream := true
-	budget := run.Budget
-	if budget <= 0 {
-		budget = shortDramaAgentDefaultBudget
-	}
-	spent := 0
 	for round := 0; round < shortDramaAgentMaxRounds; round++ {
 		if ctx.Err() != nil {
 			return false, ""
 		}
 		shortDramaDropOldImages(messages)
-		spent += shortDramaApproxTokens(run.System, messages)
-		if spent > budget {
-			slog.Warn("short drama agent over budget", "project", projectID, "operation", run.Operation, "round", round, "tokens", spent)
-			return false, "这一步没有完成，请再试一次"
-		}
 		callCtx, cancel := context.WithTimeout(ctx, shortDramaAgentCallTimeout)
 		callCtx = context.WithValue(callCtx, providerAnalyticsKey{}, providerAnalyticsContext{
 			Service: s, Billing: s.taskBilling(), UserID: user.ID, ChannelID: channel.ID, Capability: "text",

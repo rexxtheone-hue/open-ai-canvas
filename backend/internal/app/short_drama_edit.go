@@ -405,7 +405,6 @@ func (s *Service) runShortDramaEdit(ctx context.Context, user *model.User, proje
 		introduced := shortDramaIntroducedCharacters(readShortDramaState(item), n)
 		finished, failMessage := s.shortDramaAgentLoop(ctx, user, projectID, shortDramaAgentRun{
 			Operation: "short_drama_edit",
-			Budget:    5_000_000,
 			Episode:   n,
 			System:    shortDramaEditPrompt(folder, kinds, language, introduced) + manual,
 			First:     "Start at step A.",
