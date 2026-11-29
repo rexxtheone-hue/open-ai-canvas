@@ -108,7 +108,8 @@ Unclear ages stay null (protected); never invent an age. Do NOT: run the vision 
 // shortDramaPlanFinishCheck 只有 check.py plan 印 OK 才让 agent 结束。
 func (s *Service) shortDramaPlanFinishCheck(ctx context.Context, user *model.User, folder string, pictures bool) func() string {
 	return func() string {
-		command := fmt.Sprintf(`cd %s && python3 "$HF_WORKFLOWS/short-drama/scripts/check.py" plan plan.json --script script.txt 2>&1 | tail -30`, shellPath(folder))
+		// 整份输出都要看：OK 印在第一行，后面可能接上百行 LEFT OUT 和 WARN，只看尾巴会看不到。
+		command := fmt.Sprintf(`cd %s && python3 "$HF_WORKFLOWS/short-drama/scripts/check.py" plan plan.json --script script.txt > .plan-check.txt 2>&1; grep -qx OK .plan-check.txt && echo OK || tail -30 .plan-check.txt`, shellPath(folder))
 		if pictures {
 			command += fmt.Sprintf(` ; echo PICTURES; cd %s && python3 "$HF_WORKFLOWS/short-drama/scripts/check.py" pictures plan.json 2>&1 | tail -20`, shellPath(folder))
 		}
