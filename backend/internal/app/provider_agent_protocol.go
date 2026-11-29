@@ -101,6 +101,7 @@ func expandCanonicalAgentRequest(source *canonicalAgentRequest, config providerC
 	result := &agentToolRequests{}
 	if declarative {
 		result.ChatCompletion = canonicalAgentChatBody(&request, false)
+		chatCacheLastUserMessage(result.ChatCompletion, config.Model)
 		responses, err := canonicalAgentResponsesBody(&request)
 		if err != nil {
 			return nil, err
@@ -122,8 +123,39 @@ func expandCanonicalAgentRequest(source *canonicalAgentRequest, config providerC
 		result.Claude = claudeAgentBody(canonicalAgentChatBody(&request, true))
 	default:
 		result.ChatCompletion = canonicalAgentChatBody(&request, false)
+		chatCacheLastUserMessage(result.ChatCompletion, config.Model)
 	}
 	return result, nil
+}
+
+// chatCacheLastUserMessage：经 OpenAI 相容接口送 Claude 时，在最后一则 user 讯息的最后一段文字加缓存标记，
+// 下一轮前面整段（系统提示、工具、旧对话）走缓存。实测 RunningHub 只认 user 讯息上的标记，system 的内容区块会被丢掉、tool 结果上的不生效。
+func chatCacheLastUserMessage(body map[string]interface{}, model string) {
+	if body == nil || !strings.Contains(strings.ToLower(model), "claude") {
+		return
+	}
+	messages, _ := body["messages"].([]interface{})
+	if len(messages) == 0 {
+		return
+	}
+	last, _ := messages[len(messages)-1].(map[string]interface{})
+	if last == nil || stringField(last, "role") != "user" {
+		return
+	}
+	marker := map[string]interface{}{"type": "ephemeral"}
+	switch content := last["content"].(type) {
+	case string:
+		if strings.TrimSpace(content) != "" {
+			last["content"] = []interface{}{map[string]interface{}{"type": "text", "text": content, "cache_control": marker}}
+		}
+	case []interface{}:
+		for i := len(content) - 1; i >= 0; i-- {
+			if block, ok := content[i].(map[string]interface{}); ok && block["type"] == "text" {
+				block["cache_control"] = marker
+				return
+			}
+		}
+	}
 }
 
 func canonicalAgentChatBody(source *canonicalAgentRequest, claude bool) map[string]interface{} {

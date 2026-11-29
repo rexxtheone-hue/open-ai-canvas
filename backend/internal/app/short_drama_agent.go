@@ -816,6 +816,10 @@ func (s *Service) shortDramaAgentLoop(ctx context.Context, user *model.User, pro
 			}
 			messages = append(messages, map[string]interface{}{"role": "user", "content": parts})
 		}
+		if last := messages[len(messages)-1]; last["role"] == "tool" {
+			// 每轮工具结果后接一则很短的 user 讯息：缓存标记要放在 user 讯息上才有效（RunningHub 实测），也留在对话里让下一轮前缀一致。
+			messages = append(messages, map[string]interface{}{"role": "user", "content": "Continue."})
+		}
 		if run.OnRound != nil {
 			run.OnRound(round + 1)
 		}

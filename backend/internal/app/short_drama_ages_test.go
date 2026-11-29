@@ -73,3 +73,21 @@ func TestCarryShortDramaCastKeepsPictures(t *testing.T) {
 		t.Fatalf("carry wrong: %+v", out)
 	}
 }
+
+func TestChatCacheLastUserMessage(t *testing.T) {
+	body := map[string]interface{}{"messages": []interface{}{
+		map[string]interface{}{"role": "system", "content": "manual"},
+		map[string]interface{}{"role": "user", "content": "Continue."},
+	}}
+	chatCacheLastUserMessage(body, "anthropic/claude-haiku-5.5")
+	last := body["messages"].([]interface{})[1].(map[string]interface{})
+	blocks, ok := last["content"].([]interface{})
+	if !ok || blocks[0].(map[string]interface{})["cache_control"] == nil {
+		t.Fatalf("want a cache marker on the last user message, got %#v", last["content"])
+	}
+	other := map[string]interface{}{"messages": []interface{}{map[string]interface{}{"role": "user", "content": "hi"}}}
+	chatCacheLastUserMessage(other, "deepseek/deepseek-v4.1-flash")
+	if _, ok := other["messages"].([]interface{})[0].(map[string]interface{})["content"].(string); !ok {
+		t.Fatal("a non-Claude model must be left alone")
+	}
+}
