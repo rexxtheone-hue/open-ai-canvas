@@ -4,7 +4,7 @@ import { App } from "antd";
 import { translateKnownText } from "@/lib/i18n/runtime";
 import { readScriptFile, SCRIPT_ACCEPT } from "@/lib/short-drama/script-import";
 import { addShortDramaEpisode, analyzeShortDramaProject, stopShortDramaAnalysis, type ShortDramaAnalysis, type ShortDramaPlan, type ShortDramaPlanEntity, type ShortDramaProject } from "@/services/api/short-drama";
-import { ArrowRight, Check, ChevronDown, Loader2, Pause, Pencil, Plus, RotateCcw, Upload, UserRound } from "../studio-icons";
+import { ArrowRight, Check, ChevronDown, FileText, Loader2, Pause, Pencil, Plus, RotateCcw, Upload, UserRound } from "../studio-icons";
 
 const ANALYSIS_ESTIMATE_SECONDS = 9 * 60;
 const EPISODE_ESTIMATE_SECONDS = 6 * 60;
@@ -145,7 +145,7 @@ function sceneLabel(plan: ShortDramaPlan | undefined, scene: { location?: string
     return [location ? entityName(location) : scene.location, scene.time_marker].filter(Boolean).join("，");
 }
 
-function AddEpisodeForm({ next, busy, onCancel, onSubmit }: { next: number; busy: boolean; onCancel: () => void; onSubmit: (title: string, script: string) => void }) {
+function AddEpisodeForm({ next, busy, notice, onCancel, onSubmit, onContinue }: { next: number; busy: boolean; notice?: string; onCancel: () => void; onSubmit: (title: string, script: string) => void; onContinue: () => void }) {
     const { message } = App.useApp();
     const [title, setTitle] = useState("");
     const [script, setScript] = useState("");
@@ -162,6 +162,7 @@ function AddEpisodeForm({ next, busy, onCancel, onSubmit }: { next: number; busy
     };
     return (
         <div className="sd-add-episode">
+            {notice ? <p className="sd-ep-notice">{notice}</p> : null}
             <section className="sd-block">
                 <div className="sd-block-head">新的一集</div>
                 <input className="sd-add-title" value={title} placeholder="输入集名" aria-label="集名" onChange={(event) => setTitle(event.target.value)} />
@@ -187,6 +188,10 @@ function AddEpisodeForm({ next, busy, onCancel, onSubmit }: { next: number; busy
                             <button type="button" className="sd-btn is-light is-small" onClick={() => fileRef.current?.click()}>
                                 <Upload aria-hidden />
                                 上传文件
+                            </button>
+                            <button type="button" className="sd-btn is-dark is-small" disabled={busy} onClick={onContinue} title="接着上传的剧本，AI 读剩下的部分做下一集">
+                                <FileText aria-hidden />
+                                接着上传的剧本
                             </button>
                             <button type="button" className="sd-btn is-dark is-small" onClick={() => setWriting(true)}>
                                 <Pencil aria-hidden />
@@ -422,7 +427,15 @@ export function ShortDramaAnalysisStep({ project, onChange, onContinue }: { proj
                         <AddEpisodeForm
                             next={episodes.length + 1}
                             busy={busy}
+                            notice={project.state?.notice}
                             onCancel={() => setTab("all")}
+                            onContinue={() =>
+                                void act(async () => {
+                                    const next = await addShortDramaEpisode(project.id, { continue: true });
+                                    setTab(episodes.length + 1);
+                                    return next;
+                                })
+                            }
                             onSubmit={(title, script) =>
                                 void act(async () => {
                                     const next = await addShortDramaEpisode(project.id, { title, script });

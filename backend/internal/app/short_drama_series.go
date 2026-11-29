@@ -93,6 +93,8 @@ type ShortDramaAddEpisodeInput struct {
 	Title  string `json:"title"`
 	Script string `json:"script"`
 	Retry  int    `json:"retry"`
+	// Continue：接着上传的剧本做下一集（Higgs 的 continue），剧本是上一集之后剩下的部分。
+	Continue bool `json:"continue"`
 }
 
 // AddShortDramaEpisode 加一集（Higgs 的「+ Add episode」）：用户给集名和这一集的剧本，用整部剧的角色和场景分析。
@@ -132,6 +134,15 @@ func (s *Service) AddShortDramaEpisode(user *model.User, id string, input ShortD
 		if slot.Analysis != nil && slot.Analysis.Status == "completed" {
 			return ShortDramaProjectView{}, BadAuthRequest("这一集已经分析好了")
 		}
+	} else if input.Continue {
+		n := 2 + len(state.More)
+		rest, err := s.shortDramaRestOfScript(item, state, n-1)
+		if err != nil {
+			return ShortDramaProjectView{}, err
+		}
+		slot = &ShortDramaEpisodeSlot{Number: n, Title: fmt.Sprintf("第 %d 集", n), Script: rest, Rest: true, CreatedAt: time.Now().UTC()}
+		state.More = append(state.More, slot)
+		state.Notice = ""
 	} else {
 		script := strings.TrimSpace(input.Script)
 		if script == "" {
@@ -158,7 +169,7 @@ func shortDramaEpisodeAnalysisPrompt(item *model.ShortDramaProject, folder strin
 	cut := ""
 	if rest {
 		cut = `
-This episode comes from the user's uploaded script, which is longer than one episode: script.user.txt holds the rest of it, from the end of the previous episode. Cut THIS episode from its start by its screen-time count, as script.md section 2 says: script.txt is only that part, and episode_lines cover only it. Give the episode a short title as plan.json "episode_title": the script's own title for it word for word when it has one, otherwise a new one ` + shortDramaNoteLanguage(item) + `.
+The user asked to continue with the next episode of their uploaded script: script.user.txt holds what follows the previous episode. Read it whole first, as script.md section 1 says: skip page headers and production notes; an end card ("— 完 —", "THE END"), a disclaimer, an appendix of notes, setups and payoffs, or a cast list is not story. When nothing of it is story to film, call finish at once with summary exactly NO_STORY and do nothing else. Otherwise cut THIS episode from its start by its screen-time count, as script.md section 2 says: script.txt is only that part, and episode_lines cover only it. Give the episode a short title as plan.json "episode_title": the script's own title for it word for word when it has one, otherwise a new one ` + shortDramaNoteLanguage(item) + `.
 `
 	}
 	return cut + fmt.Sprintf(`You are running inside OmniMuse Short Drama Studio, a web app. There is no chat: nobody reads your text and nobody answers questions. Work only through the tools.
@@ -239,9 +250,11 @@ func (s *Service) runShortDramaEpisodeAnalysis(ctx context.Context, user *model.
 	summary := ""
 	finished, failMessage := s.shortDramaAgentLoop(ctx, user, projectID, shortDramaAgentRun{
 		Operation:   "short_drama_analysis",
+		StallRounds: 25,
 		Episode:     n,
 		System:      shortDramaEpisodeAnalysisPrompt(item, folder, n, slot.Title, slot.Rest) + manual,
 		FinishCheck: s.shortDramaPlanFinishCheck(ctx, user, folder, true),
+		AllowNoStory: slot.Rest,
 		First:       "Start. The files are saved; make this episode's plan.",
 		Nudge:       "Nobody reads text here. Continue with the tools, and call finish once the checks pass.",
 		OnFinish:    func(text string) { summary = strings.TrimSpace(text) },
@@ -256,6 +269,20 @@ func (s *Service) runShortDramaEpisodeAnalysis(ctx context.Context, user *model.
 	}
 	if !finished {
 		fail(firstNonEmptyString(failMessage, "分析没有在限定步数内完成，请重新分析"))
+		return
+	}
+	if summary == "NO_STORY" {
+		// 照手册：剧本剩下的只有制作说明、附录这类不是剧情的东西，就没有下一集。
+		s.updateShortDramaSlot(projectID, user.ID, n, func(state *ShortDramaState, _ *ShortDramaEpisodeSlot, _ *model.ShortDramaProject) {
+			kept := []*ShortDramaEpisodeSlot{}
+			for _, other := range state.More {
+				if other != nil && other.Number != n {
+					kept = append(kept, other)
+				}
+			}
+			state.More = kept
+			state.Notice = "剧本已经做完了，后面没有可以拍的剧情。"
+		})
 		return
 	}
 	raw, err := s.ReadSandboxFile(ctx, user, folder+"/plan.json", 4<<20)
@@ -283,9 +310,6 @@ func (s *Service) runShortDramaEpisodeAnalysis(ctx context.Context, user *model.
 			state.Cast.Entities = mergeShortDramaCast(state.Cast.Entities, entities)
 		}
 	})
-	if slot.Rest {
-		s.autoNextShortDramaEpisode(user, projectID, folder, slot.Script, n+1)
-	}
 }
 
 // mergeShortDramaCast 把新一集的角色、场景、道具加进整部剧的名单：同 id（或同类同名）的是回来的，保留原来的图。

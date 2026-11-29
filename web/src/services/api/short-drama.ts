@@ -90,7 +90,7 @@ export type ShortDramaEdit = { status: "idle" | "running" | "failed"; task?: str
 
 export type ShortDramaEpisodeSlot = { number: number; title: string; synopsis?: string; script: string; analysis?: ShortDramaAnalysis; plan?: ShortDramaPlan; episode?: ShortDramaEpisode; edit?: ShortDramaEdit; createdAt: string };
 
-export type ShortDramaState = { locale?: string; analysis?: ShortDramaAnalysis; cast?: ShortDramaCast; episode?: ShortDramaEpisode; chat?: ShortDramaChat; edit?: ShortDramaEdit; plan?: ShortDramaPlan; more?: ShortDramaEpisodeSlot[] };
+export type ShortDramaState = { locale?: string; notice?: string; analysis?: ShortDramaAnalysis; cast?: ShortDramaCast; episode?: ShortDramaEpisode; chat?: ShortDramaChat; edit?: ShortDramaEdit; plan?: ShortDramaPlan; more?: ShortDramaEpisodeSlot[] };
 
 export type ShortDramaProject = ShortDramaProjectSummary & { scriptText: string; state?: ShortDramaState };
 
@@ -120,7 +120,7 @@ export function analyzeShortDramaProject(id: string) {
     return http.post<ShortDramaProject>(`/short-drama/projects/${encodeURIComponent(id)}/analyze`);
 }
 
-export function addShortDramaEpisode(id: string, input: { title?: string; script?: string; retry?: number }) {
+export function addShortDramaEpisode(id: string, input: { title?: string; script?: string; retry?: number; continue?: boolean }) {
     return http.post<ShortDramaProject>(`/short-drama/projects/${encodeURIComponent(id)}/episodes/add`, input);
 }
 

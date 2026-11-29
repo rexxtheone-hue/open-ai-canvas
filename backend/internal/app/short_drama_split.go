@@ -2,8 +2,6 @@ package app
 
 import (
 	"context"
-	"fmt"
-	"log/slog"
 	"strings"
 	"time"
 
@@ -63,40 +61,25 @@ func (s *Service) startShortDramaEpisodeRun(user *model.User, projectID string, 
 	}(*user)
 }
 
-// autoNextShortDramaEpisode 这一集分析好后，剧本还有剩就开下一集接着分析。
-func (s *Service) autoNextShortDramaEpisode(user *model.User, projectID, folder, source string, next int) {
+// shortDramaRestOfScript 是第 last 集之后、上传剧本还没做的部分（交给 agent 读，它判断是不是剧情）。
+func (s *Service) shortDramaRestOfScript(item *model.ShortDramaProject, state ShortDramaState, last int) (string, error) {
+	source := item.ScriptText
+	if last > 1 {
+		slot := state.slot(last)
+		if slot == nil || !slot.Rest {
+			return "", BadAuthRequest("上一集不是从上传的剧本接下来的，请贴上这一集的剧本")
+		}
+		source = slot.Script
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	raw, err := s.ReadSandboxFile(ctx, user, folder+"/script.txt", 4<<20)
+	raw, err := s.ReadSandboxFile(ctx, &model.User{ID: item.UserID}, shortDramaEpisodeFolder(item.ID, last)+"/script.txt", 4<<20)
 	if err != nil {
-		return
+		return "", BadAuthRequest("读不到上一集的剧本，请贴上这一集的剧本")
 	}
 	rest := shortDramaScriptRemainder(source, string(raw))
-	if len([]rune(rest)) < 120 {
-		return
+	if strings.TrimSpace(rest) == "" {
+		return "", BadAuthRequest("剧本已经做完了，后面没有可以拍的剧情。")
 	}
-	item, err := s.repo.ShortDramaProject(user.ID, projectID)
-	if err != nil || item == nil {
-		return
-	}
-	state := readShortDramaState(item)
-	if state.slot(next) != nil {
-		return
-	}
-	steps := make([]ShortDramaStep, len(shortDramaEpisodeSteps))
-	copy(steps, shortDramaEpisodeSteps)
-	for i := range steps {
-		steps[i].Status = "waiting"
-	}
-	steps[0].Status = "running"
-	state.More = append(state.More, &ShortDramaEpisodeSlot{
-		Number: next, Title: fmt.Sprintf("第 %d 集", next), Script: rest, Rest: true, CreatedAt: time.Now().UTC(),
-		Analysis: &ShortDramaAnalysis{Status: "running", Steps: steps, StartedAt: time.Now().UTC()},
-	})
-	if err := s.saveShortDramaState(item, state); err != nil {
-		slog.Warn("short drama auto episode save failed", "project", projectID, "episode", next, "error", err)
-		return
-	}
-	slog.Info("short drama auto episode", "project", projectID, "episode", next, "chars", len([]rune(rest)))
-	s.startShortDramaEpisodeRun(user, projectID, next)
+	return rest, nil
 }

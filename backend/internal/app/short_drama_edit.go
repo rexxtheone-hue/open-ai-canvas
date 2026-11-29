@@ -535,6 +535,14 @@ func (s *Service) StopShortDramaWork(userID, id string) (ShortDramaProjectView, 
 		}
 		putEpisodeView(&full, n, state)
 	}
+	// 第 2 集起的分析停了也要标出来，画面才不会一直显示分析中。
+	for _, slot := range full.More {
+		if slot != nil && slot.Analysis != nil && slot.Analysis.Status == "running" {
+			now := time.Now().UTC()
+			slot.Analysis.Status, slot.Analysis.Error, slot.Analysis.FinishedAt = "failed", "已停止", &now
+			changed = true
+		}
+	}
 	if changed {
 		if err := s.saveShortDramaState(item, full); err != nil {
 			return ShortDramaProjectView{}, err

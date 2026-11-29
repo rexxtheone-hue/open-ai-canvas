@@ -60,6 +60,8 @@ type ShortDramaState struct {
 	Plan     json.RawMessage     `json:"plan,omitempty"`
 	// Locale 是用户介面的语言（zh / en）：概要、简介、备注这些给用户看的字用这个语言写。
 	Locale string `json:"locale,omitempty"`
+	// Notice 是给用户看的一句提醒（例如剧本已经做完了）。
+	Notice string `json:"notice,omitempty"`
 	// LocalizedTo 是已写好的字最近一次翻成的语言；跟 Locale 不同就在背景再翻一次。
 	LocalizedTo string `json:"localizedTo,omitempty"`
 	// More 是第 2 集起的每一集。
@@ -426,6 +428,7 @@ func (s *Service) runShortDramaAnalysis(ctx context.Context, user *model.User, p
 	system := shortDramaPlanPromptV2(item, folder, saved.Stdout) + manual
 	finished, failMessage := s.shortDramaAgentLoop(ctx, user, projectID, shortDramaAgentRun{
 		Operation:   "short_drama_analysis",
+		StallRounds: 25,
 		System:      system,
 		First:       "Start at stage 1.",
 		Nudge:       "Nobody reads text here. Continue with the tools, and call finish once check.py plan prints OK.",
@@ -464,10 +467,6 @@ func (s *Service) runShortDramaAnalysis(ctx context.Context, user *model.User, p
 			item.Title = strings.TrimSpace(plan.Title)
 		}
 	})
-	// 剧本比一集长：照 Higgs 自动分集，把剩下的交给第 2 集。
-	if fresh, err := s.repo.ShortDramaProject(user.ID, projectID); err == nil && fresh != nil && len(readShortDramaState(fresh).More) == 0 {
-		s.autoNextShortDramaEpisode(user, projectID, folder, item.ScriptText, 2)
-	}
 }
 
 func (s *Service) runShortDramaTool(ctx context.Context, user *model.User, projectID string, episode int, name, arguments string) (string, bool) {
@@ -656,6 +655,10 @@ type shortDramaAgentRun struct {
 	OnFinish func(summary string)
 	// FinishCheck 在 agent 叫 finish 时跑；回非空字串就不让它结束，把字串当工具结果还给它。
 	FinishCheck func() string
+	// AllowNoStory：agent 读完判断这段没有可以拍的剧情时，finish 的 summary 写 NO_STORY 就能结束，不跑 FinishCheck。
+	AllowNoStory bool
+	// StallRounds 大于 0 时：连续这么多轮都没有 report_progress（没往下一步走），就停下回报，不再一直绕。
+	StallRounds int
 }
 
 // shortDramaDropOldImages 只留最后一则图片消息里的图，较早的图换成一行字，免得每一轮都重送。
@@ -717,9 +720,14 @@ func (s *Service) shortDramaAgentLoop(ctx context.Context, user *model.User, pro
 	}
 	messages := []map[string]interface{}{{"role": "user", "content": run.First}}
 	stream := true
+	lastProgress := 0
 	for round := 0; round < shortDramaAgentMaxRounds; round++ {
 		if ctx.Err() != nil {
 			return false, ""
+		}
+		if run.StallRounds > 0 && round-lastProgress >= run.StallRounds {
+			slog.Warn("short drama agent stalled", "project", projectID, "operation", run.Operation, "episode", run.Episode, "round", round)
+			return false, "这一部分一直找不到可以拍的剧情，已经停下。请确认剧本这里有场景和台词。"
 		}
 		shortDramaDropOldImages(messages)
 		callCtx, cancel := context.WithTimeout(ctx, shortDramaAgentCallTimeout)
@@ -759,7 +767,18 @@ func (s *Service) shortDramaAgentLoop(ctx context.Context, user *model.User, pro
 		finished := false
 		for _, call := range calls {
 			output, done := s.runShortDramaTool(ctx, user, projectID, run.Episode, call.Function.Name, call.Function.Arguments)
-			if done && run.FinishCheck != nil {
+			if call.Function.Name == "report_progress" && strings.HasPrefix(output, "ok") {
+				lastProgress = round
+			}
+			noStory := false
+			if done && run.AllowNoStory {
+				var fin struct {
+					Summary string `json:"summary"`
+				}
+				_ = json.Unmarshal([]byte(call.Function.Arguments), &fin)
+				noStory = strings.TrimSpace(fin.Summary) == "NO_STORY"
+			}
+			if done && run.FinishCheck != nil && !noStory {
 				if refused := run.FinishCheck(); refused != "" {
 					output, done = refused, false
 				}
