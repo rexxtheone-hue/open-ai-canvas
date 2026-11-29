@@ -197,6 +197,23 @@ func (s *Service) RecoverShortDramaRuns() {
 					changed = true
 				}
 			}
+			// 剪辑和排片段跑在后台，服务重启就停了：标成失败，按钮才不会一直灰着。
+			for _, n := range shortDramaEpisodeNumbers(state) {
+				view := episodeView(state, n)
+				touched := false
+				if view.Edit != nil && view.Edit.Status == "running" {
+					view.Edit.Status, view.Edit.Error = "failed", "服务重启，剪辑中断了，请重新剪辑"
+					touched = true
+				}
+				if view.Episode != nil && view.Episode.Status == "planning" {
+					view.Episode.Status, view.Episode.Error = "failed", "服务重启，排片段中断了，请重新排"
+					touched = true
+				}
+				if touched {
+					putEpisodeView(&state, n, view)
+					changed = true
+				}
+			}
 			if changed {
 				_ = s.saveShortDramaState(item, state)
 			}
