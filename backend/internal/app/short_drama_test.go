@@ -182,3 +182,30 @@ func TestShortDramaChannelBeforePrefersRunningHub(t *testing.T) {
 		t.Fatal("otherwise the lower sort order wins")
 	}
 }
+
+func TestShortDramaIntroducedCharacters(t *testing.T) {
+	state := ShortDramaState{
+		Plan: json.RawMessage(`{"characters":[{"id":"a","name":"Aisyah"},{"id":"w","name":"Wei Jie"}]}`),
+		More: []*ShortDramaEpisodeSlot{
+			{Number: 2, Plan: json.RawMessage(`{"characters":[{"id":"w","name":"Wei Jie"},{"id":"l","name":"Auntie Lim"}]}`)},
+			{Number: 3, Plan: json.RawMessage(`{"characters":[{"id":"x","name":"Encik Tan"}]}`)},
+		},
+	}
+	if got := shortDramaIntroducedCharacters(state, 1); len(got) != 0 {
+		t.Fatalf("ep1 = %v", got)
+	}
+	if got := strings.Join(shortDramaIntroducedCharacters(state, 2), ","); got != "Aisyah,Wei Jie" {
+		t.Fatalf("ep2 = %q", got)
+	}
+	if got := strings.Join(shortDramaIntroducedCharacters(state, 3), ","); got != "Aisyah,Wei Jie,Auntie Lim" {
+		t.Fatalf("ep3 = %q", got)
+	}
+}
+
+func TestShortDramaSubtitleLanguage(t *testing.T) {
+	for _, c := range [][3]string{{"ms", "en", "ms"}, {"", "en", "en"}, {"", "zh", "zh"}, {"fr", "", "zh"}} {
+		if got := shortDramaSubtitleLanguage(c[0], c[1]); got != c[2] {
+			t.Fatalf("%q %q = %q", c[0], c[1], got)
+		}
+	}
+}

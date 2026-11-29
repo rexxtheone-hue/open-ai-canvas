@@ -3269,9 +3269,17 @@
 }
 
 .sd-player-track {
-    height: 4px;
+    height: 16px;
     display: flex;
+    align-items: center;
     gap: 3px;
+    cursor: pointer;
+    touch-action: none;
+}
+
+.sd-player-track:hover > span,
+.sd-player-track:focus-visible > span {
+    height: 6px;
 }
 
 .sd-player-track > button,
@@ -4229,6 +4237,40 @@ button.sd-subtab:focus-visible {
     font-weight: 500;
     color: var(--sd-muted);
     white-space: nowrap;
+}
+
+.sd-sub-lang {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 2px 0;
+}
+
+.sd-sub-lang > span {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--sd-muted);
+    margin-right: 4px;
+}
+
+.sd-edit-menu .sd-sub-lang > button {
+    height: 28px;
+    padding: 0 12px;
+    border-radius: 999px;
+    border: 1px solid var(--sd-line);
+    background: transparent;
+    color: var(--sd-muted);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.sd-edit-menu .sd-sub-lang > button.is-on,
+.sd-edit-menu .sd-sub-lang > button.is-on:hover:not(:disabled) {
+    background: #fff;
+    border-color: #fff;
+    color: #111;
 }
 
 /* 角色声音 */

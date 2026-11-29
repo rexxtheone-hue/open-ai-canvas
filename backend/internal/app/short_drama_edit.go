@@ -101,6 +101,8 @@ type ShortDramaEditInput struct {
 	Film    string   `json:"film,omitempty"`
 	// Model 指定剪辑用的 agent 模型（模型名里含这段字，例如 deepseek、sonnet）；空的用默认。
 	Model string `json:"model,omitempty"`
+	// SubtitleLanguage 是字幕要用的语言（zh / en / ms）；空的跟用户介面语言。
+	SubtitleLanguage string `json:"subtitleLanguage,omitempty"`
 }
 
 // StartShortDramaEdit 开始剪辑、合成原片或打包导出。
@@ -149,7 +151,7 @@ func (s *Service) StartShortDramaEdit(ctx context.Context, user *model.User, id,
 		defer cancel()
 		shortDramaRuns.Store(shortDramaRunKey(item.ID, n)+":edit", cancel)
 		defer shortDramaRuns.Delete(shortDramaRunKey(item.ID, n) + ":edit")
-		s.runShortDramaEdit(ctx, &user, item.ID, n, baseURL, input.Task, kinds, firstNonEmptyString(strings.TrimSpace(input.Model), shortDramaEditDefaultModel))
+		s.runShortDramaEdit(ctx, &user, item.ID, n, baseURL, input.Task, kinds, firstNonEmptyString(strings.TrimSpace(input.Model), shortDramaEditDefaultModel), shortDramaSubtitleLanguage(strings.TrimSpace(input.SubtitleLanguage), readShortDramaState(item).Locale))
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			s.updateShortDramaEdit(item.ID, user.ID, n, func(state *ShortDramaState, _ *model.ShortDramaProject) {
 				if state.Edit.Status == "running" {
@@ -240,7 +242,11 @@ func (s *Service) shortDramaUploadFile(ctx context.Context, user *model.User, ba
 	return ticket.MediaID, nil
 }
 
-func shortDramaEditPrompt(folder string, kinds []string, language string) string {
+func shortDramaEditPrompt(folder string, kinds []string, language string, introduced []string) string {
+	known := ""
+	if len(introduced) > 0 {
+		known = "\nThese characters were already introduced in earlier episodes of this series: " + strings.Join(introduced, ", ") + ". Give them no name card in this episode; only a character new in this episode gets one.\n"
+	}
 	return fmt.Sprintf(`You are running inside OmniMuse Short Drama Studio, a web app. There is no chat: nobody reads your text and nobody answers questions. Work only through the tools.
 
 The user pressed "Run auto-edit" with these kinds: %[2]s.
@@ -254,12 +260,12 @@ Do these, in order, in as few tool calls as you can (batch shell steps into one 
 A. Read drama-work/excerpts/edit.txt and drama-work/cards/edit.md in one command, and look at every contact sheet page (drama-work/sheets/edit/pNN.jpg) with image_paths. For each name card, find the first close or medium shot where that character's face is clear and alone or in front: that is the card's moment, never a wide shot where they are small or behind someone.
 B. With montage: read drama-work/joins/edit.md and look at its strips, two or more per call.
 C. Write drama-work/edl/edit.py per the EDL reference. The studio's card design is fixed, do not design one: card_style = {"font": "Montserrat", "weight": 700} and nothing else; every name card dur=3, pos="low", align="right"; time captions pos="high" with their default look. Then in one command run it, edl_check.py and production.py validate. Fix and rerun until there are no errors; answer each warning in a note.
-D. With subtitles: subtitles=True in the EDL, then subs.py, and fix its words against the script lines.
+D. With subtitles: subtitles=True in the EDL, then in one command: python3 $S/subs.py drama-work/edl/edit.json && python3 ../subs_from_plan.py drama-work/edl/edit.json. The subtitles are the script's lines in the language the user chose, timed by the voice: never edit their words or times. Whenever the cut changes and subs.py runs again, run subs_from_plan.py right after it, before rendering.
 E. Render and QC in one background call (step 5 of the reference), then wait_background. Look at the QC pages; check each name card sits on that character's face. Fix and rerun only when something is wrong.
 G. With music only, once the clean edit has passed QC: score it as the Auto-edit reference's "The score" and the music reference say: the beat list (timeline.py), one cue per scene, the concept and the prompts. Make every cue in ONE generate_music call (it replaces check.py music / price / sent / fetch and generate_audio_batch: never run those); each cue's seconds is its span plus 2, and its prompt writes that length ("23 seconds long"). Then music.py takes edit, the music parts in the EDL with music_asked="Add music", edl_check.py, production.py validate, and in one background call: python3 "$HF_WORKFLOWS/short-drama/scripts/check.py" edited ../plan.json . && python3 $S/render.py drama-work/edl/edit.json --audio-only && python3 $S/qc_check.py edit --audio-only. Read the mix report; change a cue only where a measure shows a problem. Never generate a cue again unless its take is missing.
 F. Run production.py validate: every asked kind must print done. Then write %[1]s/web-result.json: {"plain": "%[1]s/episode.mp4", "edit": "<absolute path of the video validate prints: drama-work/out/edit/edit_music.mp4 with music, else drama-work/out/edit/edit_edit.mp4>", "seconds": <its length>} and call finish. finish is refused while an asked kind is not done.
 
-Every background command: start it with background true, then call wait_background with its status_path and log_path; never poll. Skip uploads, showing and the report: the web app does them.`, folder, strings.Join(kinds, ", "), language)
+Every background command: start it with background true, then call wait_background with its status_path and log_path; never poll. Skip uploads, showing and the report: the web app does them.`+known, folder, strings.Join(kinds, ", "), language)
 }
 
 // shortDramaEditReferences 是剪辑要用的说明书（Higgs 的 Auto-edit 和它指到的几份），一开始整份放进 system，缓存命中，不让 agent 一份份去读。
@@ -277,7 +283,7 @@ func (s *Service) shortDramaEditManual() (string, error) {
 	return b.String(), nil
 }
 
-func (s *Service) runShortDramaEdit(ctx context.Context, user *model.User, projectID string, n int, baseURL, task string, kinds []string, prefer string) {
+func (s *Service) runShortDramaEdit(ctx context.Context, user *model.User, projectID string, n int, baseURL, task string, kinds []string, prefer, subtitleLanguage string) {
 	fail := func(message string) {
 		s.updateShortDramaEdit(projectID, user.ID, n, func(state *ShortDramaState, _ *model.ShortDramaProject) {
 			state.Edit.Status, state.Edit.Error = "failed", message
@@ -386,21 +392,33 @@ func (s *Service) runShortDramaEdit(ctx context.Context, user *model.User, proje
 			fail("准备剪辑素材失败：" + err.Error())
 			return
 		}
+		if kindSet["subtitles"] {
+			plan, err := s.ReadSandboxFile(ctx, user, folder+"/plan.json", 4<<20)
+			if err != nil {
+				plan = state.Plan
+			}
+			if err := s.prepareShortDramaSubtitles(ctx, user, folder, plan, subtitleLanguage); err != nil {
+				fail("准备字幕失败：" + err.Error())
+				return
+			}
+		}
+		introduced := shortDramaIntroducedCharacters(readShortDramaState(item), n)
 		finished, failMessage := s.shortDramaAgentLoop(ctx, user, projectID, shortDramaAgentRun{
 			Operation: "short_drama_edit",
 			Episode:   n,
-			System:    shortDramaEditPrompt(folder, kinds, language) + manual,
+			System:    shortDramaEditPrompt(folder, kinds, language, introduced) + manual,
 			First:     "Start at step A.",
 			Nudge:     "Nobody reads text here. Continue with the tools, and call finish once web-result.json is written.",
 			Prefer:    prefer,
 			FinishCheck: func() string {
-				check := fmt.Sprintf(`cd %s/edit && export DRAMA_SKILL_SCRIPTS="$HF_WORKFLOWS/short-drama/scripts/editor" && python3 "$DRAMA_SKILL_SCRIPTS/production.py" validate production.json drama-work/edl/edit.json 2>&1 | tail -20; python3 -c 'import json;e=json.load(open("drama-work/edl/edit.json"));bad=[c.get("name") for c in e.get("cards",[]) if c.get("type")=="name" and (c.get("dur")!=3 or c.get("pos")!="low" or c.get("align")!="right")];s=e.get("card_style") or {};print("CARDS_OK" if not e.get("cards") or (s=={"font":"Montserrat","weight":700} and not bad) else "card design failed: card_style must be exactly {\"font\": \"Montserrat\", \"weight\": 700} and name cards dur=3 pos=low align=right, then render again")'; test -s ../web-result.json && echo RESULT_OK`, folder)
+				extra := shortDramaEditFinishExtra(kindSet["subtitles"], introduced)
+				check := fmt.Sprintf(`cd %s/edit && export DRAMA_SKILL_SCRIPTS="$HF_WORKFLOWS/short-drama/scripts/editor" && python3 "$DRAMA_SKILL_SCRIPTS/production.py" validate production.json drama-work/edl/edit.json 2>&1 | tail -20; python3 -c 'import json;e=json.load(open("drama-work/edl/edit.json"));bad=[c.get("name") for c in e.get("cards",[]) if c.get("type")=="name" and (c.get("dur")!=3 or c.get("pos")!="low" or c.get("align")!="right")];s=e.get("card_style") or {};print("CARDS_OK" if not e.get("cards") or (s=={"font":"Montserrat","weight":700} and not bad) else "card design failed: card_style must be exactly {\"font\": \"Montserrat\", \"weight\": 700} and name cards dur=3 pos=low align=right, then render again")'; test -s ../web-result.json && echo RESULT_OK; %s`, folder, extra)
 				out, err := s.SandboxExec(ctx, user, SandboxExecInput{Command: check, TimeoutSeconds: 60})
 				if err != nil {
 					return ""
 				}
 				text := out.Stdout + out.Stderr
-				if strings.Contains(strings.ToLower(text), "failed") || !strings.Contains(text, "RESULT_OK") || !strings.Contains(text, "CARDS_OK") {
+				if strings.Contains(strings.ToLower(text), "failed") || !strings.Contains(text, "RESULT_OK") || !strings.Contains(text, "CARDS_OK") || !strings.Contains(text, "EXTRA_OK") {
 					return "finish refused: every asked kind must be done and web-result.json written. production.py validate says:\n" + firstRunes(text, 1500)
 				}
 				return ""

@@ -156,7 +156,7 @@ export function decideShortDramaChat(id: string, action: string, approve: boolea
     return http.post<ShortDramaProject>(`/short-drama/projects/${encodeURIComponent(id)}/chat/decide`, { action, approve });
 }
 
-export function startShortDramaEdit(id: string, input: { episode?: number; task: "edit" | "original" | "export" | "select"; kinds?: string[]; film?: string }) {
+export function startShortDramaEdit(id: string, input: { episode?: number; task: "edit" | "original" | "export" | "select"; kinds?: string[]; film?: string; subtitleLanguage?: string }) {
     return http.post<ShortDramaProject>(`/short-drama/projects/${encodeURIComponent(id)}/edit`, input);
 }
 

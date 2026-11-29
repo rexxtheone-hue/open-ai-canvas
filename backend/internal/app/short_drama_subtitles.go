@@ -1,0 +1,355 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+
+	"yingce/backend/internal/model"
+)
+
+// 字幕照剧本：每段讲哪几句、在第几秒，排片段时就写在 plan.json 的 clips[].audio 里。
+// 字幕的字直接用这些台词（不是目标语言的先翻好），Whisper 只拿来把开始和结束对准真的声音。
+
+var shortDramaSubtitleLanguages = map[string]string{"zh": "Simplified Chinese", "en": "English", "ms": "Malay (Bahasa Melayu)"}
+
+func shortDramaSubtitleLanguage(code, locale string) string {
+	if _, ok := shortDramaSubtitleLanguages[code]; ok {
+		return code
+	}
+	if locale == "en" {
+		return "en"
+	}
+	return "zh"
+}
+
+// shortDramaPlanLines 是 plan.json 里每句要讲出来的台词，key 是「段:第几句」。
+func shortDramaPlanLines(plan json.RawMessage) ([]string, map[string]string) {
+	var p struct {
+		Clips []struct {
+			N     int `json:"n"`
+			Audio []struct {
+				Text string `json:"text"`
+			} `json:"audio"`
+		} `json:"clips"`
+	}
+	keys, lines := []string{}, map[string]string{}
+	if json.Unmarshal(plan, &p) != nil {
+		return keys, lines
+	}
+	for _, clip := range p.Clips {
+		for i, line := range clip.Audio {
+			text := strings.TrimSpace(line.Text)
+			if text == "" {
+				continue
+			}
+			key := fmt.Sprintf("%d:%d", clip.N, i)
+			keys = append(keys, key)
+			lines[key] = text
+		}
+	}
+	return keys, lines
+}
+
+// translateShortDramaLines 把不是目标语言的台词翻成目标语言（一次 Haiku 调用）；已经是目标语言的照原样。
+func (s *Service) translateShortDramaLines(ctx context.Context, user *model.User, lines map[string]string, target string) (map[string]string, error) {
+	if len(lines) == 0 {
+		return lines, nil
+	}
+	channel, channelModel, err := s.shortDramaPreferredModel("haiku-5.5")
+	if err != nil {
+		channel, channelModel, err = s.shortDramaAgentModel()
+	}
+	if err != nil {
+		return nil, err
+	}
+	config, err := s.resolveProviderConfig(providerConfig{ChannelID: channel.ID, ChannelModelKey: channelModel.ModelKey})
+	if err != nil {
+		return nil, err
+	}
+	callCtx := context.WithValue(ctx, providerAnalyticsKey{}, providerAnalyticsContext{
+		Service: s, Billing: s.taskBilling(), UserID: user.ID, ChannelID: channel.ID, Capability: "text",
+		Operation: "short_drama_edit", Model: channelModel.ModelKey, ProxyURL: channel.ProxyURL,
+	})
+	callCtx = withProtocolRegistry(callCtx, s.protocolRegistry())
+	language := shortDramaSubtitleLanguages[target]
+	system := `You write film subtitles. The user sends a JSON object of spoken lines from one short drama episode. Answer with one JSON object only, no other text, with the same keys: each value is that line as a subtitle in ` + language + `. A line already fully in ` + language + ` stays exactly as written. Any other line, or any words in it from another language, is translated so the whole subtitle reads naturally in ` + language + `, keeping the meaning, the tone and the punctuation style of a subtitle. Names of people and places stay as they are; a food or place word that viewers of ` + language + ` know by its local name (for example sambal, nasi lemak) may stay. Keep each subtitle about as short as the line.`
+	raw, _ := json.Marshal(lines)
+	stream := true
+	canonical := &canonicalAgentRequest{Messages: []map[string]interface{}{{"role": "user", "content": string(raw)}}, ToolChoice: "auto", SystemPrompt: system}
+	result, err := runAgentToolTask(callCtx, canvasGenerationInput{Mode: "text", Config: config, Metadata: map[string]interface{}{}, AgentRequests: &agentToolRequests{Canonical: canonical}, TextOptions: canvasTextOptions{Stream: &stream, MaxOutputTokens: 4000}})
+	if err != nil {
+		return nil, err
+	}
+	text, _ := result["text"].(string)
+	start, end := strings.Index(text, "{"), strings.LastIndex(text, "}")
+	if start < 0 || end <= start {
+		return nil, fmt.Errorf("字幕翻译不是 JSON")
+	}
+	out := map[string]string{}
+	if err := json.Unmarshal([]byte(text[start:end+1]), &out); err != nil {
+		return nil, fmt.Errorf("字幕翻译读不懂")
+	}
+	for key, value := range lines {
+		if strings.TrimSpace(out[key]) == "" {
+			out[key] = value
+		}
+	}
+	return out, nil
+}
+
+// shortDramaIntroducedCharacters 是第 n 集之前各集已经出现过的角色名字（这些人第 n 集不再打名字字卡）。
+func shortDramaIntroducedCharacters(state ShortDramaState, n int) []string {
+	if n <= 1 {
+		return nil
+	}
+	plans := []json.RawMessage{state.Plan}
+	for _, slot := range state.More {
+		if slot != nil && slot.Number < n {
+			plans = append(plans, slot.Plan)
+		}
+	}
+	names := []string{}
+	for _, raw := range plans {
+		var p struct {
+			Characters []map[string]any `json:"characters"`
+		}
+		if json.Unmarshal(raw, &p) != nil {
+			continue
+		}
+		for _, c := range p.Characters {
+			if name := strings.TrimSpace(planString(c["name"])); name != "" && !containsString(names, name) {
+				names = append(names, name)
+			}
+		}
+	}
+	return names
+}
+
+// shortDramaEditFinishExtra 是剪辑结束前多检查的两件事：字幕是照剧本做的、前几集出现过的角色没有名字字卡。印 EXTRA_OK 才算过。
+func shortDramaEditFinishExtra(subtitles bool, introduced []string) string {
+	lower := []string{}
+	for _, name := range introduced {
+		lower = append(lower, strings.ToLower(name))
+	}
+	names, _ := json.Marshal(lower)
+	check := "False"
+	if subtitles {
+		check = "True"
+	}
+	script := `import json,os,sys
+ok=True
+if ` + check + `:
+    p='drama-work/subtitles/edit.json'
+    s=json.load(open(p)) if os.path.exists(p) else {}
+    if s.get('source')!='plan':
+        print('subtitles failed: they are not the script lines: run python3 ../subs_from_plan.py drama-work/edl/edit.json, then render again'); ok=False
+names=json.loads(sys.argv[1])
+e=json.load(open('drama-work/edl/edit.json'))
+bad=[c.get('name') for c in e.get('cards') or [] if c.get('type')=='name' and str(c.get('name') or '').strip().lower() in names]
+if bad:
+    print('name cards failed: %s were introduced in earlier episodes: remove their name cards, then render again' % ', '.join(map(str,bad))); ok=False
+print('EXTRA_OK' if ok else '')`
+	return "python3 -c " + shellQuote(script) + " " + shellQuote(string(names))
+}
+
+// prepareShortDramaSubtitles 在剪辑开始前写好 subs.lines.json（目标语言的每句台词）和 subs_from_plan.py。
+func (s *Service) prepareShortDramaSubtitles(ctx context.Context, user *model.User, folder string, plan json.RawMessage, target string) error {
+	_, lines := shortDramaPlanLines(plan)
+	translated, err := s.translateShortDramaLines(ctx, user, lines, target)
+	if err != nil {
+		translated = lines
+	}
+	raw, _ := json.Marshal(map[string]any{"lang": target, "lines": translated})
+	if err := s.writeSandboxText(ctx, user, folder+"/subs.lines.json", string(raw)); err != nil {
+		return err
+	}
+	return s.writeSandboxText(ctx, user, folder+"/subs_from_plan.py", shortDramaPlanSubsScript)
+}
+
+// shortDramaPlanSubsScript 在 subs.py 之后跑（在 edit/ 里）：照 plan.json 的台词和时间重写 drama-work/subtitles/edit.json。
+const shortDramaPlanSubsScript = `"""Subtitles from the plan: every spoken line of plan.json clips[].audio, in the chosen language (../subs.lines.json).
+Each line is timed by the voice: the script's letters of the clip are matched in order to the letters Whisper heard
+(drama-work/transcripts/<run>/<clip>.json), a line runs from its first matched letter to its last; a line Whisper missed
+keeps its planned window, moved by how late or early the clip's other lines came. Then the clip's seconds go onto the cut.
+Run after subs.py, from the edit folder: python3 ../subs_from_plan.py drama-work/edl/edit.json"""
+import difflib, json, os, re, statistics, sys, unicodedata
+sys.path.insert(0, os.environ["DRAMA_SKILL_SCRIPTS"])
+import dramaenv as E
+import subs as SB
+import timeline as R
+
+edl = json.load(open(sys.argv[1]))
+run = edl["run"]
+plan = json.load(open("../plan.json"))
+chosen = json.load(open("../subs.lines.json"))
+texts = chosen.get("lines") or {}
+cjk = chosen.get("lang") == "zh"
+segs, total_f = R.resolve_timeline(edl)
+fps = R.FPS
+total = total_f / fps
+path = E.path("subtitles", run + ".json")
+built = json.load(open(path)) if os.path.exists(path) else {"run": run, "cut": SB.cut_key(segs), "events": []}
+
+
+def letters(text):
+    """the letters a line is said with: lower-case letters, digits and CJK characters, nothing else"""
+    return [ch for ch in unicodedata.normalize("NFKC", text).lower() if ch.isalnum()]
+
+
+def heard_letters(clip):
+    out = []
+    p = E.path("transcripts", run, clip + ".json")
+    if not os.path.exists(p):
+        return out
+    for seg in json.load(open(p)).get("segments") or []:
+        for w in seg.get("words") or []:
+            chars = letters(w.get("w") or "")
+            s, e = float(w.get("s", 0)), float(w.get("e", 0))
+            for k, ch in enumerate(chars):
+                out.append((ch, s + (e - s) * k / max(len(chars), 1), s + (e - s) * (k + 1) / max(len(chars), 1)))
+    return out
+
+
+def timed_lines(clip):
+    """[(line index, start, end)] in the clip's own seconds"""
+    lines = clip.get("audio") or []
+    said, owner = [], []
+    for i, line in enumerate(lines):
+        chars = letters(line.get("text") or "")
+        said += chars
+        owner += [i] * len(chars)
+    heard = heard_letters("c%d" % clip.get("n"))
+    got = {}
+    if said and heard:
+        sm = difflib.SequenceMatcher(None, said, [h[0] for h in heard], autojunk=False)
+        for a, b, size in sm.get_matching_blocks():
+            for k in range(size):
+                got.setdefault(owner[a + k], []).append(heard[b + k])
+    anchored, shifts = {}, []
+    for i, line in enumerate(lines):
+        hits = got.get(i) or []
+        need = max(2, len(letters(line.get("text") or "")) // 5)
+        if len(hits) >= need:
+            hits.sort(key=lambda h: h[1])
+            groups, cur = [], [hits[0]]
+            for h in hits[1:]:
+                if h[1] - cur[-1][2] > 1.0:
+                    groups.append(cur)
+                    cur = []
+                cur.append(h)
+            groups.append(cur)
+            best = max(groups, key=len)
+            if len(best) >= need:
+                anchored[i] = (best[0][1], best[-1][2])
+        if i in anchored:
+            if line.get("from") is not None:
+                shifts.append(anchored[i][0] - float(line["from"]))
+    shift = statistics.median(shifts) if shifts else 0.0
+    out, floor = [], 0.0
+    for i, line in enumerate(lines):
+        if line.get("from") is None or line.get("to") is None:
+            continue
+        a, b = anchored.get(i, (float(line["from"]) + shift, float(line["to"]) + shift))
+        a = max(a, floor)
+        said_letters = letters(line.get("text") or "")
+        rate = 5.0 if any(ord(ch) > 0x2E80 for ch in said_letters) else 15.0
+        b = max(b + 0.25, a + max(1.0, len(said_letters) / rate))
+        out.append((i, a, b))
+        floor = a + 0.3
+    return out
+
+
+def to_cut(clip, t):
+    """a clip second -> the cut's second, or None where the cut leaves it out"""
+    f = t * fps
+    for s in segs:
+        if s.get("clip") != clip or s.get("src") is None:
+            continue
+        if s["fin"] <= f < s["fout"]:
+            return (s["t0f"] + (f - s["fin"]) / s.get("speed", 1.0)) / fps
+    return None
+
+
+def window(clip, a, b):
+    kept = [x for x in (to_cut(clip, a + (b - a) * k / 20) for k in range(21)) if x is not None]
+    return (min(kept), max(kept)) if kept else None
+
+
+def units(text):
+    """a CJK character or a whole Latin word (with what sticks to it) at a time, never cut inside a word"""
+    return re.findall(r"[A-Za-z0-9À-ɏ'’\-]+[^\sA-Za-z0-9À-ɏ]*|\S", text)
+
+
+def width(u):
+    return sum(0.55 if ch.isascii() else 1.0 for ch in u)
+
+
+def pieces(text):
+    """one subtitle's text cut into readable pieces: CJK about 16 wide, ending on punctuation where it can; others by
+    sentence while two wrapped lines cannot hold it"""
+    if cjk:
+        parts, cur, w = [], "", 0.0
+        for u in units(text):
+            sep = " " if cur and (u[0].isascii() and u[0].isalnum() or cur[-1].isascii() and cur[-1] not in " ") else ""
+            if cur and w + width(u) > 16:
+                parts.append(cur)
+                cur, w, sep = "", 0.0, ""
+            cur += sep + u
+            w += width(u)
+            if u[-1] in "，。？！；：,.?!" and w >= 10:
+                parts.append(cur)
+                cur, w = "", 0.0
+        if cur.strip():
+            parts.append(cur)
+        return [p.strip() for p in parts if p.strip()]
+    if len(text) <= 2 * SB.MAXC:
+        return [text]
+    out, cur = [], ""
+    for sentence in re.split(r"(?<=[.?!])\s+", text):
+        if cur and len(cur) + 1 + len(sentence) > 2 * SB.MAXC:
+            out.append(cur)
+            cur = sentence
+        else:
+            cur = (cur + " " + sentence).strip()
+    if cur:
+        out.append(cur)
+    return out
+
+
+events = []
+for clip in plan.get("clips") or []:
+    cid = "c%d" % clip.get("n")
+    audio = clip.get("audio") or []
+    for i, a, b in timed_lines(clip):
+        line = audio[i]
+        text = (texts.get("%d:%d" % (clip.get("n"), i)) or line.get("text") or "").strip()
+        span = window(cid, a, b) if text else None
+        if not span:
+            continue
+        start, end = span
+        end = max(end, start + 1.0)
+        parts = pieces(text)
+        weight = sum(width(p) for p in parts) or 1
+        t = start
+        for p in parts:
+            d = (end - start) * width(p) / weight
+            events.append({"start": round(t, 3), "end": round(t + d, 3), "text": p, "who": line.get("who"),
+                           "lines": [p] if cjk else SB.wrap(p)})
+            t += d
+
+events.sort(key=lambda e: e["start"])
+for a, b in zip(events, events[1:]):
+    if a["end"] > b["start"] - 0.07:
+        a["end"] = max(a["start"] + 0.3, b["start"] - 0.07)
+events = [e for e in events if e["start"] < total and e["end"] - e["start"] >= 0.3]
+for k, e in enumerate(events, 1):
+    e["end"] = min(e["end"], total)
+    e["i"] = k
+built["events"] = events
+built["source"] = "plan"
+json.dump(built, open(path, "w"), ensure_ascii=False, indent=1)
+SB.write_srt(events, path[:-5] + ".srt")
+print("PLAN_SUBS %d lines (%s)" % (len(events), chosen.get("lang")))
+`

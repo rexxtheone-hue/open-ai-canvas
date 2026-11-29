@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { App } from "antd";
 
 import {
@@ -14,7 +14,7 @@ import {
     type ShortDramaPlan,
     type ShortDramaProject,
 } from "@/services/api/short-drama";
-import { translateKnownText } from "@/lib/i18n/runtime";
+import { currentLocale, translateKnownText } from "@/lib/i18n/runtime";
 import { Captions, Check, Music, Scissors, TextSize, ChevronDown, ChevronRight, Copy, Download, Loader2, Maximize2, Play, RefreshCw, Crop, Sparkles, Video, Volume2, X } from "../studio-icons";
 import type { ShortDramaChatTarget } from "./short-drama-agent";
 
@@ -102,9 +102,18 @@ function Dropdown({ label, value, options, onChange, className }: { label: React
     );
 }
 
+const SUBTITLE_LANGUAGES = [
+    { id: "zh", label: "中文" },
+    { id: "en", label: "English" },
+    { id: "ms", label: "Bahasa Melayu" },
+];
+
 /** 整集播放器（一段接一段地播，像一整集），右栏有片段、角色与场景、Auto-edit 和下载。 */
 function EpisodePlayer({
     project,
+    number,
+    seriesTitle,
+    episodeCount,
     clips,
     films,
     selectedFilm,
@@ -116,11 +125,14 @@ function EpisodePlayer({
     onClose,
 }: {
     project: ShortDramaProject;
+    number: number;
+    seriesTitle: string;
+    episodeCount: number;
     clips: ShortDramaClip[];
     films: ShortDramaFilm[];
     selectedFilm: string;
     onSelectFilm: (id: string) => void;
-    onAutoEdit: (kinds: string[]) => void;
+    onAutoEdit: (kinds: string[], subtitleLanguage: string) => void;
     onDownload: () => void;
     editing: boolean;
     openMenu?: boolean;
@@ -135,7 +147,9 @@ function EpisodePlayer({
     const musicQuote = project.state?.episode?.musicQuote || 0;
     const [kinds, setKinds] = useState<string[]>(["montage", "screen_text", "subtitles", "music"]);
     const [showAll, setShowAll] = useState(false);
+    const [subtitleLanguage, setSubtitleLanguage] = useState<string>(currentLocale === "en" ? "en" : "zh");
     const videoRef = useRef<HTMLVideoElement>(null);
+    const pendingSeek = useRef<number | null>(null);
     const total = film?.seconds || playable.reduce((sum, clip) => sum + clip.seconds, 0);
     const before = film ? 0 : playable.slice(0, index).reduce((sum, clip) => sum + clip.seconds, 0);
     const current = playable[index];
@@ -155,6 +169,31 @@ function EpisodePlayer({
         return () => window.removeEventListener("keydown", close);
     }, [onClose]);
 
+    const seek = (event: ReactPointerEvent<HTMLDivElement>) => {
+        const rect = event.currentTarget.getBoundingClientRect();
+        const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / Math.max(1, rect.width)));
+        const video = videoRef.current;
+        if (!video) return;
+        if (film) {
+            video.currentTime = ratio * (Number.isFinite(video.duration) && video.duration > 0 ? video.duration : total);
+            setTime(video.currentTime);
+            return;
+        }
+        let target = ratio * total;
+        let i = 0;
+        while (i < playable.length - 1 && target >= playable[i].seconds) {
+            target -= playable[i].seconds;
+            i++;
+        }
+        if (i === index) {
+            video.currentTime = target;
+            setTime(target);
+        } else {
+            pendingSeek.current = target;
+            setIndex(i);
+        }
+    };
+
     if (!src) return null;
     return (
         <div className="sd-player" role="dialog" aria-modal="true" aria-label="整集播放">
@@ -167,20 +206,39 @@ function EpisodePlayer({
                     onPlay={() => setPaused(false)}
                     onPause={() => setPaused(true)}
                     onTimeUpdate={(event) => setTime(event.currentTarget.currentTime)}
+                    onLoadedMetadata={(event) => {
+                        if (pendingSeek.current !== null) {
+                            event.currentTarget.currentTime = pendingSeek.current;
+                            pendingSeek.current = null;
+                        }
+                    }}
                     onEnded={() => (!film && index + 1 < playable.length ? setIndex(index + 1) : setPaused(true))}
                     onClick={(event) => (event.currentTarget.paused ? void event.currentTarget.play() : event.currentTarget.pause())}
                 />
                 <div className="sd-player-bar">
-                    <div className="sd-player-track">
+                    <div
+                        className="sd-player-track"
+                        role="slider"
+                        aria-label="进度"
+                        aria-valuemin={0}
+                        aria-valuemax={Math.round(total)}
+                        aria-valuenow={Math.round(before + time)}
+                        tabIndex={0}
+                        onPointerDown={(event) => {
+                            event.currentTarget.setPointerCapture(event.pointerId);
+                            seek(event);
+                        }}
+                        onPointerMove={(event) => event.buttons === 1 && seek(event)}
+                    >
                         {film ? (
                             <span style={{ flex: 1 }}>
                                 <i style={{ width: `${Math.min(100, (time / Math.max(1, total)) * 100)}%` }} />
                             </span>
                         ) : (
                             playable.map((clip, i) => (
-                                <button key={clip.n} type="button" style={{ flex: clip.seconds }} aria-label={`第 ${clip.n} 段`} onClick={() => setIndex(i)}>
+                                <span key={clip.n} style={{ flex: clip.seconds }}>
                                     <i style={{ width: i < index ? "100%" : i === index ? `${Math.min(100, (time / clip.seconds) * 100)}%` : "0%" }} />
-                                </button>
+                                </span>
                             ))
                         )}
                     </div>
@@ -212,8 +270,8 @@ function EpisodePlayer({
             <aside className="sd-player-side">
                 <header>
                     <div>
-                        <strong>{project.title}</strong>
-                        <small>1 集</small>
+                        <strong>{seriesTitle}</strong>
+                        <small>{episodeCount} 集</small>
                     </div>
                     <button type="button" className="sd-round-btn" aria-label="关闭" onClick={onClose}>
                         <X aria-hidden />
@@ -221,8 +279,8 @@ function EpisodePlayer({
                 </header>
                 <div className="sd-player-scroll">
                     <div className="sd-player-ep">
-                        <small>第 1 集</small>
-                        <strong>{project.state?.episode?.title || project.title}</strong>
+                        <small>第 {number} 集</small>
+                        <strong>{number > 1 ? project.title : project.state?.episode?.title || project.title}</strong>
                     </div>
                     {films.length ? (
                         <section>
@@ -300,6 +358,16 @@ function EpisodePlayer({
                                     </button>
                                 );
                             })}
+                            {kinds.includes("subtitles") ? (
+                                <div className="sd-sub-lang" role="radiogroup" aria-label="字幕语言">
+                                    <span>字幕语言</span>
+                                    {SUBTITLE_LANGUAGES.map((item) => (
+                                        <button key={item.id} type="button" role="radio" aria-checked={subtitleLanguage === item.id} className={subtitleLanguage === item.id ? "is-on" : undefined} onClick={() => setSubtitleLanguage(item.id)}>
+                                            {item.label}
+                                        </button>
+                                    ))}
+                                </div>
+                            ) : null}
                         </div>
                     ) : null}
                     <button
@@ -312,7 +380,7 @@ function EpisodePlayer({
                                 return;
                             }
                             setMenu(false);
-                            onAutoEdit(kinds);
+                            onAutoEdit(kinds, subtitleLanguage);
                         }}
                     >
                         {editing ? <Loader2 className="sd-spin" aria-hidden /> : <Sparkles aria-hidden />}
@@ -321,7 +389,7 @@ function EpisodePlayer({
                     </button>
                     <button type="button" className="sd-btn is-dark is-block" disabled={editing} onClick={onDownload}>
                         <Download aria-hidden />
-                        下载第 1 集
+                        下载第 {number} 集
                     </button>
                 </footer>
             </aside>
@@ -819,11 +887,14 @@ function EpisodeView({
     const player = playing ? (
                 <EpisodePlayer
                     project={project}
+                    number={number}
+                    seriesTitle={fullProject.title}
+                    episodeCount={1 + (fullProject.state?.more?.length || 0)}
                     clips={clips}
                     films={films}
                     selectedFilm={edit?.selected || ""}
                     onSelectFilm={(film) => void runEdit({ task: "select", film })}
-                    onAutoEdit={(kinds) => void runEdit({ task: "edit", kinds })}
+                    onAutoEdit={(kinds, subtitleLanguage) => void runEdit({ task: "edit", kinds, subtitleLanguage })}
                     onDownload={download}
                     editing={editing}
                     openMenu={playing === "edit"}
