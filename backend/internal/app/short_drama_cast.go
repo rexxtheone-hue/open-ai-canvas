@@ -50,6 +50,8 @@ type ShortDramaCastEntity struct {
 	Outfit      *ShortDramaGen `json:"outfit,omitempty"`
 	Sheet       *ShortDramaGen `json:"sheet,omitempty"`
 	Image       *ShortDramaGen `json:"image,omitempty"`
+	// Voice 是角色的声音（整部剧共用，做一次就好）。
+	Voice *ShortDramaVoice `json:"voice,omitempty"`
 }
 
 type ShortDramaCast struct {
@@ -246,8 +248,9 @@ func shortDramaCastFromPlan(raw []byte, style string) ([]ShortDramaCastEntity, e
 
 type ShortDramaCastAction struct {
 	Entity   string `json:"entity"`
-	Action   string `json:"action"` // faces / pick / sheet / image / all
+	Action   string `json:"action"` // faces / pick / sheet / image / all / voices / voice / voice_import
 	Resource string `json:"resource,omitempty"`
+	VoiceID  string `json:"voiceId,omitempty"`
 }
 
 func castPromptOf(entity *ShortDramaCastEntity, key string) string {
@@ -285,6 +288,43 @@ func (s *Service) ShortDramaCastAct(ctx context.Context, user *model.User, id st
 	state := readShortDramaState(item)
 	if state.Cast == nil || state.Cast.Status != "ready" {
 		return ShortDramaProjectView{}, BadAuthRequest("角色和场景还在准备中")
+	}
+	switch action.Action {
+	case "voices":
+		if err := s.StartShortDramaVoices(ctx, user, item, action.Entity); err != nil {
+			return ShortDramaProjectView{}, err
+		}
+		return s.ShortDramaProjectLive(ctx, user, item.ID)
+	case "voice":
+		if err := s.PickShortDramaVoice(ctx, user, item, action.Entity, strings.TrimSpace(action.VoiceID)); err != nil {
+			return ShortDramaProjectView{}, err
+		}
+		return s.ShortDramaProjectLive(ctx, user, item.ID)
+	case "voice_import":
+		// 已经设计好的声音（例如测试时做的）直接放进候选，不用重新设计。
+		voiceID := strings.TrimSpace(action.VoiceID)
+		if voiceID == "" {
+			return ShortDramaProjectView{}, BadAuthRequest("请给声音 ID")
+		}
+		imported := false
+		for i := range state.Cast.Entities {
+			entity := &state.Cast.Entities[i]
+			if entity.ID != action.Entity || entity.Kind != "character" {
+				continue
+			}
+			if entity.Voice == nil {
+				entity.Voice = &ShortDramaVoice{}
+			}
+			entity.Voice.Candidates = append(entity.Voice.Candidates, ShortDramaVoiceCandidate{Status: "ready", VoiceID: voiceID, Preview: strings.TrimSpace(action.Resource)})
+			imported = true
+		}
+		if !imported {
+			return ShortDramaProjectView{}, BadAuthRequest("找不到这个角色")
+		}
+		if err := s.saveShortDramaState(item, state); err != nil {
+			return ShortDramaProjectView{}, err
+		}
+		return s.ShortDramaProjectLive(ctx, user, item.ID)
 	}
 	targets := []int{}
 	for i := range state.Cast.Entities {
@@ -543,6 +583,16 @@ func (s *Service) signShortDramaState(user *model.User, item *model.ShortDramaPr
 			e := &state.Cast.Entities[i]
 			for _, gen := range []*ShortDramaGen{e.Face, e.Outfit, e.Sheet, e.Image} {
 				sign(gen)
+			}
+			if e.Voice != nil {
+				for c := range e.Voice.Candidates {
+					if e.Voice.Candidates[c].Preview != "" {
+						e.Voice.Candidates[c].PreviewURL = s.shortDramaResourceURL(user.ID, e.Voice.Candidates[c].Preview)
+					}
+				}
+				if e.Voice.Sample != "" {
+					e.Voice.SampleURL = s.shortDramaResourceURL(user.ID, e.Voice.Sample)
+				}
 			}
 		}
 	}

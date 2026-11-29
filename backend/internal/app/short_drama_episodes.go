@@ -579,7 +579,7 @@ func (s *Service) ShortDramaEpisodeAct(ctx context.Context, user *model.User, id
 					clip.TakeResources = append(clip.TakeResources, clip.Take.Resources[0])
 				}
 				clip.Extra = nil
-				s.submitShortDramaLink(ctx, user, shortDramaEpisodeFolder(item.ID, n), state.Episode, clip)
+				s.submitShortDramaLink(ctx, user, shortDramaEpisodeFolder(item.ID, n), state, clip)
 				continue
 			}
 			if clip.Take != nil && len(clip.Take.Resources) > 0 {
@@ -587,7 +587,7 @@ func (s *Service) ShortDramaEpisodeAct(ctx context.Context, user *model.User, id
 			}
 			items := []WorkflowBatchItem{}
 			for k := 0; k < state.Episode.Settings.Count; k++ {
-				items = append(items, WorkflowBatchItem{Index: clip.N*10 + k, Params: shortDramaClipParams(clip.Params, state.Episode.Settings)})
+				items = append(items, WorkflowBatchItem{Index: clip.N*10 + k, Params: withShortDramaVoices(shortDramaClipParams(clip.Params, state.Episode.Settings), state, clip.N)})
 			}
 			jobs := s.SubmitWorkflowBatch(ctx, user, "video", items)
 			clip.Extra = nil

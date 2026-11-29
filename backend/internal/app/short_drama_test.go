@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -131,5 +132,35 @@ func TestShortDramaScriptRemainder(t *testing.T) {
 	}
 	if got := shortDramaScriptRemainder(source, "not in it"); got != "" {
 		t.Fatalf("unknown episode, rest = %q", got)
+	}
+}
+
+func TestWithShortDramaVoices(t *testing.T) {
+	plan := `{"characters":[{"id":"mei","voice":"a woman's voice of about 27, warm"},{"id":"dar","voice":"a man's voice of about 30, smooth"},{"id":"tan","voice":"a man's voice of about 55, gruff"}],
+	"clips":[{"n":1,"audio":[{"who":"mei"},{"who":"dar"},{"who":"mei"},{"who":"tan"}]},{"n":2,"audio":[]}]}`
+	state := ShortDramaState{Plan: json.RawMessage(plan), Cast: &ShortDramaCast{Entities: []ShortDramaCastEntity{
+		{ID: "mei", Kind: "character", Voice: &ShortDramaVoice{Sample: "res-mei", SampleStatus: "ready", SampleSeconds: 7}},
+		{ID: "dar", Kind: "character", Voice: &ShortDramaVoice{Sample: "res-dar", SampleStatus: "ready", SampleSeconds: 6.5}},
+		{ID: "tan", Kind: "character", Voice: &ShortDramaVoice{Sample: "res-tan", SampleStatus: "ready", SampleSeconds: 5}},
+	}}}
+	prompt := "S1 (0.5-2.0s) Mei to Dar, a woman's voice of about 27, warm, calm: \"Hi.\"\nS2 (2.2-3.0s) Dar to Mei, a man's voice of about 30, smooth, cold: \"No.\"\nS3 (3.2-4.0s) Tan to Dar, a man's voice of about 55, gruff, angry: \"Go.\""
+	params := map[string]any{"prompt": prompt, "medias": []any{map[string]any{"value": "img1", "role": "image_references"}}}
+	out := withShortDramaVoices(params, state, 1)
+	got := out["prompt"].(string)
+	if !strings.Contains(got, "in the voice of audio 1, a woman's voice of about 27") || !strings.Contains(got, "in the voice of audio 2, a man's voice of about 30") {
+		t.Fatalf("prompt = %s", got)
+	}
+	if strings.Contains(got, "audio 3") {
+		t.Fatalf("tan is over the 15 s limit and must not be referenced: %s", got)
+	}
+	medias := out["medias"].([]any)
+	if len(medias) != 3 || medias[1].(map[string]any)["value"] != "res-mei" || medias[2].(map[string]any)["value"] != "res-dar" {
+		t.Fatalf("medias = %v", medias)
+	}
+	if params["prompt"] != prompt || len(params["medias"].([]any)) != 1 {
+		t.Fatal("the stored params must not change")
+	}
+	if same := withShortDramaVoices(params, state, 2); same["prompt"] != prompt {
+		t.Fatal("a clip with no speech keeps its prompt")
 	}
 }

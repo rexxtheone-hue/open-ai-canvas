@@ -120,6 +120,69 @@ function Lightbox({ url, onClose }: { url: string; onClose: () => void }) {
     );
 }
 
+/** 角色声音：照声音卡设计 3 个候选，挑一个，做成参考音频；整部剧共用，后面几集不用再做。 */
+function VoicePanel({ entity, act, acting }: { entity: ShortDramaCastEntity; act: (action: ShortDramaCastAction) => void; acting: boolean }) {
+    const voice = entity.voice;
+    const candidates = voice?.candidates || [];
+    const designing = candidates.some((candidate) => candidate.status === "designing");
+    return (
+        <div className="sd-voice">
+            <div className="sd-voice-head">
+                <strong>声音</strong>
+                {voice?.sampleStatus === "ready" ? <span className="sd-status is-ok">已锁定，每一集都用这个声音</span> : <span className="sd-voice-note">生成片段时会附上这个声音，让同一个角色每段听起来都一样</span>}
+                <span className="sd-agent-spacer" />
+                <button type="button" className="sd-btn is-small is-dark" disabled={acting || designing} onClick={() => act({ entity: entity.id, action: "voices" })}>
+                    {designing ? <Loader2 className="sd-spin" aria-hidden /> : <Sparkles aria-hidden />}
+                    {candidates.length ? "重新设计 3 个" : "设计 3 个声音"}
+                </button>
+            </div>
+            {voice?.sampleStatus === "ready" && voice.sampleUrl ? (
+                <div className="sd-voice-sample">
+                    <span>参考声音</span>
+                    <audio controls preload="none" src={voice.sampleUrl} />
+                </div>
+            ) : voice?.sampleStatus === "making" ? (
+                <p className="sd-voice-note">
+                    <Loader2 className="sd-spin" aria-hidden /> 正在用这个声音念一段台词，做成参考声音…
+                </p>
+            ) : null}
+            {voice?.error ? <p className="sd-ep-notice">{translateKnownText(voice.error)}</p> : null}
+            {candidates.length ? (
+                <ul className="sd-voice-list">
+                    {candidates.map((candidate, index) => (
+                        <li key={`${candidate.voiceId || candidate.task || index}`} className={voice?.picked && voice.picked === candidate.voiceId ? "is-picked" : undefined}>
+                            <span className="sd-voice-num">{index + 1}</span>
+                            {candidate.status === "ready" && candidate.previewUrl ? (
+                                <audio controls preload="none" src={candidate.previewUrl} />
+                            ) : candidate.status === "designing" ? (
+                                <span className="sd-voice-note">
+                                    <Loader2 className="sd-spin" aria-hidden /> 设计中…
+                                </span>
+                            ) : candidate.status === "ready" ? (
+                                <span className="sd-voice-note">已设计好</span>
+                            ) : (
+                                <span className="sd-voice-note">{translateKnownText(candidate.error || "") || "设计失败"}</span>
+                            )}
+                            {candidate.status === "ready" && candidate.voiceId ? (
+                                voice?.picked === candidate.voiceId ? (
+                                    <span className="sd-status is-ok">
+                                        <Check aria-hidden />
+                                        已选
+                                    </span>
+                                ) : (
+                                    <button type="button" className="sd-btn is-small is-light" disabled={acting} onClick={() => act({ entity: entity.id, action: "voice", voiceId: candidate.voiceId })}>
+                                        选这个
+                                    </button>
+                                )
+                            ) : null}
+                        </li>
+                    ))}
+                </ul>
+            ) : null}
+        </div>
+    );
+}
+
 function EntityCard({ entity, episodes, act, acting, onEditInChat }: { entity: ShortDramaCastEntity; episodes: string; act: (action: ShortDramaCastAction) => void; acting: boolean; onEditInChat: (target: ShortDramaChatTarget) => void }) {
     const [more, setMore] = useState(false);
     const [history, setHistory] = useState(false);
@@ -248,6 +311,7 @@ function EntityCard({ entity, episodes, act, acting, onEditInChat }: { entity: S
                     ))}
                 </div>
             ) : null}
+            {isCharacter && !entity.words ? <VoicePanel entity={entity} act={act} acting={acting} /> : null}
             <div className="sd-entity-foot">
                 {entity.words ? (
                     <span className="sd-foot-note">剧本里只出现一下，拍片时用文字描述</span>

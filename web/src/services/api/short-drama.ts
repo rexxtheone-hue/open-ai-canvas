@@ -57,6 +57,17 @@ export type ShortDramaCastEntity = {
     outfit?: ShortDramaGen;
     sheet?: ShortDramaGen;
     image?: ShortDramaGen;
+    voice?: ShortDramaVoice;
+};
+
+export type ShortDramaVoice = {
+    candidates?: { task?: string; status: "designing" | "ready" | "failed"; voiceId?: string; preview?: string; previewUrl?: string; error?: string }[];
+    picked?: string;
+    sampleStatus?: "making" | "ready" | "failed";
+    sample?: string;
+    sampleUrl?: string;
+    sampleSeconds?: number;
+    error?: string;
 };
 
 export type ShortDramaCast = { status: "preparing" | "ready" | "failed"; error?: string; startedAt: string; rounds: number; entities: ShortDramaCastEntity[] };
@@ -121,7 +132,7 @@ export function startShortDramaCast(id: string) {
     return http.post<ShortDramaProject>(`/short-drama/projects/${encodeURIComponent(id)}/cast`);
 }
 
-export type ShortDramaCastAction = { entity?: string; action: "faces" | "pick" | "sheet" | "image" | "all"; resource?: string };
+export type ShortDramaCastAction = { entity?: string; action: "faces" | "pick" | "sheet" | "image" | "all" | "voices" | "voice" | "voice_import"; resource?: string; voiceId?: string };
 
 export function actShortDramaCast(id: string, action: ShortDramaCastAction) {
     return http.post<ShortDramaProject>(`/short-drama/projects/${encodeURIComponent(id)}/cast/act`, action);

@@ -72,7 +72,8 @@ print('jobs set')`, parent.N, jobID, clip.N)
 }
 
 // submitShortDramaLink 送出延续的那一段；上一段还没好就标成 waiting。
-func (s *Service) submitShortDramaLink(ctx context.Context, user *model.User, folder string, episode *ShortDramaEpisode, clip *ShortDramaClip) {
+func (s *Service) submitShortDramaLink(ctx context.Context, user *model.User, folder string, state ShortDramaState, clip *ShortDramaClip) {
+	episode := state.Episode
 	parent := shortDramaClipByN(episode.Clips, clip.Extends)
 	if !shortDramaParentReady(parent) {
 		clip.Take = &ShortDramaGen{Status: "waiting"}
@@ -84,7 +85,7 @@ func (s *Service) submitShortDramaLink(ctx context.Context, user *model.User, fo
 		return
 	}
 	clip.Params = params
-	jobs := s.SubmitWorkflowBatch(ctx, user, "video", []WorkflowBatchItem{{Index: clip.N * 10, Params: shortDramaClipParams(params, episode.Settings)}})
+	jobs := s.SubmitWorkflowBatch(ctx, user, "video", []WorkflowBatchItem{{Index: clip.N * 10, Params: withShortDramaVoices(shortDramaClipParams(params, episode.Settings), state, clip.N)}})
 	if len(jobs) == 0 || jobs[0].JobID == "" {
 		message := "送出失败"
 		if len(jobs) > 0 && jobs[0].Error != "" {
@@ -134,7 +135,7 @@ func (s *Service) releaseShortDramaLinks(user *model.User, item *model.ShortDram
 			for i := range snapshot.Episode.Clips {
 				clip := &snapshot.Episode.Clips[i]
 				if clip.Extends > 0 && clip.Take != nil && clip.Take.Status == "waiting" && shortDramaParentReady(shortDramaClipByN(snapshot.Episode.Clips, clip.Extends)) {
-					s.submitShortDramaLink(ctx, &user, folder, snapshot.Episode, clip)
+					s.submitShortDramaLink(ctx, &user, folder, snapshot, clip)
 					sent[clip.N] = clip
 				}
 			}

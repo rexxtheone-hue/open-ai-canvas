@@ -247,6 +247,7 @@ function projectBusy(project?: ShortDramaProject) {
     if (!cast) return false;
     if (cast.status === "preparing") return true;
     if (episodeBusy(state?.episode)) return true;
+    if (cast.entities.some((entity) => entity.voice?.sampleStatus === "making" || entity.voice?.candidates?.some((candidate) => candidate.status === "designing"))) return true;
     return cast.entities.some((entity) => [entity.face, entity.outfit, entity.sheet, entity.image].some(running));
 }
 
