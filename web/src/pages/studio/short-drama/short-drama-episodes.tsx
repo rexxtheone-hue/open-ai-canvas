@@ -446,7 +446,7 @@ function ClipPanel({
                         <span className="sd-clip-empty-icon">
                             <Video aria-hidden />
                         </span>
-                        {clip.take?.status === "failed" ? translateKnownText(clip.take.error || "") || "生成失败" : "还没生成"}
+                        {clip.take?.status === "failed" ? translateKnownText(clip.take.error || "") || "生成失败" : clip.take?.status === "waiting" ? `延续第 ${clip.extends} 段，等它生成完就会自动送出` : "还没生成"}
                     </span>
                 )}
             </div>
@@ -587,7 +587,7 @@ function EpisodeView({
     const inEpisode = episodeEntityIds(project.state?.plan);
     const people = (project.state?.cast?.entities || []).filter((entity) => !entity.words && (!inEpisode.size || inEpisode.has(`${entity.kind}:${entity.id}`)));
     const synopsis = number > 1 ? slot?.synopsis : project.state?.analysis?.overview?.teaser;
-    const stale = clips.some((clip) => !clip.params && !takeURL(clip));
+    const stale = clips.some((clip) => !clip.params && !clip.extends && !takeURL(clip));
 
     const replan = () =>
         modal.confirm({

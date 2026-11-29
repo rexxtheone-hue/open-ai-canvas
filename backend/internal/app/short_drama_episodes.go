@@ -26,9 +26,10 @@ type ShortDramaClip struct {
 	Cast    []string         `json:"cast,omitempty"`
 	Params  map[string]any   `json:"params,omitempty"`
 	Take    *ShortDramaGen   `json:"take,omitempty"`
-	Extra   []*ShortDramaGen `json:"extra,omitempty"` // 一次生成多个版本时，其余的版本
-	Cost    float64          `json:"cost,omitempty"`  // 用目前的模型和画质，生成一次的积分
-	Takes   []string         `json:"takes,omitempty"` // 显示用，读项目时重新签名
+	Extra   []*ShortDramaGen `json:"extra,omitempty"`   // 一次生成多个版本时，其余的版本
+	Cost    float64          `json:"cost,omitempty"`    // 用目前的模型和画质，生成一次的积分
+	Extends int              `json:"extends,omitempty"` // 延续的上一段编号（手册 clips.md 第 8 节）
+	Takes   []string         `json:"takes,omitempty"`   // 显示用，读项目时重新签名
 	// 旧版本的素材 ID（永久）。
 	TakeResources []string `json:"takeResources,omitempty"`
 }
@@ -77,10 +78,21 @@ func shortDramaClipParams(params map[string]any, settings ShortDramaEpisodeSetti
 func (s *Service) priceShortDramaClips(ctx context.Context, user *model.User, episode *ShortDramaEpisode) {
 	for i := range episode.Clips {
 		clip := &episode.Clips[i]
-		if clip.Params == nil {
+		params := clip.Params
+		if params == nil && clip.Extends > 0 {
+			// 延续的那段还没写出请求：用上一段的请求、换成这段的秒数来估价。
+			if parent := shortDramaClipByN(episode.Clips, clip.Extends); parent != nil && parent.Params != nil {
+				params = map[string]any{}
+				for key, value := range parent.Params {
+					params[key] = value
+				}
+				params["duration"] = clip.Seconds
+			}
+		}
+		if params == nil {
 			continue
 		}
-		res, err := s.EstimateWorkflowCost(ctx, user, "video", shortDramaClipParams(clip.Params, episode.Settings))
+		res, err := s.EstimateWorkflowCost(ctx, user, "video", shortDramaClipParams(params, episode.Settings))
 		if err != nil {
 			continue
 		}
@@ -108,7 +120,7 @@ The plan (%s/plan.json) is checked and every picture is made: each character's s
 
 Your task now is ONLY step "3. Clips" up to the request files, following the clips reference (read references/clips.md first):
 1. Group the scenes into clips, design the shots, time the speech and write each clip's prompt in its fixed order; paste what check.py lines plan.json <n> prints into each prompt word for word. Save the full clips list in plan.json.
-2. Never use forward extensions: no clip has "extends". Each clip is made fresh, as the reference allows.
+2. Consecutive clips of the same scene in the same place, with no time cut, are forward extensions as the clips reference (section 8) says: the later clip's "extends" is the earlier clip's n; a chain holds at most two clips. The web app sends a link itself once its parent is made: write only the batch files for clips that extend nothing.
 3. Dialogue that is not English: right after the Audio part's language line, add one pronunciation line for the words a video model is likely to say wrong in that clip (names, words that look English, glottal-stop endings, loanwords), written as respellings. Example for Malay: Pronunciation: all dialogue is native Malaysian Malay, never English pronunciation. "Chik" sounds like "cheek" but short, with a clipped glottal stop at the end. "Sambal" is the Malay word, pronounced "SAHM-bahl", both a's as in "father", stress on the first syllable. "Opah" is "OH-pah". Every "a" sounds like "ah". Pick the risky words yourself; keep the line short.
 4. Run: cd %s && python3 "$HF_WORKFLOWS/short-drama/scripts/check.py" clips plan.json --batch 12 --image-role image_references --video-role video_references and fix every problem until it prints OK and writes args/clips-K.json.
 5. The user approves prices on the web page, not here. When a check asks for quotes, the plan screen or plan_shown: get each quote with estimate_video_cost / estimate_image_cost (send the quote file's params as given), save plan_quotes, and write plan_shown {"sha": "<the PLAN SHA check.py prints>", "mode": "auto", "user_words": "Approved on the OmniMuse Short Drama Studio web page"}, then run the check again. Run check.py price when a file asks for it.
@@ -430,6 +442,9 @@ func shortDramaClipsFromPlan(raw []byte, requests map[int]map[string]any) ([]Sho
 		n, _ := c["n"].(float64)
 		seconds, _ := c["seconds"].(float64)
 		clip := ShortDramaClip{N: int(n), Scene: planString(c["scene"]), Seconds: seconds, Prompt: planString(c["prompt"])}
+		if extends, ok := c["extends"].(float64); ok && extends > 0 {
+			clip.Extends = int(extends)
+		}
 		clip.Title = firstNonEmptyString(planString(c["title"]), planString(c["summary"]), sceneTitles[clip.Scene])
 		who, ok := c["references"].([]any)
 		if !ok {
@@ -501,7 +516,7 @@ func (s *Service) ShortDramaEpisodeAct(ctx context.Context, user *model.User, id
 	}
 	missing := false
 	for _, clip := range state.Episode.Clips {
-		if clip.Params == nil {
+		if clip.Params == nil && clip.Extends == 0 {
 			missing = true
 		}
 	}
@@ -534,10 +549,18 @@ func (s *Service) ShortDramaEpisodeAct(ctx context.Context, user *model.User, id
 		}
 		switch action.Action {
 		case "generate", "regenerate":
-			if shortDramaGenBusy(clip.Take) || clip.Params == nil {
+			if shortDramaGenBusy(clip.Take) || (clip.Params == nil && clip.Extends == 0) {
 				continue
 			}
-			if action.Action == "generate" && clip.Take != nil && clip.Take.Status == "succeeded" {
+			if action.Action == "generate" && clip.Take != nil && (clip.Take.Status == "succeeded" || clip.Take.Status == "waiting") {
+				continue
+			}
+			if clip.Extends > 0 {
+				if clip.Take != nil && len(clip.Take.Resources) > 0 {
+					clip.TakeResources = append(clip.TakeResources, clip.Take.Resources[0])
+				}
+				clip.Extra = nil
+				s.submitShortDramaLink(ctx, user, shortDramaEpisodeFolder(item.ID, n), state.Episode, clip)
 				continue
 			}
 			if clip.Take != nil && len(clip.Take.Resources) > 0 {

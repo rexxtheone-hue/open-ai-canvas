@@ -232,7 +232,7 @@ function projectBusy(project?: ShortDramaProject) {
     if (project.status === "analyzing") return true;
     const state = project.state;
     if (state?.chat?.running || state?.edit?.status === "running") return true;
-    const running = (gen?: { status?: string }) => gen?.status === "queued" || gen?.status === "running";
+    const running = (gen?: { status?: string }) => gen?.status === "queued" || gen?.status === "running" || gen?.status === "waiting";
     const episodeBusy = (episode?: ShortDramaEpisode) => Boolean(episode && (episode.status === "planning" || episode.clips.some((clip) => running(clip.take) || (clip.extra || []).some(running))));
     for (const slot of state?.more || []) {
         if (slot.analysis?.status === "running" || slot.edit?.status === "running" || episodeBusy(slot.episode)) return true;

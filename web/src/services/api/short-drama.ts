@@ -43,7 +43,7 @@ export type ShortDramaPlan = {
     [key: string]: unknown;
 };
 
-export type ShortDramaGen = { job?: string; status?: "queued" | "running" | "succeeded" | "failed"; results?: string[]; error?: string; media?: string; picked?: string; history?: string[]; resources?: string[]; historyResources?: string[]; check?: string };
+export type ShortDramaGen = { job?: string; status?: "queued" | "running" | "succeeded" | "failed" | "waiting"; results?: string[]; error?: string; media?: string; picked?: string; history?: string[]; resources?: string[]; historyResources?: string[]; check?: string };
 
 export type ShortDramaCastEntity = {
     id: string;
@@ -61,7 +61,7 @@ export type ShortDramaCastEntity = {
 
 export type ShortDramaCast = { status: "preparing" | "ready" | "failed"; error?: string; startedAt: string; rounds: number; entities: ShortDramaCastEntity[] };
 
-export type ShortDramaClip = { n: number; scene?: string; title?: string; seconds: number; prompt?: string; cast?: string[]; params?: Record<string, unknown>; take?: ShortDramaGen; extra?: ShortDramaGen[]; cost?: number; takes?: string[]; takeResources?: string[] };
+export type ShortDramaClip = { n: number; extends?: number; scene?: string; title?: string; seconds: number; prompt?: string; cast?: string[]; params?: Record<string, unknown>; take?: ShortDramaGen; extra?: ShortDramaGen[]; cost?: number; takes?: string[]; takeResources?: string[] };
 
 export type ShortDramaEpisodeSettings = { model: string; quality: string; count: number };
 
