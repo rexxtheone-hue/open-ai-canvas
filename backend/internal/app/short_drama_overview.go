@@ -50,7 +50,7 @@ func (s *Service) fillShortDramaOverview(user *model.User, item *model.ShortDram
 		callCtx = withProtocolRegistry(callCtx, s.protocolRegistry())
 		system := `Read the screenplay and answer with one JSON object only, no other text: {"teaser": "two sentences for a viewer, no spoilers of the ending", "genre": "...", "tone": "...", "tropes": ["...", "..."], "setting": "...", "time_period": "..."}. Write every value in the language of the script. genre, tone, setting and time_period are a few words each; tropes are 2 to 4 short genre tropes.`
 		stream := true
-		canonical := &canonicalAgentRequest{Messages: []map[string]interface{}{{"role": "user", "content": script}}, SystemPrompt: system}
+		canonical := &canonicalAgentRequest{Messages: []map[string]interface{}{{"role": "user", "content": script}}, ToolChoice: "auto", SystemPrompt: system}
 		result, err := runAgentToolTask(callCtx, canvasGenerationInput{Mode: "text", Config: config, Metadata: map[string]interface{}{}, AgentRequests: &agentToolRequests{Canonical: canonical}, TextOptions: canvasTextOptions{Stream: &stream, MaxOutputTokens: 1000}})
 		if err != nil {
 			slog.Warn("short drama overview failed", "project", projectID, "error", err)
