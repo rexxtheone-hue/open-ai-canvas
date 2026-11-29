@@ -221,7 +221,7 @@ cd %[1]s/edit && export DRAMA_SKILL_SCRIPTS="$HF_WORKFLOWS/short-drama/scripts/e
 Do these, in order, in as few tool calls as you can (batch shell steps into one command):
 A. Read drama-work/excerpts/edit.txt and drama-work/cards/edit.md in one command, and look at every contact sheet page (drama-work/sheets/edit/pNN.jpg) with image_paths. For each name card, find the first close or medium shot where that character's face is clear and alone or in front: that is the card's moment, never a wide shot where they are small or behind someone.
 B. With montage: read drama-work/joins/edit.md and look at its strips, two or more per call.
-C. Write drama-work/edl/edit.py per the EDL reference, then in one command run it, edl_check.py and production.py validate. Fix and rerun until there are no errors; answer each warning in a note.
+C. Write drama-work/edl/edit.py per the EDL reference. The studio's card design is fixed, do not design one: card_style = {"font": "Montserrat", "weight": 700} and nothing else; every name card dur=3, pos="low", align="right"; time captions pos="high" with their default look. Then in one command run it, edl_check.py and production.py validate. Fix and rerun until there are no errors; answer each warning in a note.
 D. With subtitles: subtitles=True in the EDL, then subs.py, and fix its words against the script lines.
 E. Render and QC in one background call (step 5 of the reference), then wait_background. Look at the QC pages; check each name card sits on that character's face. Fix and rerun only when something is wrong.
 F. Run production.py validate: every asked kind must print done. Then write %[1]s/web-result.json: {"plain": "%[1]s/episode.mp4", "edit": "<absolute path of drama-work/out/edit/edit_edit.mp4>", "seconds": <its length>} and call finish. finish is refused while an asked kind is not done.
@@ -358,13 +358,13 @@ func (s *Service) runShortDramaEdit(ctx context.Context, user *model.User, proje
 			Nudge:     "Nobody reads text here. Continue with the tools, and call finish once web-result.json is written.",
 			Prefer:    prefer,
 			FinishCheck: func() string {
-				check := fmt.Sprintf(`cd %s/edit && export DRAMA_SKILL_SCRIPTS="$HF_WORKFLOWS/short-drama/scripts/editor" && python3 "$DRAMA_SKILL_SCRIPTS/production.py" validate production.json drama-work/edl/edit.json 2>&1 | tail -20; test -s ../web-result.json && echo RESULT_OK`, folder)
+				check := fmt.Sprintf(`cd %s/edit && export DRAMA_SKILL_SCRIPTS="$HF_WORKFLOWS/short-drama/scripts/editor" && python3 "$DRAMA_SKILL_SCRIPTS/production.py" validate production.json drama-work/edl/edit.json 2>&1 | tail -20; python3 -c 'import json;e=json.load(open("drama-work/edl/edit.json"));bad=[c.get("name") for c in e.get("cards",[]) if c.get("type")=="name" and (c.get("dur")!=3 or c.get("pos")!="low" or c.get("align")!="right")];s=e.get("card_style") or {};print("CARDS_OK" if not e.get("cards") or (s=={"font":"Montserrat","weight":700} and not bad) else "card design failed: card_style must be exactly {\"font\": \"Montserrat\", \"weight\": 700} and name cards dur=3 pos=low align=right, then render again")'; test -s ../web-result.json && echo RESULT_OK`, folder)
 				out, err := s.SandboxExec(ctx, user, SandboxExecInput{Command: check, TimeoutSeconds: 60})
 				if err != nil {
 					return ""
 				}
 				text := out.Stdout + out.Stderr
-				if strings.Contains(strings.ToLower(text), "failed") || !strings.Contains(text, "RESULT_OK") {
+				if strings.Contains(strings.ToLower(text), "failed") || !strings.Contains(text, "RESULT_OK") || !strings.Contains(text, "CARDS_OK") {
 					return "finish refused: every asked kind must be done and web-result.json written. production.py validate says:\n" + firstRunes(text, 1500)
 				}
 				return ""
