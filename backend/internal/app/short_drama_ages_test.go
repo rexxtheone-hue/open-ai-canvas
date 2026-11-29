@@ -64,3 +64,12 @@ func TestShortDramaFaceRequestWaits(t *testing.T) {
 		t.Fatalf("want a reference face request, got %v", params)
 	}
 }
+
+func TestCarryShortDramaCastKeepsPictures(t *testing.T) {
+	old := []ShortDramaCastEntity{{ID: "hamid", Kind: "character", Face: &ShortDramaGen{Media: "res1"}, AgeOf: ""}, {ID: "kiat18", Kind: "character", Words: true}}
+	fresh := []ShortDramaCastEntity{{ID: "hamid", Kind: "character"}, {ID: "kiat18", Kind: "character", Prompts: map[string]any{"face": "x"}}}
+	out := carryShortDramaCast(old, fresh)
+	if out[0].Face == nil || out[0].Face.Media != "res1" || out[1].Words || out[1].Prompts == nil {
+		t.Fatalf("carry wrong: %+v", out)
+	}
+}

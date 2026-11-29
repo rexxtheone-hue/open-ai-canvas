@@ -195,7 +195,7 @@ func (s *Service) runShortDramaCastPrompts(ctx context.Context, user *model.User
 				}
 			}
 		}
-		state.Cast.Entities = entities
+		state.Cast.Entities = carryShortDramaCast(state.Cast.Entities, entities)
 	})
 	if current, err := s.repo.ShortDramaProject(user.ID, projectID); err == nil && current != nil {
 		people := shortDramaPlanPeople(readShortDramaState(current))
@@ -327,6 +327,11 @@ func (s *Service) ShortDramaCastAct(ctx context.Context, user *model.User, id st
 		return ShortDramaProjectView{}, BadAuthRequest("角色和场景还在准备中")
 	}
 	switch action.Action {
+	case "prompts":
+		if err := s.redoShortDramaCastPrompts(user, item, state); err != nil {
+			return ShortDramaProjectView{}, err
+		}
+		return shortDramaView(item), nil
 	case "voices":
 		if err := s.StartShortDramaVoices(ctx, user, item, action.Entity); err != nil {
 			return ShortDramaProjectView{}, err
@@ -705,4 +710,54 @@ func (s *Service) shortDramaResourceURL(userID, resourceID string) string {
 		return ""
 	}
 	return url
+}
+
+// carryShortDramaCast 重写 prompt 后，同一张卡片已经做好的图、声音和年龄关系照样留着；新卡片（例如原本只用文字的人）从头来。
+func carryShortDramaCast(old, fresh []ShortDramaCastEntity) []ShortDramaCastEntity {
+	for i := range fresh {
+		prev := shortDramaEntityAt(old, fresh[i].Kind, fresh[i].ID)
+		if prev == nil {
+			continue
+		}
+		e := &fresh[i]
+		e.Face, e.Outfit, e.Sheet, e.Image, e.Voice = prev.Face, prev.Outfit, prev.Sheet, prev.Image, prev.Voice
+		e.Age, e.AgeOf, e.Depicts, e.Waiting = prev.Age, prev.AgeOf, prev.Depicts, prev.Waiting
+	}
+	return fresh
+}
+
+// redoShortDramaCastPrompts 重写角色和场景的 prompt（例如上限改了、原本只用文字的人要有图），已经做好的图不动。
+func (s *Service) redoShortDramaCastPrompts(user *model.User, item *model.ShortDramaProject, state ShortDramaState) error {
+	for _, e := range state.Cast.Entities {
+		for _, gen := range []*ShortDramaGen{e.Face, e.Outfit, e.Sheet, e.Image} {
+			if shortDramaGenBusy(gen) {
+				return BadAuthRequest("还有图在生成，等做好再重写 prompt")
+			}
+		}
+	}
+	state.Cast.Status = "preparing"
+	state.Cast.Error = ""
+	state.Cast.AgesFor = 0
+	state.Cast.StartedAt = time.Now().UTC()
+	if err := s.saveShortDramaState(item, state); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), shortDramaAnalysisTimeout)
+	shortDramaRuns.Store(item.ID, cancel)
+	go func(projectID string, user model.User, plan json.RawMessage) {
+		defer cancel()
+		defer shortDramaRuns.Delete(projectID)
+		current, err := s.repo.ShortDramaProject(user.ID, projectID)
+		if err != nil || current == nil {
+			return
+		}
+		if err := s.ensureShortDramaFolder(ctx, &user, current, 1, plan); err != nil {
+			s.updateShortDramaCast(projectID, user.ID, func(state *ShortDramaState, _ *model.ShortDramaProject) {
+				state.Cast.Status, state.Cast.Error = "failed", "沙盒准备失败，请重试"
+			})
+			return
+		}
+		s.runShortDramaCastPrompts(ctx, &user, projectID)
+	}(item.ID, *user, state.Plan)
+	return nil
 }
