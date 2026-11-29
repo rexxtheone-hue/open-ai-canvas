@@ -208,17 +208,40 @@ func (s *Service) shortDramaUploadFile(ctx context.Context, user *model.User, ba
 	return ticket.MediaID, nil
 }
 
-func shortDramaEditPrompt(folder string, kinds []string) string {
+func shortDramaEditPrompt(folder string, kinds []string, language string) string {
 	return fmt.Sprintf(`You are running inside OmniMuse Short Drama Studio, a web app. There is no chat: nobody reads your text and nobody answers questions. Work only through the tools.
 
-Every clip of the episode is made, downloaded and chosen: %s/plan.json has each clip's "take" (clips/NN.mp4). The user pressed "Run auto-edit" with these kinds: %s. No music.
+The user pressed "Run auto-edit" with these kinds: %[2]s. No music.
 
-Your task:
-1. "4. The film": run the clips stage / film check (check.py film plan.json clips) until it prints the ASSEMBLE FLAGS and the JOIN line, then join the plain film as episode.mp4 in %s with the JOIN command, run in the background; wait for it with wait_background (never poll with sandbox_exec). Skip media_upload and show_result: the web app uploads.
-2. "6. The edited film": load references/auto-edit.md and follow it exactly with the kinds above (look at every sheet, strip and QC page with sandbox_exec image_paths). Skip the upload and showing; leave the result where the reference puts it.
-3. Write %s/web-result.json: {"plain": "<absolute path of episode.mp4>", "edit": "<absolute path of the edited mp4>", "seconds": <the edit's length in seconds>}.
-Every background command (render, transcribe, joins): start it with background true, then call wait_background with its status_path and log_path; never poll with sandbox_exec or sleep. Batch shell steps into one command where the manual allows. Look at images only where the manual says to.
-Report progress with report_progress ("staging" when the plain film is joined, "check" when the edit passes QC) and call finish.`, folder, strings.Join(kinds, ", "), folder, folder)
+Already done for you, do not run them again: the plain film is joined (%[1]s/episode.mp4), the run folder %[1]s/edit is made by edit_input.py with exactly these kinds (fonts copied), and prepare.py has finished (run name: edit). Start at step 2 of the Auto-edit reference below.
+
+Every command starts with:
+cd %[1]s/edit && export DRAMA_SKILL_SCRIPTS="$HF_WORKFLOWS/short-drama/scripts/editor" DRAMA_ASR_LANGUAGE=%[3]s && S=$DRAMA_SKILL_SCRIPTS &&
+
+Do these, in order, in as few tool calls as you can (batch shell steps into one command):
+A. Read drama-work/excerpts/edit.txt and drama-work/cards/edit.md in one command, and look at every contact sheet page (drama-work/sheets/edit/pNN.jpg) with image_paths. For each name card, find the first close or medium shot where that character's face is clear and alone or in front: that is the card's moment, never a wide shot where they are small or behind someone.
+B. With montage: read drama-work/joins/edit.md and look at its strips, two or more per call.
+C. Write drama-work/edl/edit.py per the EDL reference, then in one command run it, edl_check.py and production.py validate. Fix and rerun until there are no errors; answer each warning in a note.
+D. With subtitles: subtitles=True in the EDL, then subs.py, and fix its words against the script lines.
+E. Render and QC in one background call (step 5 of the reference), then wait_background. Look at the QC pages; check each name card sits on that character's face. Fix and rerun only when something is wrong.
+F. Run production.py validate: every asked kind must print done. Then write %[1]s/web-result.json: {"plain": "%[1]s/episode.mp4", "edit": "<absolute path of drama-work/out/edit/edit_edit.mp4>", "seconds": <its length>} and call finish. finish is refused while an asked kind is not done.
+
+Every background command: start it with background true, then call wait_background with its status_path and log_path; never poll. Skip uploads, showing and the report: the web app does them.`, folder, strings.Join(kinds, ", "), language)
+}
+
+// shortDramaEditReferences 是剪辑要用的说明书（Higgs 的 Auto-edit 和它指到的几份），一开始整份放进 system，缓存命中，不让 agent 一份份去读。
+var shortDramaEditReferences = []string{"references/auto-edit.md", "references/editing.md", "references/edl.md", "references/pacing.md", "references/qc.md"}
+
+func (s *Service) shortDramaEditManual() (string, error) {
+	var b strings.Builder
+	for _, name := range shortDramaEditReferences {
+		file, err := s.WorkflowBundleFile("short-drama", name, true)
+		if err != nil {
+			return "", err
+		}
+		b.WriteString("\n\n---\n\n# " + name + "\n\n" + file.Content)
+	}
+	return b.String(), nil
 }
 
 func (s *Service) runShortDramaEdit(ctx context.Context, user *model.User, projectID, baseURL, task string, kinds []string, prefer string) {
@@ -299,17 +322,53 @@ func (s *Service) runShortDramaEdit(ctx context.Context, user *model.User, proje
 			fail("沙盒出错：" + err.Error())
 			return
 		}
-		manual, err := s.WorkflowInstructions("short-drama")
+		manual, err := s.shortDramaEditManual()
 		if err != nil {
-			fail("读不到 short-drama 说明书")
+			fail("读不到剪辑说明书")
+			return
+		}
+		language := strings.TrimSpace(item.Language)
+		if language == "" {
+			language = "auto"
+		}
+		kindSet := map[string]bool{}
+		for _, kind := range kinds {
+			kindSet[kind] = true
+		}
+		skipASR := ""
+		if !kindSet["montage"] && !kindSet["subtitles"] {
+			skipASR = " --skip-asr"
+		}
+		setup := fmt.Sprintf(`cd %[1]s && ls clips/*.mp4 | sort > /tmp/sd_list.txt && sed 's/^/file /' /tmp/sd_list.txt > /tmp/sd_concat.txt && ffmpeg -y -loglevel error -f concat -safe 0 -i /tmp/sd_concat.txt -c:v libx264 -preset veryfast -crf 18 -c:a aac -b:a 192k -movflags +faststart episode.mp4 && python3 "$HF_WORKFLOWS/short-drama/scripts/edit_input.py" plan.json clips --kinds %[2]s --out edit && mkdir -p edit/drama-work/fonts && cp "$HF_WORKFLOWS"/short-drama/scripts/editor/fonts/*.ttf edit/drama-work/fonts/ && cd edit && export DRAMA_SKILL_SCRIPTS="$HF_WORKFLOWS/short-drama/scripts/editor" DRAMA_ASR_LANGUAGE=%[3]s && python3 "$DRAMA_SKILL_SCRIPTS/prepare.py" .%[4]s`, folder, strings.Join(kinds, ","), shellQuote(language), skipASR)
+		res, err := s.SandboxExec(ctx, user, SandboxExecInput{Command: setup, Background: true})
+		if err == nil {
+			err = s.waitShortDramaBackground(ctx, user, res, 8*time.Minute)
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		if err != nil {
+			fail("准备剪辑素材失败：" + err.Error())
 			return
 		}
 		finished, failMessage := s.shortDramaAgentLoop(ctx, user, projectID, shortDramaAgentRun{
 			Operation: "short_drama_edit",
-			System:    shortDramaEditPrompt(folder, kinds) + shortDramaManualHeader + manual.Content,
-			First:     "Start. Join the film, then make the edit.",
+			System:    shortDramaEditPrompt(folder, kinds, language) + manual,
+			First:     "Start at step A.",
 			Nudge:     "Nobody reads text here. Continue with the tools, and call finish once web-result.json is written.",
 			Prefer:    prefer,
+			FinishCheck: func() string {
+				check := fmt.Sprintf(`cd %s/edit && export DRAMA_SKILL_SCRIPTS="$HF_WORKFLOWS/short-drama/scripts/editor" && python3 "$DRAMA_SKILL_SCRIPTS/production.py" validate production.json drama-work/edl/edit.json 2>&1 | tail -20; test -s ../web-result.json && echo RESULT_OK`, folder)
+				out, err := s.SandboxExec(ctx, user, SandboxExecInput{Command: check, TimeoutSeconds: 60})
+				if err != nil {
+					return ""
+				}
+				text := out.Stdout + out.Stderr
+				if strings.Contains(strings.ToLower(text), "failed") || !strings.Contains(text, "RESULT_OK") {
+					return "finish refused: every asked kind must be done and web-result.json written. production.py validate says:\n" + firstRunes(text, 1500)
+				}
+				return ""
+			},
 		})
 		if ctx.Err() != nil {
 			return

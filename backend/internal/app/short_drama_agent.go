@@ -568,6 +568,8 @@ type shortDramaAgentRun struct {
 	Prefer string
 	// Budget 是这次 run 最多送给模型的输入（约略 token 数，按字数估）；0 用默认值。
 	Budget int
+	// FinishCheck 在 agent 叫 finish 时跑；回非空字串就不让它结束，把字串当工具结果还给它。
+	FinishCheck func() string
 }
 
 const shortDramaAgentDefaultBudget = 2_500_000
@@ -708,6 +710,11 @@ func (s *Service) shortDramaAgentLoop(ctx context.Context, user *model.User, pro
 		finished := false
 		for _, call := range calls {
 			output, done := s.runShortDramaTool(ctx, user, projectID, call.Function.Name, call.Function.Arguments)
+			if done && run.FinishCheck != nil {
+				if refused := run.FinishCheck(); refused != "" {
+					output, done = refused, false
+				}
+			}
 			if done {
 				finished = true
 			}
