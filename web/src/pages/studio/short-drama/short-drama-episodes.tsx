@@ -725,18 +725,23 @@ function EpisodeView({
                                     <Video aria-hidden />
                                     {clips.length} 段
                                 </button>
-                                {editFilms.slice(-2).map((film) => (
-                                    <button key={film.id} type="button" className={edit?.selected === film.id ? "is-active" : undefined} onClick={() => void runEdit({ task: "select", film: film.id })}>
-                                        <Crop aria-hidden />
-                                        {filmName(film)}
-                                        {film.model ? <small className="sd-film-model">{filmModel(film.model)}</small> : null}
-                                    </button>
-                                ))}
-                                {editFilms.length > 2 ? (
-                                    <button type="button" title="其他剪辑版本在播放器的历史版本里" onClick={() => setPlaying("play")}>
-                                        +{editFilms.length - 2}
-                                    </button>
-                                ) : null}
+                                {(() => {
+                                    const shown = editFilms.find((film) => film.id === edit?.selected) || editFilms[editFilms.length - 1];
+                                    const others = editFilms.length - 1;
+                                    return (
+                                        <>
+                                            <button type="button" className={edit?.selected === shown.id ? "is-active" : undefined} title={shown.model ? filmModel(shown.model) : undefined} onClick={() => void runEdit({ task: "select", film: shown.id })}>
+                                                <Crop aria-hidden />
+                                                {filmName(shown)}
+                                            </button>
+                                            {others > 0 ? (
+                                                <button type="button" title="其他剪辑版本" onClick={() => setPlaying("play")}>
+                                                    +{others}
+                                                </button>
+                                            ) : null}
+                                        </>
+                                    );
+                                })()}
                             </div>
                         ) : (
                             <span className="sd-ep-status">

@@ -4315,3 +4315,14 @@ button.sd-subtab:focus-visible {
     min-width: 0;
     max-width: 420px;
 }
+
+/* 剧集卡的段数 / 剪辑版本：一行，不换行（跟 Higgs 一样） */
+.sd-ep-switch {
+    max-width: 100%;
+    white-space: nowrap;
+}
+
+.sd-ep-switch button {
+    white-space: nowrap;
+    flex: none;
+}

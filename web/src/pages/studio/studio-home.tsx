@@ -149,7 +149,6 @@ export default function StudioHomePage({ initialMode = "agents" }: { initialMode
                                         icon={agent === "chat" ? <MessageSquareText aria-hidden /> : <Film aria-hidden />}
                                         options={[
                                             { value: "chat", label: "对话模式", hint: "说一句话，AI 帮你做" },
-                                            { value: "director", label: "导演模式", hint: "从方案到成片" },
                                         ]}
                                         onChange={(value) => setAgent(value as AgentMode)}
                                         placement="bottomLeft"

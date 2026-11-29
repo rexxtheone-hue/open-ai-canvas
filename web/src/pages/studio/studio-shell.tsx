@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "react-router";
-import { ChatFill, ChevronDown, ChevronRight, Clapperboard, Compass, Crown, DirectorFill, FolderOpen, Grid2x2, Home, Layers, LayoutTemplate, Library, Megaphone, MessageSquareText, Hourglass, Palette, PanelLeft, Pin, UserPen, UserRound, Users, Wand2, X } from "./studio-icons";
+import { ChatFill, ChevronDown, ChevronRight, Clapperboard, Compass, Crown, FolderOpen, Grid2x2, Home, Layers, LayoutTemplate, Library, Megaphone, MessageSquareText, Hourglass, Palette, PanelLeft, Pin, UserPen, UserRound, Users, Wand2, X } from "./studio-icons";
 
 import "@fontsource-variable/space-grotesk/index.css";
 
@@ -141,7 +141,6 @@ export function StudioShell({ title, subtitle, children }: { title?: string; sub
                         {[
                             { to: "/studio", label: "首页", icon: Home, active: isActive(pathname, search, "/studio") },
                             { to: "/studio/agents", label: "智能体", icon: MessageSquareText, active: pathname.startsWith("/studio/agents") || pathname.startsWith("/studio/director") },
-                            { to: "/studio/marketer", label: "Marketer", icon: Megaphone, active: pathname.startsWith("/studio/marketer") },
                             { to: "/studio/short-drama", label: "短剧", icon: Clapperboard, active: pathname.startsWith("/studio/short-drama") },
                             { to: "/studio/video", label: "工具", icon: Wand2, active: Boolean(activeTab) },
                             { to: "/studio/canvas", label: "无限画布", icon: Layers, active: pathname.startsWith("/studio/canvas") },
@@ -177,24 +176,6 @@ export function StudioShell({ title, subtitle, children }: { title?: string; sub
                                         <small>说一句话，AI 帮你做</small>
                                     </span>
                                 </Link>
-                                <Link to="/studio/director" className="studio-side-card" aria-current={pathname.startsWith("/studio/director") ? "page" : undefined}>
-                                    <span className="studio-side-card-icon">
-                                        <DirectorFill aria-hidden />
-                                    </span>
-                                    <span>
-                                        <b>导演模式</b>
-                                        <small>从方案到成片</small>
-                                    </span>
-                                </Link>
-                                <Link to="/studio/marketer" className="studio-side-card" aria-current={pathname.startsWith("/studio/marketer") ? "page" : undefined}>
-                                    <span className="studio-side-card-icon">
-                                        <Megaphone aria-hidden />
-                                    </span>
-                                    <span>
-                                        <b>AI Marketer</b>
-                                        <small>营销专家帮你调研、出方案、做素材</small>
-                                    </span>
-                                </Link>
                                 <Link to="/studio/short-drama" className="studio-side-card" aria-current={pathname.startsWith("/studio/short-drama") ? "page" : undefined}>
                                     <span className="studio-side-card-icon">
                                         <Clapperboard aria-hidden />
@@ -224,7 +205,6 @@ export function StudioShell({ title, subtitle, children }: { title?: string; sub
                             "素材",
                             <div className="studio-side-links">
                                 {link("/studio/canvas", "无限画布", Layers)}
-                                {link("/studio/director#studio-director-projects", "导演项目", Clapperboard)}
                                 {link("/studio/characters", "角色库", UserRound)}
                                 {link("/studio/skills", "Skill 库", Library)}
                                 {link("/studio/brand", "品牌套件", Palette)}
