@@ -19,7 +19,7 @@ func markdownSection(text, heading, stop string) string {
 	on := false
 	for _, line := range strings.Split(text, "\n") {
 		if !on {
-			if strings.TrimSpace(line) == heading {
+			if trimmed := strings.TrimSpace(line); trimmed == heading || (level == 0 && strings.HasPrefix(trimmed, heading)) {
 				on = true
 				out = append(out, line)
 			}

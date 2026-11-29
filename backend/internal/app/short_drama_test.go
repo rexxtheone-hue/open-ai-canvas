@@ -112,6 +112,10 @@ func TestMarkdownSection(t *testing.T) {
 	if got := markdownSection(doc, "## Missing", ""); got != "" {
 		t.Fatalf("missing = %q", got)
 	}
+	more := "## 6. Close\nintro\n\n**More episodes.** When the user picked several\nepisodes, the next one.\n\n## 7. Edit\nedit"
+	if got := markdownSection(more, "**More episodes.**", "## "); got != "**More episodes.** When the user picked several\nepisodes, the next one.\n" {
+		t.Fatalf("more = %q", got)
+	}
 }
 
 func TestShortDramaAspect(t *testing.T) {
