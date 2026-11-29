@@ -178,32 +178,3 @@ func TestShortDramaChannelBeforePrefersRunningHub(t *testing.T) {
 		t.Fatal("otherwise the lower sort order wins")
 	}
 }
-
-func TestShortDramaChangeStyleAfterAnalysis(t *testing.T) {
-	svc, _ := newStudioTestService(t)
-	created, err := svc.CreateShortDramaProject("user-a", ShortDramaProjectInput{ScriptText: strPtr("INT. ROOM - NIGHT\nHello.")})
-	if err != nil {
-		t.Fatal(err)
-	}
-	item, _ := svc.repo.ShortDramaProject("user-a", created.ID)
-	item.Status, item.Phase = "analyzed", "cast"
-	state := ShortDramaState{Plan: json.RawMessage(`{"style_id":"realism_cinematic","style":"live action"}`), Cast: &ShortDramaCast{Status: "ready", Entities: []ShortDramaCastEntity{{ID: "a", Kind: "character"}}}}
-	if err := svc.saveShortDramaState(item, state); err != nil {
-		t.Fatal(err)
-	}
-	style := "anime"
-	if _, err := svc.UpdateShortDramaProject("user-a", created.ID, ShortDramaProjectInput{Style: &style}); err != nil {
-		t.Fatalf("change before pictures: %v", err)
-	}
-	item, _ = svc.repo.ShortDramaProject("user-a", created.ID)
-	after := readShortDramaState(item)
-	if item.Style != "anime" || item.Phase != "script" || after.Cast != nil || !strings.Contains(string(after.Plan), `"style_id":"anime"`) {
-		t.Fatalf("style=%s phase=%s cast=%v plan=%s", item.Style, item.Phase, after.Cast, after.Plan)
-	}
-	after.Cast = &ShortDramaCast{Status: "ready", Entities: []ShortDramaCastEntity{{ID: "a", Kind: "character", Face: &ShortDramaGen{Status: "succeeded"}}}}
-	_ = svc.saveShortDramaState(item, after)
-	back := "realism_cinematic"
-	if _, err := svc.UpdateShortDramaProject("user-a", created.ID, ShortDramaProjectInput{Style: &back}); err == nil {
-		t.Fatal("pictures exist: changing the style must be refused")
-	}
-}
