@@ -1465,6 +1465,21 @@
     color: var(--sd-accent);
 }
 
+/* 动作选单：图示在前、文字紧跟，图示用文字的颜色 */
+.sd-dd-menu.is-actions > button,
+.sd-dd-menu.is-actions > a {
+    justify-content: flex-start;
+    color: #fff;
+    text-decoration: none;
+}
+
+.sd-dd-menu.is-actions > button svg,
+.sd-dd-menu.is-actions > a svg {
+    width: 16px;
+    height: 16px;
+    color: var(--sd-muted);
+}
+
 .sd-btn-dd {
     height: 40px;
     padding: 0 16px;
@@ -4805,10 +4820,4 @@ button.sd-subtab:focus-visible {
     .sd-showcase-scene h3 {
         font-size: 22px;
     }
-}
-
-.sd-history-menu button {
-    justify-content: flex-start;
-    gap: 8px;
-    text-align: left;
 }

@@ -620,7 +620,7 @@ function ClipPanel({
                                         <small>{settings.quality}</small>
                                     </button>
                                     {picked === i ? (
-                                        <div className="sd-dd-menu sd-history-menu" onMouseLeave={() => setPicked(null)}>
+                                        <div className="sd-dd-menu is-actions sd-history-menu" onMouseLeave={() => setPicked(null)}>
                                             {!version.current && version.resource ? (
                                                 <button
                                                     type="button"
@@ -687,7 +687,7 @@ function ClipPanel({
                             ⋯
                         </button>
                         {more ? (
-                            <div className="sd-dd-menu is-up" onMouseLeave={() => setMore(false)}>
+                            <div className="sd-dd-menu is-actions is-up" onMouseLeave={() => setMore(false)}>
                                 {url ? (
                                     <a href={url} download target="_blank" rel="noreferrer">
                                         <Download aria-hidden />
