@@ -15392,6 +15392,7 @@
   "还没生成": "Not generated yet",
   "这一刻，动起来。": "In this moment, set it in motion.",
   "这一步未完成，后续对话中可继续调整": "This step was not completed; you can keep adjusting in later conversation",
+  "这一步没有完成，请再试一次": "This step did not finish. Please try again.",
   "这一步还没有完成。已有内容已保留，可以继续处理或修改要求。": "This step is not finished yet. Existing content has been kept; you can continue or change the requirements.",
   "这一段不能用：{0}。合成整集时会被拿掉，建议重新生成。": "This clip can't be used: {0}. It will be left out of the film; regenerate it.",
   "这一集没有分析完": "This episode's analysis didn't finish",

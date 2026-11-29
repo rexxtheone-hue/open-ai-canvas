@@ -757,7 +757,7 @@ func (s *Service) shortDramaAgentLoop(ctx context.Context, user *model.User, pro
 		spent += shortDramaApproxTokens(run.System, messages)
 		if spent > budget {
 			slog.Warn("short drama agent over budget", "project", projectID, "operation", run.Operation, "round", round, "tokens", spent)
-			return false, "这一步用的 AI 额度超过上限，已经停下，请联系我们"
+			return false, "这一步没有完成，请再试一次"
 		}
 		callCtx, cancel := context.WithTimeout(ctx, shortDramaAgentCallTimeout)
 		callCtx = context.WithValue(callCtx, providerAnalyticsKey{}, providerAnalyticsContext{
