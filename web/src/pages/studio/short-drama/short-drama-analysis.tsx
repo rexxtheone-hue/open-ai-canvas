@@ -3,7 +3,8 @@ import { App } from "antd";
 
 import { translateKnownText } from "@/lib/i18n/runtime";
 import { readScriptFile, SCRIPT_ACCEPT } from "@/lib/short-drama/script-import";
-import { addShortDramaEpisode, analyzeShortDramaProject, stopShortDramaAnalysis, type ShortDramaAnalysis, type ShortDramaPlan, type ShortDramaPlanEntity, type ShortDramaProject } from "@/services/api/short-drama";
+import { addShortDramaEpisode, analyzeShortDramaProject, stopShortDramaAnalysis, updateShortDramaProject, type ShortDramaAnalysis, type ShortDramaPlan, type ShortDramaPlanEntity, type ShortDramaProject } from "@/services/api/short-drama";
+import { SHORT_DRAMA_STYLES, shortDramaStyle, shortDramaStyleCover } from "./short-drama-styles";
 import { ArrowRight, Check, ChevronDown, Loader2, Pause, Pencil, Plus, RotateCcw, Upload, UserRound } from "../studio-icons";
 
 const ANALYSIS_ESTIMATE_SECONDS = 9 * 60;
@@ -143,6 +144,69 @@ function KnowledgeGraph({ plans }: { plans: (ShortDramaPlan | undefined)[] }) {
 function sceneLabel(plan: ShortDramaPlan | undefined, scene: { location?: string; time_marker?: string }) {
     const location = (plan?.locations || []).find((l) => l.id === scene.location);
     return [location ? entityName(location) : scene.location, scene.time_marker].filter(Boolean).join("，");
+}
+
+/** 分析完以后的画风：看得到；还没生成任何角色、场景图之前可以改（之后要照新画风重写画面描述，不扣积分）。 */
+function StyleBlock({ project, onChange }: { project: ShortDramaProject; onChange: (next: ShortDramaProject) => void }) {
+    const { message, modal } = App.useApp();
+    const [open, setOpen] = useState(false);
+    const style = shortDramaStyle(project.style);
+    const pictured = (project.state?.cast?.entities || []).some((entity) => entity.face || entity.outfit || entity.sheet || entity.image);
+    const change = (id: string) =>
+        modal.confirm({
+            title: `改成「${shortDramaStyle(id).label}」？`,
+            content: project.state?.cast ? "角色与场景的画面描述会照新画风重写：改好后请再按一次「继续到角色与场景」，这步不扣积分。" : "整部剧都会用这个画风。",
+            okText: "改画风",
+            cancelText: "取消",
+            onOk: async () => {
+                try {
+                    onChange(await updateShortDramaProject(project.id, { style: id }));
+                    setOpen(false);
+                } catch (cause) {
+                    message.error(cause instanceof Error ? cause.message : "改不了画风");
+                }
+            },
+        });
+    return (
+        <section className="sd-block">
+            <div className="sd-block-head">画风</div>
+            <div className="sd-style-now">
+                <span className="sd-style-now-art" style={{ background: `linear-gradient(165deg, ${style.tint}, #0b0b0c 85%)` }}>
+                    <img src={shortDramaStyleCover(style.id)} alt="" loading="lazy" />
+                </span>
+                <div>
+                    <strong>{style.label}</strong>
+                    <small>{pictured ? "已经生成了角色或场景的图，画风已锁定" : "整部剧都用这个画风，后面加的集数也沿用"}</small>
+                </div>
+                <span className="sd-agent-spacer" />
+                {pictured ? null : (
+                    <button type="button" className="sd-btn is-small is-dark" aria-expanded={open} onClick={() => setOpen(!open)}>
+                        {open ? "收起" : "更换画风"}
+                    </button>
+                )}
+            </div>
+            {open ? (
+                <div className="sd-style-grid sd-style-grid-inline">
+                    {SHORT_DRAMA_STYLES.map((item) => {
+                        const active = project.style === item.id;
+                        return (
+                            <button key={item.id} type="button" className={`sd-style${active ? " is-active" : ""}`} aria-pressed={active} disabled={active} onClick={() => change(item.id)}>
+                                <span className="sd-style-art" style={{ background: `linear-gradient(165deg, ${item.tint}, #0b0b0c 85%)` }}>
+                                    <img src={shortDramaStyleCover(item.id)} alt="" loading="lazy" />
+                                    {active ? (
+                                        <span className="sd-style-check">
+                                            <Check aria-hidden />
+                                        </span>
+                                    ) : null}
+                                </span>
+                                <strong>{item.label}</strong>
+                            </button>
+                        );
+                    })}
+                </div>
+            ) : null}
+        </section>
+    );
 }
 
 function AddEpisodeForm({ next, busy, onCancel, onSubmit }: { next: number; busy: boolean; onCancel: () => void; onSubmit: (title: string, script: string) => void }) {
@@ -346,6 +410,7 @@ export function ShortDramaAnalysisStep({ project, onChange, onContinue }: { proj
                                     </div>
                                 ) : null}
                             </section>
+                            {project.status === "analyzed" ? <StyleBlock project={project} onChange={onChange} /> : null}
                             <section className="sd-block">
                                 <div className="sd-block-head">剧本</div>
                                 <pre className="sd-script-preview">{project.scriptText}</pre>

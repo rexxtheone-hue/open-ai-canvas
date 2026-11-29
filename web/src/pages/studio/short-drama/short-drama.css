@@ -4642,3 +4642,42 @@ button.sd-subtab:focus-visible {
         font-size: 22px;
     }
 }
+
+/* 分析后的画风 */
+.sd-style-now {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.sd-style-now-art {
+    width: 72px;
+    height: 96px;
+    flex: none;
+    border-radius: 12px;
+    overflow: hidden;
+}
+
+.sd-style-now-art img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.sd-style-now strong {
+    display: block;
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.sd-style-now small {
+    display: block;
+    margin-top: 4px;
+    font-size: 13px;
+    color: var(--sd-muted);
+}
+
+.sd-style-grid-inline {
+    margin-top: 14px;
+}

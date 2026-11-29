@@ -144,6 +144,16 @@ func (s *Service) runShortDramaCastPrompts(ctx context.Context, user *model.User
 		return
 	}
 	folder := shortDramaFolder(projectID)
+	if err := s.ensureShortDramaFolder(ctx, user, item, 1, readShortDramaState(item).Plan); err != nil {
+		fail("沙盒里的项目文件不见了：" + err.Error())
+		return
+	}
+	// 画风可能在分析后改过：先把沙盒里的 plan.json 换成项目目前的画风。
+	setStyle := fmt.Sprintf(`cd %s && python3 -c 'import json,sys;p=json.load(open("plan.json"));p["style_id"]=sys.argv[1];p["style"]=sys.argv[2];json.dump(p,open("plan.json","w"),ensure_ascii=False,indent=1)' %s %s`, shellPath(folder), shellQuote(item.Style), shellQuote(shortDramaStyleKind(item.Style)))
+	if _, err := s.SandboxExec(ctx, user, SandboxExecInput{Command: setStyle, TimeoutSeconds: 30}); err != nil {
+		fail("沙盒出错：" + err.Error())
+		return
+	}
 	manual, err := s.WorkflowInstructions("short-drama")
 	if err != nil {
 		fail("读不到 short-drama 说明书")
