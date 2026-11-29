@@ -8488,6 +8488,7 @@
   "接入位置": "Integration points",
   "接口没有返回图片": "The API returned no image",
   "接口没有返回视频任务": "The API returned no video task",
+  "接在第 {0} 段后面，等它生成完就会用它的最后一格自动送出": "Follows clip {0}: sent automatically from its last frame once it is ready",
   "接戏备注": "Continuity notes",
   "接近压缩": "Near compaction",
   "接近压缩。当前 {0} / {1}（{2}），到 {3} 时开始压缩。": "Approaching compaction. Currently {0} / {1} ({2}); compaction starts at {3}.",

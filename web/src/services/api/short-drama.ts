@@ -72,7 +72,7 @@ export type ShortDramaVoice = {
 
 export type ShortDramaCast = { status: "preparing" | "ready" | "failed"; error?: string; startedAt: string; rounds: number; entities: ShortDramaCastEntity[] };
 
-export type ShortDramaClip = { n: number; extends?: number; scene?: string; title?: string; seconds: number; prompt?: string; cast?: string[]; params?: Record<string, unknown>; take?: ShortDramaGen; extra?: ShortDramaGen[]; cost?: number; takes?: string[]; takeResources?: string[] };
+export type ShortDramaClip = { n: number; extends?: number; after?: number; scene?: string; title?: string; seconds: number; prompt?: string; cast?: string[]; params?: Record<string, unknown>; take?: ShortDramaGen; extra?: ShortDramaGen[]; cost?: number; takes?: string[]; takeResources?: string[] };
 
 export type ShortDramaEpisodeSettings = { model: string; quality: string; count: number };
 

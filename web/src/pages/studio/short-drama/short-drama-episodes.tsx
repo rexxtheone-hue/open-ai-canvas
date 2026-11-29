@@ -527,7 +527,7 @@ function ClipPanel({
                         <span className="sd-clip-empty-icon">
                             <Video aria-hidden />
                         </span>
-                        {clip.take?.status === "failed" ? translateKnownText(clip.take.error || "") || "生成失败" : clip.take?.status === "waiting" ? `延续第 ${clip.extends} 段，等它生成完就会自动送出` : "还没生成"}
+                        {clip.take?.status === "failed" ? translateKnownText(clip.take.error || "") || "生成失败" : clip.take?.status === "waiting" ? clip.extends ? `延续第 ${clip.extends} 段，等它生成完就会自动送出` : `接在第 ${clip.after} 段后面，等它生成完就会用它的最后一格自动送出` : "还没生成"}
                     </span>
                 )}
             </div>
