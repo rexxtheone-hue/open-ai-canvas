@@ -4806,3 +4806,9 @@ button.sd-subtab:focus-visible {
         font-size: 22px;
     }
 }
+
+.sd-history-menu button {
+    justify-content: flex-start;
+    gap: 8px;
+    text-align: left;
+}
