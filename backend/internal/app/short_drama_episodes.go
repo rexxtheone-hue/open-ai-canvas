@@ -29,6 +29,8 @@ type ShortDramaClip struct {
 	Extra   []*ShortDramaGen `json:"extra,omitempty"`   // 一次生成多个版本时，其余的版本
 	Cost    float64          `json:"cost,omitempty"`    // 用目前的模型和画质，生成一次的积分
 	Extends int              `json:"extends,omitempty"` // 延续的上一段编号（手册 clips.md 第 8 节）
+	// After 是同一场、紧接着的上一段编号：等它生成好，截它最后一格当这一段的参考图。
+	After int    `json:"after,omitempty"`
 	Takes   []string         `json:"takes,omitempty"`   // 显示用，读项目时重新签名
 	// 旧版本的素材 ID（永久）。
 	TakeResources []string `json:"takeResources,omitempty"`
@@ -488,6 +490,11 @@ func shortDramaClipsFromPlan(raw []byte, requests map[int]map[string]any) ([]Sho
 		out = append(out, clip)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].N < out[j].N })
+	for i := 1; i < len(out); i++ {
+		if out[i].Extends == 0 && out[i].Scene != "" && out[i].Scene == out[i-1].Scene {
+			out[i].After = out[i-1].N
+		}
+	}
 	return out, plan.Title, ""
 }
 
@@ -580,6 +587,13 @@ func (s *Service) ShortDramaEpisodeAct(ctx context.Context, user *model.User, id
 				}
 				clip.Extra = nil
 				s.submitShortDramaLink(ctx, user, shortDramaEpisodeFolder(item.ID, n), state, clip)
+				continue
+			}
+			if clip.After > 0 {
+				if clip.Take != nil && len(clip.Take.Resources) > 0 {
+					clip.TakeResources = append(clip.TakeResources, clip.Take.Resources[0])
+				}
+				s.submitShortDramaAfter(ctx, user, state, clip)
 				continue
 			}
 			if clip.Take != nil && len(clip.Take.Resources) > 0 {

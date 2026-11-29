@@ -4244,14 +4244,17 @@ button.sd-subtab:focus-visible {
     flex-wrap: wrap;
     align-items: center;
     gap: 6px;
-    padding: 4px 2px 0;
+    padding: 8px 6px 4px;
+    border-top: 1px solid var(--sd-line);
+    margin-top: 4px;
 }
 
 .sd-sub-lang > span {
+    width: 100%;
     font-size: 12px;
     font-weight: 600;
     color: var(--sd-muted);
-    margin-right: 4px;
+    padding: 0 4px 2px;
 }
 
 .sd-edit-menu .sd-sub-lang > button {

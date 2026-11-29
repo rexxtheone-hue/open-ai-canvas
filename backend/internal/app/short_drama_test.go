@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -207,5 +208,36 @@ func TestShortDramaSubtitleLanguage(t *testing.T) {
 		if got := shortDramaSubtitleLanguage(c[0]); got != c[1] {
 			t.Fatalf("%q = %q", c[0], got)
 		}
+	}
+}
+
+func TestWithShortDramaTailFrame(t *testing.T) {
+	params := map[string]any{
+		"prompt": "Look.\nImage reference 1 (location stall): the stall.\nImage reference 2 (character A): A.\nContinuity: clean.",
+		"medias": []any{map[string]any{"value": "r1", "role": "image_references"}, map[string]any{"value": "r2", "role": "image_references"}},
+	}
+	out := withShortDramaTailFrame(params, "frame")
+	lines := strings.Split(planString(out["prompt"]), "\n")
+	if len(lines) != 5 || !strings.HasPrefix(lines[3], "Image reference 3 (the previous shot's last frame)") {
+		t.Fatalf("prompt = %q", out["prompt"])
+	}
+	medias := out["medias"].([]any)
+	if len(medias) != 3 || medias[2].(map[string]any)["value"] != "frame" {
+		t.Fatalf("medias = %v", medias)
+	}
+	if len(params["medias"].([]any)) != 2 || strings.Contains(planString(params["prompt"]), "last frame") {
+		t.Fatal("stored params changed")
+	}
+}
+
+func TestShortDramaClipsAfter(t *testing.T) {
+	raw := []byte(`{"clips":[{"n":1,"scene":"s1","seconds":10},{"n":2,"scene":"s1","seconds":10},{"n":3,"scene":"s2","seconds":10},{"n":4,"scene":"s2","seconds":10,"extends":3}]}`)
+	clips, _, _ := shortDramaClipsFromPlan(raw, map[int]map[string]any{})
+	got := []int{}
+	for _, c := range clips {
+		got = append(got, c.After)
+	}
+	if fmt.Sprint(got) != "[0 1 0 0]" {
+		t.Fatalf("after = %v", got)
 	}
 }

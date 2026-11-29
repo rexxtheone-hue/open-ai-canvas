@@ -71,6 +71,17 @@ print('jobs set')`, parent.N, jobID, clip.N)
 	return params, nil
 }
 
+// shortDramaWaitingReady 是在等上一段的片段，而上一段已经好了（延续或接尾帧）。
+func shortDramaWaitingReady(clips []ShortDramaClip, clip ShortDramaClip) bool {
+	if clip.Take == nil || clip.Take.Status != "waiting" {
+		return false
+	}
+	if clip.Extends > 0 {
+		return shortDramaParentReady(shortDramaClipByN(clips, clip.Extends))
+	}
+	return clip.After > 0 && shortDramaAfterReady(shortDramaClipByN(clips, clip.After))
+}
+
 // submitShortDramaLink 送出延续的那一段；上一段还没好就标成 waiting。
 func (s *Service) submitShortDramaLink(ctx context.Context, user *model.User, folder string, state ShortDramaState, clip *ShortDramaClip) {
 	episode := state.Episode
@@ -107,7 +118,7 @@ func (s *Service) releaseShortDramaLinks(user *model.User, item *model.ShortDram
 		}
 		ready := false
 		for _, clip := range view.Episode.Clips {
-			if clip.Extends > 0 && clip.Take != nil && clip.Take.Status == "waiting" && shortDramaParentReady(shortDramaClipByN(view.Episode.Clips, clip.Extends)) {
+			if shortDramaWaitingReady(view.Episode.Clips, clip) {
 				ready = true
 			}
 		}
@@ -134,10 +145,15 @@ func (s *Service) releaseShortDramaLinks(user *model.User, item *model.ShortDram
 			sent := map[int]*ShortDramaClip{}
 			for i := range snapshot.Episode.Clips {
 				clip := &snapshot.Episode.Clips[i]
-				if clip.Extends > 0 && clip.Take != nil && clip.Take.Status == "waiting" && shortDramaParentReady(shortDramaClipByN(snapshot.Episode.Clips, clip.Extends)) {
-					s.submitShortDramaLink(ctx, &user, folder, snapshot, clip)
-					sent[clip.N] = clip
+				if !shortDramaWaitingReady(snapshot.Episode.Clips, *clip) {
+					continue
 				}
+				if clip.Extends > 0 {
+					s.submitShortDramaLink(ctx, &user, folder, snapshot, clip)
+				} else {
+					s.submitShortDramaAfter(ctx, &user, snapshot, clip)
+				}
+				sent[clip.N] = clip
 			}
 			if len(sent) == 0 {
 				return
@@ -145,7 +161,7 @@ func (s *Service) releaseShortDramaLinks(user *model.User, item *model.ShortDram
 			s.updateShortDramaEpisode(projectID, user.ID, n, func(state *ShortDramaState, _ *model.ShortDramaProject) {
 				for i := range state.Episode.Clips {
 					if done, ok := sent[state.Episode.Clips[i].N]; ok && state.Episode.Clips[i].Take != nil && state.Episode.Clips[i].Take.Status == "waiting" {
-						state.Episode.Clips[i].Take, state.Episode.Clips[i].Params = done.Take, done.Params
+						state.Episode.Clips[i].Take, state.Episode.Clips[i].Params, state.Episode.Clips[i].Extra = done.Take, done.Params, done.Extra
 					}
 				}
 			})
