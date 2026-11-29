@@ -142,6 +142,10 @@ if ` + check + `:
     out=subprocess.run(['python3','../subs_from_plan.py','drama-work/edl/edit.json','--check'],capture_output=True,text=True)
     if 'SUBS_OK' not in out.stdout:
         print((out.stdout+out.stderr).strip()[-400:] or 'subtitles failed: run python3 ../subs_from_plan.py drama-work/edl/edit.json, then render again'); ok=False
+    else:
+        film='drama-work/out/edit/edit_edit.mp4'
+        if not os.path.exists(film) or os.path.getmtime(film) < os.path.getmtime('drama-work/subtitles/edit.json'):
+            print('subtitles failed: the film was rendered before these subtitles were made, so it does not carry them: render again (step E), then redo the music mix if music was asked'); ok=False
 names=json.loads(sys.argv[1])
 e=json.load(open('drama-work/edl/edit.json'))
 bad=[c.get('name') for c in e.get('cards') or [] if c.get('type')=='name' and str(c.get('name') or '').strip().lower() in names]
@@ -197,66 +201,123 @@ def letters(text):
     return [ch for ch in unicodedata.normalize("NFKC", text).lower() if ch.isalnum()]
 
 
+ASR = {}
+
+
+def heard_words(clip):
+    """the clip's words as Whisper hears them, timed in the clip's own seconds: our own pass over the clip file
+    (word timestamps), cached in drama-work/plan_asr/<clip>.json. Mostly-Chinese lines are heard as Chinese; it listens
+    with and without voice detection and keeps the pass that matches more of the script's letters."""
+    cid = "c%d" % clip.get("n")
+    if cid in ASR:
+        return ASR[cid]
+    cache = E.path("plan_asr", cid + ".json")
+    if os.path.exists(cache):
+        ASR[cid] = json.load(open(cache))
+        return ASR[cid]
+    src = next((c.get("src") or c.get("draft") for c in E.clips(run) if c.get("id") == cid), None)
+    said = [ch for line in clip.get("audio") or [] for ch in letters(line.get("text") or "")]
+    language = "zh" if said and sum(ord(ch) > 0x2E80 for ch in said) > 0.3 * len(said) else None
+    best = []
+    if src and os.path.exists(src):
+        from faster_whisper import WhisperModel
+        model = ASR.get("_model") or WhisperModel("small", compute_type="int8")
+        ASR["_model"] = model
+        def matched(words):
+            heard = [ch for w in words for ch in letters(w["w"])]
+            return sum(size for _, _, size in difflib.SequenceMatcher(None, said, heard, autojunk=False).get_matching_blocks())
+        for vad in (True, False):
+            segments, _ = model.transcribe(src, language=language, word_timestamps=True, vad_filter=vad, condition_on_previous_text=False)
+            words = [{"w": w.word, "s": float(w.start), "e": float(w.end)} for seg in segments for w in (seg.words or [])]
+            if matched(words) > matched(best):
+                best = words
+    os.makedirs(os.path.dirname(cache), exist_ok=True)
+    json.dump(best, open(cache, "w"), ensure_ascii=False)
+    ASR[cid] = best
+    return best
+
+
 def heard_letters(clip):
     out = []
-    p = E.path("transcripts", run, clip + ".json")
-    if not os.path.exists(p):
-        return out
-    for seg in json.load(open(p)).get("segments") or []:
-        for w in seg.get("words") or []:
-            chars = letters(w.get("w") or "")
-            s, e = float(w.get("s", 0)), float(w.get("e", 0))
-            for k, ch in enumerate(chars):
-                out.append((ch, s + (e - s) * k / max(len(chars), 1), s + (e - s) * (k + 1) / max(len(chars), 1)))
+    for w in heard_words(clip):
+        chars = letters(w.get("w") or "")
+        s, e = float(w.get("s", 0)), float(w.get("e", 0))
+        for k, ch in enumerate(chars):
+            out.append((ch, s + (e - s) * k / max(len(chars), 1), s + (e - s) * (k + 1) / max(len(chars), 1)))
     return out
 
 
+def rate_of(chars):
+    """letters a second a line is said at: CJK about 4, other scripts about 13"""
+    return 4.0 if any(ord(ch) > 0x2E80 for ch in chars) else 13.0
+
+
 def timed_lines(clip):
-    """[(line index, start, end)] in the clip's own seconds"""
+    """[(line index, start, end)] in the clip's own seconds. A line runs from the voice of its first letter to its
+    last; where Whisper heard only part of it, the missing head or tail is reckoned from its letter count; a line
+    Whisper missed sits between its neighbours, in its planned length."""
     lines = clip.get("audio") or []
-    said, owner = [], []
+    said, owner, pos = [], [], []
     for i, line in enumerate(lines):
         chars = letters(line.get("text") or "")
         said += chars
         owner += [i] * len(chars)
-    heard = heard_letters("c%d" % clip.get("n"))
+        pos += list(range(len(chars)))
+    heard = heard_letters(clip)
     got = {}
     if said and heard:
         sm = difflib.SequenceMatcher(None, said, [h[0] for h in heard], autojunk=False)
         for a, b, size in sm.get_matching_blocks():
             for k in range(size):
-                got.setdefault(owner[a + k], []).append(heard[b + k])
-    anchored, shifts = {}, []
+                got.setdefault(owner[a + k], []).append((pos[a + k],) + heard[b + k][1:])
+    anchored = {}
     for i, line in enumerate(lines):
-        hits = got.get(i) or []
-        need = max(2, len(letters(line.get("text") or "")) // 5)
-        if len(hits) >= need:
-            hits.sort(key=lambda h: h[1])
-            groups, cur = [], [hits[0]]
-            for h in hits[1:]:
-                if h[1] - cur[-1][2] > 1.0:
-                    groups.append(cur)
-                    cur = []
-                cur.append(h)
-            groups.append(cur)
-            best = max(groups, key=len)
-            if len(best) >= need:
-                anchored[i] = (best[0][1], best[-1][2])
-        if i in anchored:
-            if line.get("from") is not None:
-                shifts.append(anchored[i][0] - float(line["from"]))
+        chars = letters(line.get("text") or "")
+        hits = sorted(got.get(i) or [], key=lambda h: h[1])
+        need = max(2, len(chars) // 6)
+        if len(hits) < need:
+            continue
+        groups, cur = [], [hits[0]]
+        for h in hits[1:]:
+            if h[1] - cur[-1][2] > 1.2:
+                groups.append(cur)
+                cur = []
+            cur.append(h)
+        groups.append(cur)
+        best = max(groups, key=len)
+        if len(best) < need:
+            continue
+        rate = rate_of(chars)
+        first, last = min(best, key=lambda h: h[0]), max(best, key=lambda h: h[0])
+        start = first[1] - first[0] / rate
+        end = last[2] + min(0.6, (len(chars) - 1 - last[0]) / rate)
+        anchored[i] = (max(0.0, start), end)
+    shifts = [anchored[k][0] - float(lines[k]["from"]) for k in anchored if lines[k].get("from") is not None]
     shift = statistics.median(shifts) if shifts else 0.0
-    out, floor = [], 0.0
+    out = []
     for i, line in enumerate(lines):
         if line.get("from") is None or line.get("to") is None:
             continue
-        a, b = anchored.get(i, (float(line["from"]) + shift, float(line["to"]) + shift))
-        a = max(a, floor)
-        said_letters = letters(line.get("text") or "")
-        rate = 5.0 if any(ord(ch) > 0x2E80 for ch in said_letters) else 15.0
-        b = max(b + 0.25, a + max(1.0, len(said_letters) / rate))
+        chars = letters(line.get("text") or "")
+        if i in anchored:
+            a, b = anchored[i]
+        else:
+            a, b = float(line["from"]) + shift, float(line["to"]) + shift
+            before = [anchored[k] for k in anchored if k < i]
+            after = [anchored[k] for k in anchored if k > i]
+            if before:
+                a = max(a, max(e for _, e in before) + 0.1)
+            if after:
+                b = min(b, min(s for s, _ in after) - 0.1)
+        b = max(b, a + 1.0)
         out.append((i, a, b))
-        floor = a + 0.3
+    # 开头对到真的出声：往前 1.5 秒内、上一句讲完之后的第一个字（Whisper 听错了字，出声的时间还是对的）
+    words = sorted(heard_words(clip), key=lambda w: w["s"])
+    for k, (i, a, b) in enumerate(out):
+        floor = out[k - 1][2] - 0.05 if k else 0.0
+        voiced = [w["s"] for w in words if a - 1.5 <= w["s"] <= a + 0.3 and w["s"] >= floor]
+        if voiced:
+            out[k] = (i, min(voiced), b)
     return out
 
 
