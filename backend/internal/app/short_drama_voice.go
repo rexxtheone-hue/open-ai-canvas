@@ -70,7 +70,7 @@ func (s *Service) shortDramaMPSKeys() (string, string, error) {
 			}
 		}
 	}
-	return "", "", errors.New("还没有设定腾讯云 ElevenLabs 渠道")
+	return "", "", errors.New("还没有设定 ElevenLabs 渠道")
 }
 
 // shortDramaMPS 调用腾讯云 MPS（TC3 签名），回传 Response 里面的内容。
