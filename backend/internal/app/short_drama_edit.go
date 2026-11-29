@@ -15,8 +15,6 @@ import (
 // Short Drama Studio 的整集成片：Auto-edit（照说明书 auto-edit.md：剪接、人名卡、字幕）、
 // 原片合成（Download Episode）和 Export ZIP。都在用户沙盒里跑说明书的脚本。
 
-const shortDramaEditTimeLimit = 10 * time.Minute
-
 type ShortDramaFilm struct {
 	ID        string    `json:"id"`
 	Kind      string    `json:"kind"` // original / edit
@@ -107,13 +105,8 @@ func (s *Service) StartShortDramaEdit(ctx context.Context, user *model.User, id,
 	s.updateShortDramaEdit(item.ID, user.ID, func(state *ShortDramaState, _ *model.ShortDramaProject) {
 		state.Edit.Status, state.Edit.Task, state.Edit.Error, state.Edit.Kinds = "running", input.Task, "", kinds
 	})
-	limit := 45 * time.Minute
-	if input.Task == "edit" {
-		// 自动剪辑超过 10 分钟算失败（Higgs 约 2 分钟剪完）。
-		limit = shortDramaEditTimeLimit
-	}
 	go func(user model.User) {
-		ctx, cancel := context.WithTimeout(context.Background(), limit)
+		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Minute)
 		defer cancel()
 		shortDramaRuns.Store(item.ID+":edit", cancel)
 		defer shortDramaRuns.Delete(item.ID + ":edit")
@@ -121,7 +114,7 @@ func (s *Service) StartShortDramaEdit(ctx context.Context, user *model.User, id,
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			s.updateShortDramaEdit(item.ID, user.ID, func(state *ShortDramaState, _ *model.ShortDramaProject) {
 				if state.Edit.Status == "running" {
-					state.Edit.Status, state.Edit.Error = "failed", "剪辑超过 10 分钟，已停止"
+					state.Edit.Status, state.Edit.Error = "failed", "剪辑卡住了，已停止，请重试"
 				}
 			})
 		}
