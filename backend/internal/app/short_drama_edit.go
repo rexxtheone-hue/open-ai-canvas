@@ -39,7 +39,7 @@ type ShortDramaEdit struct {
 
 var shortDramaEditKinds = map[string]bool{"montage": true, "screen_text": true, "subtitles": true, "music": true}
 
-func (s *Service) updateShortDramaEdit(projectID, userID string, change func(*ShortDramaState, *model.ShortDramaProject)) {
+func (s *Service) updateShortDramaEdit(projectID, userID string, n int, change func(*ShortDramaState, *model.ShortDramaProject)) {
 	lock := shortDramaChatLock(projectID)
 	lock.Lock()
 	defer lock.Unlock()
@@ -47,20 +47,23 @@ func (s *Service) updateShortDramaEdit(projectID, userID string, change func(*Sh
 	if err != nil || item == nil {
 		return
 	}
-	state := readShortDramaState(item)
+	full := readShortDramaState(item)
+	state := episodeView(full, n)
 	if state.Edit == nil {
 		state.Edit = &ShortDramaEdit{Status: "idle"}
 	}
 	change(&state, item)
-	if err := s.saveShortDramaState(item, state); err != nil {
+	putEpisodeView(&full, n, state)
+	if err := s.saveShortDramaState(item, full); err != nil {
 		slog.Warn("short drama edit save failed", "project", projectID, "error", err)
 	}
 }
 
 type ShortDramaEditInput struct {
-	Task  string   `json:"task"` // edit / original / export / select
-	Kinds []string `json:"kinds,omitempty"`
-	Film  string   `json:"film,omitempty"`
+	Episode int      `json:"episode,omitempty"`
+	Task    string   `json:"task"` // edit / original / export / select
+	Kinds   []string `json:"kinds,omitempty"`
+	Film    string   `json:"film,omitempty"`
 	// Model 指定剪辑用的 agent 模型（模型名里含这段字，例如 deepseek、sonnet）；空的用默认。
 	Model string `json:"model,omitempty"`
 }
@@ -74,12 +77,13 @@ func (s *Service) StartShortDramaEdit(ctx context.Context, user *model.User, id,
 	if item == nil {
 		return ShortDramaProjectView{}, NotFound("项目不存在")
 	}
-	state := readShortDramaState(item)
+	n := max(input.Episode, 1)
+	state := episodeView(readShortDramaState(item), n)
 	if state.Episode == nil || len(state.Episode.Clips) == 0 {
 		return ShortDramaProjectView{}, BadAuthRequest("还没有剧集")
 	}
 	if input.Task == "select" {
-		s.updateShortDramaEdit(item.ID, user.ID, func(state *ShortDramaState, _ *model.ShortDramaProject) { state.Edit.Selected = input.Film })
+		s.updateShortDramaEdit(item.ID, user.ID, n, func(state *ShortDramaState, _ *model.ShortDramaProject) { state.Edit.Selected = input.Film })
 		return s.ShortDramaProjectLive(ctx, user, item.ID)
 	}
 	for _, clip := range state.Episode.Clips {
@@ -102,17 +106,17 @@ func (s *Service) StartShortDramaEdit(ctx context.Context, user *model.User, id,
 	if input.Task != "edit" && input.Task != "original" && input.Task != "export" {
 		return ShortDramaProjectView{}, BadAuthRequest("不认识的动作")
 	}
-	s.updateShortDramaEdit(item.ID, user.ID, func(state *ShortDramaState, _ *model.ShortDramaProject) {
+	s.updateShortDramaEdit(item.ID, user.ID, n, func(state *ShortDramaState, _ *model.ShortDramaProject) {
 		state.Edit.Status, state.Edit.Task, state.Edit.Error, state.Edit.Kinds = "running", input.Task, "", kinds
 	})
 	go func(user model.User) {
 		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Minute)
 		defer cancel()
-		shortDramaRuns.Store(item.ID+":edit", cancel)
-		defer shortDramaRuns.Delete(item.ID + ":edit")
-		s.runShortDramaEdit(ctx, &user, item.ID, baseURL, input.Task, kinds, strings.TrimSpace(input.Model))
+		shortDramaRuns.Store(shortDramaRunKey(item.ID, n)+":edit", cancel)
+		defer shortDramaRuns.Delete(shortDramaRunKey(item.ID, n) + ":edit")
+		s.runShortDramaEdit(ctx, &user, item.ID, n, baseURL, input.Task, kinds, strings.TrimSpace(input.Model))
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			s.updateShortDramaEdit(item.ID, user.ID, func(state *ShortDramaState, _ *model.ShortDramaProject) {
+			s.updateShortDramaEdit(item.ID, user.ID, n, func(state *ShortDramaState, _ *model.ShortDramaProject) {
 				if state.Edit.Status == "running" {
 					state.Edit.Status, state.Edit.Error = "failed", "剪辑卡住了，已停止，请重试"
 				}
@@ -238,9 +242,9 @@ func (s *Service) shortDramaEditManual() (string, error) {
 	return b.String(), nil
 }
 
-func (s *Service) runShortDramaEdit(ctx context.Context, user *model.User, projectID, baseURL, task string, kinds []string, prefer string) {
+func (s *Service) runShortDramaEdit(ctx context.Context, user *model.User, projectID string, n int, baseURL, task string, kinds []string, prefer string) {
 	fail := func(message string) {
-		s.updateShortDramaEdit(projectID, user.ID, func(state *ShortDramaState, _ *model.ShortDramaProject) {
+		s.updateShortDramaEdit(projectID, user.ID, n, func(state *ShortDramaState, _ *model.ShortDramaProject) {
 			state.Edit.Status, state.Edit.Error = "failed", message
 		})
 	}
@@ -254,9 +258,9 @@ func (s *Service) runShortDramaEdit(ctx context.Context, user *model.User, proje
 	if err != nil || item == nil {
 		return
 	}
-	state := readShortDramaState(item)
-	folder := shortDramaFolder(projectID)
-	if err := s.ensureShortDramaFolder(ctx, user, item, state.Plan); err != nil {
+	state := episodeView(readShortDramaState(item), n)
+	folder := shortDramaEpisodeFolder(projectID, n)
+	if err := s.ensureShortDramaFolder(ctx, user, item, n, state.Plan); err != nil {
 		fail("沙盒里的项目文件不见了：" + err.Error())
 		return
 	}
@@ -280,7 +284,7 @@ func (s *Service) runShortDramaEdit(ctx context.Context, user *model.User, proje
 			fail("上传整集失败：" + err.Error())
 			return
 		}
-		s.updateShortDramaEdit(projectID, user.ID, func(state *ShortDramaState, _ *model.ShortDramaProject) {
+		s.updateShortDramaEdit(projectID, user.ID, n, func(state *ShortDramaState, _ *model.ShortDramaProject) {
 			films := []ShortDramaFilm{}
 			for _, film := range state.Edit.Films {
 				if film.Kind != "original" {
@@ -305,7 +309,7 @@ func (s *Service) runShortDramaEdit(ctx context.Context, user *model.User, proje
 			fail("上传压缩档失败：" + err.Error())
 			return
 		}
-		s.updateShortDramaEdit(projectID, user.ID, func(state *ShortDramaState, _ *model.ShortDramaProject) {
+		s.updateShortDramaEdit(projectID, user.ID, n, func(state *ShortDramaState, _ *model.ShortDramaProject) {
 			state.Edit.Export = &ShortDramaFilm{ID: "export", Kind: "export", Resource: resource, CreatedAt: time.Now().UTC()}
 			state.Edit.Status = "idle"
 		})
@@ -347,6 +351,7 @@ func (s *Service) runShortDramaEdit(ctx context.Context, user *model.User, proje
 		}
 		finished, failMessage := s.shortDramaAgentLoop(ctx, user, projectID, shortDramaAgentRun{
 			Operation: "short_drama_edit",
+			Episode:   n,
 			System:    shortDramaEditPrompt(folder, kinds, language) + manual,
 			First:     "Start at step A.",
 			Nudge:     "Nobody reads text here. Continue with the tools, and call finish once web-result.json is written.",
@@ -381,20 +386,20 @@ func (s *Service) runShortDramaEdit(ctx context.Context, user *model.User, proje
 			fail("读不到剪辑结果")
 			return
 		}
-		editResource, err := s.shortDramaUploadFile(ctx, user, baseURL, result.Edit, "episode-1-edit.mp4", "video/mp4")
+		editResource, err := s.shortDramaUploadFile(ctx, user, baseURL, result.Edit, fmt.Sprintf("episode-%d-edit.mp4", n), "video/mp4")
 		if err != nil {
 			fail("上传剪辑版失败：" + err.Error())
 			return
 		}
 		plainResource := ""
 		if result.Plain != "" {
-			plainResource, _ = s.shortDramaUploadFile(ctx, user, baseURL, result.Plain, "episode-1.mp4", "video/mp4")
+			plainResource, _ = s.shortDramaUploadFile(ctx, user, baseURL, result.Plain, fmt.Sprintf("episode-%d.mp4", n), "video/mp4")
 		}
 		usedModel := ""
-		if value, ok := shortDramaUsedModels.Load(projectID + ":short_drama_edit"); ok {
+		if value, ok := shortDramaUsedModels.Load(shortDramaRunKey(projectID, n) + ":short_drama_edit"); ok {
 			usedModel, _ = value.(string)
 		}
-		s.updateShortDramaEdit(projectID, user.ID, func(state *ShortDramaState, _ *model.ShortDramaProject) {
+		s.updateShortDramaEdit(projectID, user.ID, n, func(state *ShortDramaState, _ *model.ShortDramaProject) {
 			number := 1
 			for _, film := range state.Edit.Films {
 				if film.Kind == "edit" && film.Number >= number {
@@ -427,23 +432,27 @@ func (s *Service) StopShortDramaWork(userID, id string) (ShortDramaProjectView, 
 	if item == nil {
 		return ShortDramaProjectView{}, NotFound("项目不存在")
 	}
-	for _, key := range []string{item.ID, item.ID + ":edit"} {
-		if cancel, ok := shortDramaRuns.Load(key); ok {
-			cancel.(context.CancelFunc)()
-		}
-	}
-	state := readShortDramaState(item)
+	full := readShortDramaState(item)
 	changed := false
-	if state.Edit != nil && state.Edit.Status == "running" {
-		state.Edit.Status, state.Edit.Error = "failed", "已停止"
-		changed = true
-	}
-	if state.Episode != nil && state.Episode.Status == "planning" {
-		state.Episode.Status, state.Episode.Error = "failed", "已停止"
-		changed = true
+	for _, n := range shortDramaEpisodeNumbers(full) {
+		for _, key := range []string{shortDramaRunKey(item.ID, n), shortDramaRunKey(item.ID, n) + ":edit"} {
+			if cancel, ok := shortDramaRuns.Load(key); ok {
+				cancel.(context.CancelFunc)()
+			}
+		}
+		state := episodeView(full, n)
+		if state.Edit != nil && state.Edit.Status == "running" {
+			state.Edit.Status, state.Edit.Error = "failed", "已停止"
+			changed = true
+		}
+		if state.Episode != nil && state.Episode.Status == "planning" {
+			state.Episode.Status, state.Episode.Error = "failed", "已停止"
+			changed = true
+		}
+		putEpisodeView(&full, n, state)
 	}
 	if changed {
-		if err := s.saveShortDramaState(item, state); err != nil {
+		if err := s.saveShortDramaState(item, full); err != nil {
 			return ShortDramaProjectView{}, err
 		}
 	}

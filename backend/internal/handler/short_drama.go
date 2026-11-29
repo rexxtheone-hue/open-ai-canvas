@@ -83,7 +83,11 @@ func RegisterShortDramaRoutes(r *gin.RouterGroup, svc *service.Service) {
 		respond(c, item, err)
 	}))
 	r.POST("/short-drama/projects/:id/episodes", withUser(func(c *gin.Context, user *model.User) {
-		item, err := svc.StartShortDramaEpisodes(user, c.Param("id"))
+		var req struct {
+			Episode int `json:"episode"`
+		}
+		_ = c.ShouldBindJSON(&req)
+		item, err := svc.StartShortDramaEpisodes(user, c.Param("id"), req.Episode)
 		respond(c, item, err)
 	}))
 	r.POST("/short-drama/projects/:id/episodes/add", withUser(func(c *gin.Context, user *model.User) {

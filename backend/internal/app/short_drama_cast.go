@@ -508,9 +508,11 @@ func (s *Service) backfillShortDramaResources(ctx context.Context, user *model.U
 			}
 		}
 	}
-	if state.Episode != nil {
-		for i := range state.Episode.Clips {
-			fill(state.Episode.Clips[i].Take)
+	for _, n := range shortDramaEpisodeNumbers(state) {
+		if episode := episodeView(state, n).Episode; episode != nil {
+			for i := range episode.Clips {
+				fill(episode.Clips[i].Take)
+			}
 		}
 	}
 	if changed {
@@ -541,19 +543,22 @@ func (s *Service) signShortDramaState(user *model.User, item *model.ShortDramaPr
 			}
 		}
 	}
-	if state.Episode != nil {
-		for i := range state.Episode.Clips {
-			clip := &state.Episode.Clips[i]
-			sign(clip.Take)
-			clip.Takes = s.shortDramaResourceURLs(user, clip.TakeResources)
+	for _, n := range shortDramaEpisodeNumbers(state) {
+		view := episodeView(state, n)
+		if view.Episode != nil {
+			for i := range view.Episode.Clips {
+				clip := &view.Episode.Clips[i]
+				sign(clip.Take)
+				clip.Takes = s.shortDramaResourceURLs(user, clip.TakeResources)
+			}
 		}
-	}
-	if state.Edit != nil {
-		for i := range state.Edit.Films {
-			state.Edit.Films[i].URL = s.shortDramaResourceURL(user.ID, state.Edit.Films[i].Resource)
-		}
-		if state.Edit.Export != nil {
-			state.Edit.Export.URL = s.shortDramaResourceURL(user.ID, state.Edit.Export.Resource)
+		if view.Edit != nil {
+			for i := range view.Edit.Films {
+				view.Edit.Films[i].URL = s.shortDramaResourceURL(user.ID, view.Edit.Films[i].Resource)
+			}
+			if view.Edit.Export != nil {
+				view.Edit.Export.URL = s.shortDramaResourceURL(user.ID, view.Edit.Export.Resource)
+			}
 		}
 	}
 	raw, _ := json.Marshal(state)

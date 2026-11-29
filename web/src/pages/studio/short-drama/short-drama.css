@@ -4054,3 +4054,156 @@ button.sd-subtab:focus-visible {
     stroke-linejoin: round;
     stroke-linecap: round;
 }
+
+/* 选角页的剧集选单 */
+.sd-dd-wrap {
+    position: relative;
+}
+
+.sd-ep-picker {
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 0;
+    z-index: 30;
+    width: 320px;
+    padding: 8px;
+    border-radius: 16px;
+    background: var(--sd-card);
+    border: 1px solid var(--sd-line-strong);
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.sd-ep-picker p {
+    margin: 4px 8px 6px;
+    font-size: 12px;
+    color: var(--sd-muted);
+}
+
+.sd-ep-picker button {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 6px;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.sd-ep-picker button:hover,
+.sd-ep-picker button.is-active {
+    background: rgba(214, 225, 255, 0.06);
+}
+
+.sd-ep-picker-mark {
+    width: 72px;
+    height: 44px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    border-radius: 10px;
+    border: 1px solid var(--sd-line);
+    background: rgba(214, 225, 255, 0.03);
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--sd-muted);
+}
+
+.sd-ep-picker-mark svg {
+    width: 16px;
+    height: 16px;
+}
+
+.sd-ep-picker strong {
+    display: block;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.sd-ep-picker small {
+    display: block;
+    margin-top: 2px;
+    font-size: 12px;
+    color: var(--sd-muted);
+}
+
+/* 剧集页多集：已排好 / 等着排分镜 */
+.sd-ep-section {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    margin-bottom: 32px;
+}
+
+.sd-ep-section h2 {
+    margin: 0;
+    font-family: var(--sd-display);
+    font-size: 18px;
+    font-weight: 600;
+}
+
+.sd-ep-section-note {
+    margin: -8px 0 0;
+    font-size: 14px;
+    color: var(--sd-muted);
+}
+
+.sd-ep-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+}
+
+.sd-ep-missing {
+    height: 28px;
+    padding: 0 10px;
+    display: inline-flex;
+    align-items: center;
+    border-radius: 999px;
+    background: rgba(255, 196, 0, 0.1);
+    color: #f5c451;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.sd-ep-missing-row {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    gap: 12px;
+    overflow-x: auto;
+}
+
+.sd-ep-missing-tile {
+    width: 220px;
+    height: 200px;
+    flex: none;
+    border-radius: 16px;
+    border: 1px solid var(--sd-line);
+    background: rgba(214, 225, 255, 0.03);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    color: var(--sd-faint);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.sd-ep-missing-tile svg {
+    width: 28px;
+    height: 28px;
+}
+
+.sd-btn-dd.is-small {
+    height: 32px;
+    font-size: 13px;
+}

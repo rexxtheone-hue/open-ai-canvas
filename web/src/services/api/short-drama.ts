@@ -127,11 +127,11 @@ export function actShortDramaCast(id: string, action: ShortDramaCastAction) {
     return http.post<ShortDramaProject>(`/short-drama/projects/${encodeURIComponent(id)}/cast/act`, action);
 }
 
-export function startShortDramaEpisodes(id: string) {
-    return http.post<ShortDramaProject>(`/short-drama/projects/${encodeURIComponent(id)}/episodes`);
+export function startShortDramaEpisodes(id: string, episode?: number) {
+    return http.post<ShortDramaProject>(`/short-drama/projects/${encodeURIComponent(id)}/episodes`, { episode: episode || 1 });
 }
 
-export type ShortDramaEpisodeAction = { action: "generate" | "regenerate" | "use" | "settings" | "replan"; clip?: number; take?: string; model?: string; quality?: string; count?: number };
+export type ShortDramaEpisodeAction = { episode?: number; action: "generate" | "regenerate" | "use" | "settings" | "replan"; clip?: number; take?: string; model?: string; quality?: string; count?: number };
 
 export function actShortDramaEpisode(id: string, action: ShortDramaEpisodeAction) {
     return http.post<ShortDramaProject>(`/short-drama/projects/${encodeURIComponent(id)}/episodes/act`, action);
@@ -145,7 +145,7 @@ export function decideShortDramaChat(id: string, action: string, approve: boolea
     return http.post<ShortDramaProject>(`/short-drama/projects/${encodeURIComponent(id)}/chat/decide`, { action, approve });
 }
 
-export function startShortDramaEdit(id: string, input: { task: "edit" | "original" | "export" | "select"; kinds?: string[]; film?: string }) {
+export function startShortDramaEdit(id: string, input: { episode?: number; task: "edit" | "original" | "export" | "select"; kinds?: string[]; film?: string }) {
     return http.post<ShortDramaProject>(`/short-drama/projects/${encodeURIComponent(id)}/edit`, input);
 }
 

@@ -1,6 +1,9 @@
 package app
 
-import "testing"
+import (
+	"encoding/json"
+	"testing"
+)
 
 func strPtr(value string) *string { return &value }
 
@@ -47,5 +50,38 @@ func TestShortDramaProjectLifecycle(t *testing.T) {
 	}
 	if err := svc.DeleteShortDramaProject("user-a", created.ID); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestShortDramaEpisodeViewKeepsEpisodesApart(t *testing.T) {
+	full := ShortDramaState{
+		Plan:    json.RawMessage(`{"title":"ep1"}`),
+		Episode: &ShortDramaEpisode{Title: "one"},
+		Cast:    &ShortDramaCast{Status: "ready"},
+		More:    []*ShortDramaEpisodeSlot{{Number: 2, Plan: json.RawMessage(`{"title":"ep2"}`)}},
+	}
+	view := episodeView(full, 2)
+	if string(view.Plan) != `{"title":"ep2"}` || view.Episode != nil || view.Cast == nil {
+		t.Fatalf("view 2 = %+v", view)
+	}
+	view.Episode = &ShortDramaEpisode{Title: "two"}
+	view.Edit = &ShortDramaEdit{Status: "running"}
+	putEpisodeView(&full, 2, view)
+	if full.Episode.Title != "one" || string(full.Plan) != `{"title":"ep1"}` {
+		t.Fatalf("episode 1 changed: %+v", full)
+	}
+	slot := full.slot(2)
+	if slot.Episode == nil || slot.Episode.Title != "two" || slot.Edit == nil || slot.Edit.Status != "running" {
+		t.Fatalf("slot 2 = %+v", slot)
+	}
+	if got := shortDramaEpisodeNumbers(full); len(got) != 2 || got[1] != 2 {
+		t.Fatalf("numbers = %v", got)
+	}
+	if ids := shortDramaPlanEntityIDs(json.RawMessage(`{"characters":[{"id":"mei"}],"props":[{"id":"bowl"}]}`)); !ids["character:mei"] || !ids["prop:bowl"] || ids["location:mei"] {
+		t.Fatalf("ids = %v", ids)
+	}
+	merged := mergeShortDramaCast([]ShortDramaCastEntity{{ID: "mei", Kind: "character", Name: "Mei Ling"}}, []ShortDramaCastEntity{{ID: "mei_ling", Kind: "character", Name: "Mei Ling"}, {ID: "pilot", Kind: "character", Name: "Pilot"}})
+	if len(merged) != 2 || merged[1].ID != "pilot" {
+		t.Fatalf("merged = %+v", merged)
 	}
 }

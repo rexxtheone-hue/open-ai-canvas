@@ -316,3 +316,58 @@ func (s *Service) writeSandboxText(ctx context.Context, user *model.User, path, 
 	_, err := s.SandboxExec(ctx, user, SandboxExecInput{Command: fmt.Sprintf("base64 -d %s > %s && rm -f %s", shellQuote(tmp), shellQuote(path), shellQuote(tmp)), TimeoutSeconds: 30})
 	return err
 }
+
+// episodeView 是第 n 集看到的 state：plan / episode / edit 换成那一集的，角色、聊天和多集名单共用。
+func episodeView(state ShortDramaState, n int) ShortDramaState {
+	if n <= 1 {
+		return state
+	}
+	view := state
+	view.Plan, view.Episode, view.Edit = nil, nil, nil
+	if slot := state.slot(n); slot != nil {
+		view.Plan, view.Episode, view.Edit = slot.Plan, slot.Episode, slot.Edit
+	}
+	return view
+}
+
+// putEpisodeView 把改过的第 n 集写回完整的 state。
+func putEpisodeView(state *ShortDramaState, n int, view ShortDramaState) {
+	if n <= 1 {
+		*state = view
+		return
+	}
+	if slot := state.slot(n); slot != nil {
+		slot.Plan, slot.Episode, slot.Edit = view.Plan, view.Episode, view.Edit
+	}
+	state.Cast, state.Chat, state.Analysis = view.Cast, view.Chat, view.Analysis
+}
+
+// shortDramaEpisodeNumbers 是有资料的集数：1 和每个 slot。
+func shortDramaEpisodeNumbers(state ShortDramaState) []int {
+	out := []int{1}
+	for _, slot := range state.More {
+		if slot != nil {
+			out = append(out, slot.Number)
+		}
+	}
+	return out
+}
+
+// shortDramaPlanEntityIDs 是一集 plan 里出现的角色、地点、道具（kind:id）。
+func shortDramaPlanEntityIDs(raw json.RawMessage) map[string]bool {
+	out := map[string]bool{}
+	var plan struct {
+		Characters []map[string]any `json:"characters"`
+		Locations  []map[string]any `json:"locations"`
+		Props      []map[string]any `json:"props"`
+	}
+	if json.Unmarshal(raw, &plan) != nil {
+		return out
+	}
+	for kind, list := range map[string][]map[string]any{"character": plan.Characters, "location": plan.Locations, "prop": plan.Props} {
+		for _, e := range list {
+			out[kind+":"+planString(e["id"])] = true
+		}
+	}
+	return out
+}

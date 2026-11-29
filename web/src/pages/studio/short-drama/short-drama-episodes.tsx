@@ -4,12 +4,14 @@ import { App } from "antd";
 import {
     actShortDramaEpisode,
     startShortDramaEdit,
+    startShortDramaEpisodes,
     stopShortDramaWork,
     type ShortDramaCastEntity,
     type ShortDramaClip,
     type ShortDramaEpisodeAction,
     type ShortDramaFilm,
     type ShortDramaGen,
+    type ShortDramaPlan,
     type ShortDramaProject,
 } from "@/services/api/short-drama";
 import { translateKnownText } from "@/lib/i18n/runtime";
@@ -543,8 +545,22 @@ function ClipPanel({
 }
 
 /** 第 3 步「剧集」，对应 Higgs 的 /episodes。 */
-export function ShortDramaEpisodesStep({ project, onChange, onEditInChat }: { project: ShortDramaProject; onChange: (next: ShortDramaProject) => void; onEditInChat: (target: ShortDramaChatTarget) => void }) {
+function EpisodeView({
+    project: fullProject,
+    number,
+    embedded,
+    onChange,
+    onEditInChat,
+}: {
+    project: ShortDramaProject;
+    number: number;
+    embedded?: boolean;
+    onChange: (next: ShortDramaProject) => void;
+    onEditInChat: (target: ShortDramaChatTarget) => void;
+}) {
     const { message, modal } = App.useApp();
+    const project = episodeProject(fullProject, number);
+    const slot = number > 1 ? fullProject.state?.more?.find((item) => item.number === number) : undefined;
     const episode = project.state?.episode;
     const edit = project.state?.edit;
     const clips = useMemo(() => episode?.clips || [], [episode]);
@@ -560,7 +576,9 @@ export function ShortDramaEpisodesStep({ project, onChange, onEditInChat }: { pr
     const films = edit?.films || [];
     const editing = edit?.status === "running";
     const allDone = clips.length > 0 && done === clips.length;
-    const people = (project.state?.cast?.entities || []).filter((entity) => !entity.words);
+    const inEpisode = episodeEntityIds(project.state?.plan);
+    const people = (project.state?.cast?.entities || []).filter((entity) => !entity.words && (!inEpisode.size || inEpisode.has(`${entity.kind}:${entity.id}`)));
+    const synopsis = number > 1 ? slot?.synopsis : project.state?.analysis?.overview?.teaser;
     const stale = clips.some((clip) => !clip.params && !takeURL(clip));
 
     const replan = () =>
@@ -575,7 +593,7 @@ export function ShortDramaEpisodesStep({ project, onChange, onEditInChat }: { pr
     const act = async (action: ShortDramaEpisodeAction) => {
         setActing(true);
         try {
-            onChange(await actShortDramaEpisode(project.id, action));
+            onChange(await actShortDramaEpisode(project.id, { ...action, episode: number }));
         } catch (cause) {
             message.error(cause instanceof Error ? cause.message : "操作失败");
         } finally {
@@ -585,7 +603,7 @@ export function ShortDramaEpisodesStep({ project, onChange, onEditInChat }: { pr
 
     const runEdit = async (input: Parameters<typeof startShortDramaEdit>[1]) => {
         try {
-            onChange(await startShortDramaEdit(project.id, input));
+            onChange(await startShortDramaEdit(project.id, { ...input, episode: number }));
         } catch (cause) {
             message.error(cause instanceof Error ? cause.message : "操作失败");
         }
@@ -610,6 +628,31 @@ export function ShortDramaEpisodesStep({ project, onChange, onEditInChat }: { pr
             onOk: () => act({ action: "generate" }),
         });
 
+    if (embedded && (!episode || episode.status === "planning" || episode.status === "failed")) {
+        return (
+            <article className="sd-episode-card is-waiting">
+                <div className="sd-episode-info">
+                    <span className="sd-ep-status">
+                        {episode?.status === "failed" ? <span className="sd-ring" /> : <Loader2 className="sd-spin" aria-hidden />}
+                        {episode?.status === "failed" ? translateKnownText(episode.error || "") || "分镜没有排好" : "正在排分镜…"}
+                    </span>
+                    <h3>
+                        {number}. {project.title}
+                    </h3>
+                    {episode?.status === "failed" ? (
+                        <div className="sd-ep-actions">
+                            <button type="button" className="sd-btn is-small is-accent" disabled={acting} onClick={() => void act({ action: "replan" })}>
+                                <RefreshCw aria-hidden />
+                                重新排分镜
+                            </button>
+                        </div>
+                    ) : (
+                        <p className="sd-ep-desc">AI 正在设计镜头、对白时间和每段的视频描述，大约 3–6 分钟，这一步不扣积分。</p>
+                    )}
+                </div>
+            </article>
+        );
+    }
     if (!episode || episode.status === "planning") {
         return (
             <main className="sd-page">
@@ -642,37 +685,8 @@ export function ShortDramaEpisodesStep({ project, onChange, onEditInChat }: { pr
         );
     }
     const editFilms = films.filter((film) => film.kind === "edit");
-    return (
-        <main className="sd-page sd-episodes">
-            <div className="sd-page-head">
-                <h1>剧集</h1>
-                <div className="sd-page-actions">
-                    {editing ? (
-                        <button type="button" className="sd-btn is-dark" onClick={() => void stopShortDramaWork(project.id).then(onChange)}>
-                            <Loader2 className="sd-spin" aria-hidden />
-                            剪辑中 · 停止
-                        </button>
-                    ) : null}
-                    {stale ? (
-                        <button type="button" className="sd-btn is-accent" disabled={acting} onClick={replan}>
-                            <RefreshCw aria-hidden />
-                            重新排分镜
-                        </button>
-                    ) : pending.length ? (
-                        <button type="button" className="sd-btn is-accent" disabled={acting || !pendingCost} onClick={generateAll}>
-                            生成整集
-                            <Sparkles aria-hidden />
-                            {money(pendingCost)}
-                        </button>
-                    ) : null}
-                    <Dropdown className="sd-btn-dd" label={VIDEO_QUALITIES.find((item) => item.id === settings.quality)?.label || settings.quality} value={settings.quality} options={VIDEO_QUALITIES} onChange={(quality) => void act({ action: "settings", quality })} />
-                    <span className="sd-btn-dd is-static">{project.aspectRatio}</span>
-                </div>
-            </div>
-            {stale ? (
-                <p className="sd-ep-notice">这一集的生成资料不完整，片段生成不了。按「重新排分镜」，会沿用现有的角色和场景重排，不扣积分。</p>
-            ) : null}
-            <article className="sd-episode-card">
+    const card = (
+        <article className="sd-episode-card">
                 <div className="sd-episode-top">
                     <div className="sd-episode-info">
                         {editFilms.length ? (
@@ -695,10 +709,12 @@ export function ShortDramaEpisodesStep({ project, onChange, onEditInChat }: { pr
                                 {editing ? "剪辑中" : allDone ? "可以剪辑了" : `${done} / ${clips.length} 段`}
                             </span>
                         )}
-                        <h3>1. {episode.title || project.title}</h3>
-                        {project.state?.analysis?.overview?.teaser ? (
+                        <h3>
+                            {number}. {number > 1 ? project.title : episode.title || project.title}
+                        </h3>
+                        {synopsis ? (
                             <p className={`sd-ep-desc${moreText ? " is-open" : ""}`}>
-                                {project.state.analysis.overview.teaser}
+                                {synopsis}
                                 <button type="button" onClick={() => setMoreText(!moreText)}>
                                     {moreText ? "收起" : "更多"}
                                 </button>
@@ -731,6 +747,23 @@ export function ShortDramaEpisodesStep({ project, onChange, onEditInChat }: { pr
                                     下载
                                 </button>
                             ) : null}
+                            {embedded ? (
+                                <>
+                                    {editing ? (
+                                        <button type="button" className="sd-btn is-small is-dark" onClick={() => void stopShortDramaWork(project.id).then(onChange)}>
+                                            <Loader2 className="sd-spin" aria-hidden />
+                                            剪辑中 · 停止
+                                        </button>
+                                    ) : null}
+                                    {stale ? (
+                                        <button type="button" className="sd-btn is-small is-accent" disabled={acting} onClick={replan}>
+                                            <RefreshCw aria-hidden />
+                                            重新排分镜
+                                        </button>
+                                    ) : null}
+                                    <Dropdown className="sd-btn-dd is-small" label={VIDEO_QUALITIES.find((item) => item.id === settings.quality)?.label || settings.quality} value={settings.quality} options={VIDEO_QUALITIES} onChange={(quality) => void act({ action: "settings", quality })} />
+                                </>
+                            ) : null}
                         </div>
                     </div>
                     <div className="sd-clip-strip">
@@ -748,8 +781,10 @@ export function ShortDramaEpisodesStep({ project, onChange, onEditInChat }: { pr
                 </div>
                 {current ? <ClipPanel project={project} clip={current} settings={settings} act={(action) => void act(action)} acting={acting} onEditInChat={onEditInChat} /> : null}
                 {edit?.status === "failed" ? <p className="sd-ep-error">{translateKnownText(edit.error || "") || "剪辑失败"}</p> : null}
-            </article>
-            {playing ? (
+                {embedded && stale ? <p className="sd-ep-notice">这一集的生成资料不完整，片段生成不了。按「重新排分镜」，会沿用现有的角色和场景重排，不扣积分。</p> : null}
+        </article>
+    );
+    const player = playing ? (
                 <EpisodePlayer
                     project={project}
                     clips={clips}
@@ -762,6 +797,157 @@ export function ShortDramaEpisodesStep({ project, onChange, onEditInChat }: { pr
                     openMenu={playing === "edit"}
                     onClose={() => setPlaying("")}
                 />
+            ) : null;
+    if (embedded) {
+        return (
+            <>
+                {card}
+                {player}
+            </>
+        );
+    }
+    return (
+        <main className="sd-page sd-episodes">
+            <div className="sd-page-head">
+                <h1>剧集</h1>
+                <div className="sd-page-actions">
+                    {editing ? (
+                        <button type="button" className="sd-btn is-dark" onClick={() => void stopShortDramaWork(project.id).then(onChange)}>
+                            <Loader2 className="sd-spin" aria-hidden />
+                            剪辑中 · 停止
+                        </button>
+                    ) : null}
+                    {stale ? (
+                        <button type="button" className="sd-btn is-accent" disabled={acting} onClick={replan}>
+                            <RefreshCw aria-hidden />
+                            重新排分镜
+                        </button>
+                    ) : pending.length ? (
+                        <button type="button" className="sd-btn is-accent" disabled={acting || !pendingCost} onClick={generateAll}>
+                            生成整集
+                            <Sparkles aria-hidden />
+                            {money(pendingCost)}
+                        </button>
+                    ) : null}
+                    <Dropdown className="sd-btn-dd" label={VIDEO_QUALITIES.find((item) => item.id === settings.quality)?.label || settings.quality} value={settings.quality} options={VIDEO_QUALITIES} onChange={(quality) => void act({ action: "settings", quality })} />
+                    <span className="sd-btn-dd is-static">{project.aspectRatio}</span>
+                </div>
+            </div>
+            {stale ? (
+                <p className="sd-ep-notice">这一集的生成资料不完整，片段生成不了。按「重新排分镜」，会沿用现有的角色和场景重排，不扣积分。</p>
+            ) : null}
+            {card}
+            {player}
+        </main>
+    );
+}
+
+/** 第 n 集看到的项目：plan / episode / edit 换成那一集的，标题用集名。 */
+export function episodeProject(project: ShortDramaProject, number: number): ShortDramaProject {
+    if (number <= 1) return project;
+    const slot = project.state?.more?.find((item) => item.number === number);
+    return { ...project, title: slot?.title || project.title, state: { ...project.state, plan: slot?.plan, episode: slot?.episode, edit: slot?.edit } };
+}
+
+function episodeEntityIds(plan?: ShortDramaPlan) {
+    const ids = new Set<string>();
+    for (const [kind, list] of [["character", plan?.characters], ["location", plan?.locations], ["prop", plan?.props]] as const) {
+        for (const entity of list || []) ids.add(`${kind}:${String(entity.id)}`);
+    }
+    return ids;
+}
+
+/** 第 3 步：一集就是原来的样子；多集时照 Higgs 分成「已排好」和「等着排分镜」两区，每集一张卡。 */
+export function ShortDramaEpisodesStep({ project, onChange, onEditInChat }: { project: ShortDramaProject; onChange: (next: ShortDramaProject) => void; onEditInChat: (target: ShortDramaChatTarget) => void }) {
+    const { message } = App.useApp();
+    const [planning, setPlanning] = useState(false);
+    const slots = (project.state?.more || []).filter((slot) => slot.analysis?.status === "completed");
+    if (!slots.length) return <EpisodeView project={project} number={1} onChange={onChange} onEditInChat={onEditInChat} />;
+    const entities = project.state?.cast?.entities || [];
+    const numbers = [1, ...slots.map((slot) => slot.number)];
+    const missingLooks = (number: number) => {
+        const ids = episodeEntityIds(episodeProject(project, number).state?.plan);
+        return entities.filter((entity) => !entity.words && ids.has(`${entity.kind}:${entity.id}`) && (entity.kind === "character" ? entity.sheet?.status !== "succeeded" : entity.image?.status !== "succeeded"));
+    };
+    const started = (number: number) => Boolean(episodeProject(project, number).state?.episode);
+    const waiting = numbers.filter((number) => !started(number));
+    const planned = numbers.filter(started);
+    const plan = async (list: number[]) => {
+        setPlanning(true);
+        try {
+            let next = project;
+            for (const number of list) next = await startShortDramaEpisodes(project.id, number);
+            onChange(next);
+        } catch (cause) {
+            message.error(cause instanceof Error ? cause.message : "操作失败");
+        } finally {
+            setPlanning(false);
+        }
+    };
+    const ready = waiting.filter((number) => missingLooks(number).length === 0);
+    return (
+        <main className="sd-page sd-episodes">
+            <div className="sd-page-head">
+                <h1>剧集</h1>
+                <div className="sd-page-actions">
+                    <button type="button" className="sd-btn is-accent" disabled={planning || !ready.length} onClick={() => void plan(ready)}>
+                        全部排分镜
+                    </button>
+                    <span className="sd-btn-dd is-static">{project.aspectRatio}</span>
+                </div>
+            </div>
+            {planned.length ? (
+                <section className="sd-ep-section">
+                    <h2>已排好</h2>
+                    {planned.map((number) => (
+                        <EpisodeView key={number} project={project} number={number} embedded onChange={onChange} onEditInChat={onEditInChat} />
+                    ))}
+                </section>
+            ) : null}
+            {waiting.length ? (
+                <section className="sd-ep-section">
+                    <h2>等着排分镜</h2>
+                    <p className="sd-ep-section-note">生成之前，每一集要先分成几段，并定好每一段出现的角色。</p>
+                    {waiting.map((number) => {
+                        const view = episodeProject(project, number);
+                        const slot = project.state?.more?.find((item) => item.number === number);
+                        const missing = missingLooks(number);
+                        return (
+                            <article key={number} className="sd-episode-card is-waiting">
+                                <div className="sd-episode-top">
+                                    <div className="sd-episode-info">
+                                        <div className="sd-ep-chips">
+                                            <span className="sd-ep-status">
+                                                <span className="sd-ring" />
+                                                还没排分镜
+                                            </span>
+                                            {missing.length ? <span className="sd-ep-missing">缺 {missing.length} 个造型</span> : null}
+                                        </div>
+                                        <h3>
+                                            {number}. {view.title}
+                                        </h3>
+                                        {slot?.synopsis ? <p className="sd-ep-desc">{slot.synopsis}</p> : null}
+                                        <div className="sd-ep-actions">
+                                            <button type="button" className="sd-btn is-small is-dark" disabled={planning || missing.length > 0} title={missing.length ? "先到「角色与场景」把缺的造型生成好" : undefined} onClick={() => void plan([number])}>
+                                                排分镜
+                                            </button>
+                                        </div>
+                                    </div>
+                                    {missing.length ? (
+                                        <div className="sd-ep-missing-row">
+                                            {missing.map((entity) => (
+                                                <div key={entity.id} className="sd-ep-missing-tile">
+                                                    <Video aria-hidden />
+                                                    <span>{entity.name}</span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    ) : null}
+                                </div>
+                            </article>
+                        );
+                    })}
+                </section>
             ) : null}
         </main>
     );

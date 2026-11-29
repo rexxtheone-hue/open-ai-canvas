@@ -3,7 +3,7 @@ import { App } from "antd";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
 
-import { analyzeShortDramaProject, getShortDramaProject, startShortDramaCast, startShortDramaEpisodes, updateShortDramaProject, type ShortDramaProject } from "@/services/api/short-drama";
+import { analyzeShortDramaProject, getShortDramaProject, startShortDramaCast, startShortDramaEpisodes, updateShortDramaProject, type ShortDramaEpisode, type ShortDramaProject } from "@/services/api/short-drama";
 import { readScriptFile, SCRIPT_ACCEPT } from "@/lib/short-drama/script-import";
 import { useUserStore } from "@/stores/use-user-store";
 import { BrandLogo } from "@/components/brand/brand-logo";
@@ -232,12 +232,15 @@ function projectBusy(project?: ShortDramaProject) {
     if (project.status === "analyzing") return true;
     const state = project.state;
     if (state?.chat?.running || state?.edit?.status === "running") return true;
+    const running = (gen?: { status?: string }) => gen?.status === "queued" || gen?.status === "running";
+    const episodeBusy = (episode?: ShortDramaEpisode) => Boolean(episode && (episode.status === "planning" || episode.clips.some((clip) => running(clip.take) || (clip.extra || []).some(running))));
+    for (const slot of state?.more || []) {
+        if (slot.analysis?.status === "running" || slot.edit?.status === "running" || episodeBusy(slot.episode)) return true;
+    }
     const cast = state?.cast;
     if (!cast) return false;
     if (cast.status === "preparing") return true;
-    const running = (gen?: { status?: string }) => gen?.status === "queued" || gen?.status === "running";
-    const episode = state?.episode;
-    if (episode && (episode.status === "planning" || episode.clips.some((clip) => running(clip.take) || (clip.extra || []).some(running)))) return true;
+    if (episodeBusy(state?.episode)) return true;
     return cast.entities.some((entity) => [entity.face, entity.outfit, entity.sheet, entity.image].some(running));
 }
 

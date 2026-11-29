@@ -710,7 +710,7 @@ func (s *Service) shortDramaAgentLoop(ctx context.Context, user *model.User, pro
 		channel, channelModel, err = s.shortDramaPreferredModel(run.Prefer)
 	}
 	if err == nil {
-		shortDramaUsedModels.Store(projectID+":"+run.Operation, channelModel.ModelKey)
+		shortDramaUsedModels.Store(shortDramaRunKey(projectID, run.Episode)+":"+run.Operation, channelModel.ModelKey)
 	}
 	if err != nil {
 		return false, err.Error()

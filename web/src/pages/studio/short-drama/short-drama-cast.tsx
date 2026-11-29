@@ -1,15 +1,43 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { App } from "antd";
 
-import { actShortDramaCast, type ShortDramaCastAction, type ShortDramaCastEntity, type ShortDramaGen, type ShortDramaProject } from "@/services/api/short-drama";
+import { actShortDramaCast, type ShortDramaCastAction, type ShortDramaCastEntity, type ShortDramaGen, type ShortDramaPlan, type ShortDramaProject } from "@/services/api/short-drama";
 import { translateKnownText } from "@/lib/i18n/runtime";
-import { ArrowRight, Check, ChevronDown, Download, Filter, Loader2, Maximize2, PenLine, Plus, RefreshCw, RotateCcw, Search, Sparkles, X } from "../studio-icons";
+import { ArrowRight, Check, ChevronDown, Download, Film, Filter, Loader2, Maximize2, PenLine, Plus, RefreshCw, RotateCcw, Search, Sparkles, X } from "../studio-icons";
 import type { ShortDramaChatTarget } from "./short-drama-agent";
 
 // 单价（积分），与后台模型价格一致：Midjourney 一次 4 张脸、Nano Banana 2K 服装、Seedream 5.5 2K 设定图/场景/道具。
 const PRICE = { faces: 79, outfit: 40, picture: 19.72 };
 
 type Tab = "all" | "character" | "location" | "prop";
+
+type EpisodeRef = { number: number; title: string; ids: Set<string> };
+
+function planIds(plan?: ShortDramaPlan) {
+    const ids = new Set<string>();
+    for (const [kind, list] of [["character", plan?.characters], ["location", plan?.locations], ["prop", plan?.props]] as const) {
+        for (const entity of list || []) ids.add(`${kind}:${String(entity.id)}`);
+    }
+    return ids;
+}
+
+/** 每一集出现的角色、地点、道具（Higgs 选角页的「All episodes ▾」）。 */
+function projectEpisodes(project: ShortDramaProject): EpisodeRef[] {
+    const state = project.state;
+    const out: EpisodeRef[] = [{ number: 1, title: String(state?.plan?.title || project.title), ids: planIds(state?.plan) }];
+    for (const slot of state?.more || []) {
+        if (slot.plan) out.push({ number: slot.number, title: slot.title, ids: planIds(slot.plan) });
+    }
+    return out;
+}
+
+function episodesLabel(entity: ShortDramaCastEntity, episodes: EpisodeRef[]) {
+    const key = `${entity.kind}:${entity.id}`;
+    const inside = episodes.filter((episode) => episode.ids.has(key)).map((episode) => episode.number);
+    if (episodes.length > 1 && inside.length === episodes.length) return "全部剧集";
+    if (!inside.length) return "";
+    return `第 ${inside.join("、")} 集`;
+}
 
 function busy(gen?: ShortDramaGen) {
     return gen?.status === "queued" || gen?.status === "running";
@@ -92,7 +120,7 @@ function Lightbox({ url, onClose }: { url: string; onClose: () => void }) {
     );
 }
 
-function EntityCard({ entity, act, acting, onEditInChat }: { entity: ShortDramaCastEntity; act: (action: ShortDramaCastAction) => void; acting: boolean; onEditInChat: (target: ShortDramaChatTarget) => void }) {
+function EntityCard({ entity, episodes, act, acting, onEditInChat }: { entity: ShortDramaCastEntity; episodes: string; act: (action: ShortDramaCastAction) => void; acting: boolean; onEditInChat: (target: ShortDramaChatTarget) => void }) {
     const [more, setMore] = useState(false);
     const [history, setHistory] = useState(false);
     const [zoom, setZoom] = useState<string | null>(null);
@@ -199,7 +227,7 @@ function EntityCard({ entity, act, acting, onEditInChat }: { entity: ShortDramaC
                             <figcaption>
                                 {isCharacter ? <i>设定图</i> : null}
                                 <b>{entity.name}</b>
-                                <em>第 1 集</em>
+                                {episodes ? <em>{episodes}</em> : null}
                             </figcaption>
                         </figure>
                     )}
@@ -281,7 +309,26 @@ export function ShortDramaCastStep({ project, onChange, onContinue, onEditInChat
     const [tab, setTab] = useState<Tab>("all");
     const [query, setQuery] = useState("");
     const [searching, setSearching] = useState(false);
-    const entities = cast?.entities || [];
+    const [episodeFilter, setEpisodeFilter] = useState(0);
+    const [picker, setPicker] = useState(false);
+    const pickerRef = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        if (!picker) return;
+        const close = (event: MouseEvent) => {
+            if (!pickerRef.current?.contains(event.target as Node)) setPicker(false);
+        };
+        const esc = (event: KeyboardEvent) => event.key === "Escape" && setPicker(false);
+        window.addEventListener("mousedown", close);
+        window.addEventListener("keydown", esc);
+        return () => {
+            window.removeEventListener("mousedown", close);
+            window.removeEventListener("keydown", esc);
+        };
+    }, [picker]);
+    const episodeRefs = projectEpisodes(project);
+    const chosenEpisode = episodeRefs.find((episode) => episode.number === episodeFilter);
+    const inChosen = (entity: ShortDramaCastEntity) => !chosenEpisode || chosenEpisode.ids.has(`${entity.kind}:${entity.id}`);
+    const entities = (cast?.entities || []).filter(inChosen);
     const pictured = entities.filter((entity) => !entity.words);
     const ready = pictured.filter(entityReady).length;
     const cost = remainingCost(entities);
@@ -354,10 +401,41 @@ export function ShortDramaCastStep({ project, onChange, onContinue, onEditInChat
             <div className="sd-page-head">
                 <div className="sd-head-title">
                     <h1>设定角色与场景</h1>
-                    <span className="sd-btn-dd is-static">
-                        全部剧集
-                        <ChevronDown aria-hidden />
-                    </span>
+                    <div className="sd-dd-wrap" ref={pickerRef}>
+                        <button type="button" className="sd-btn-dd" aria-haspopup="listbox" aria-expanded={picker} onClick={() => setPicker(!picker)}>
+                            {chosenEpisode ? chosenEpisode.title : "全部剧集"}
+                            <ChevronDown aria-hidden />
+                        </button>
+                        {picker ? (
+                            <div className="sd-ep-picker" role="listbox" aria-label="选择剧集">
+                                <p>选择剧集</p>
+                                {[{ number: 0, title: "全部剧集" }, ...episodeRefs].map((option) => {
+                                    const list = (cast?.entities || []).filter((entity) => !entity.words && (option.number === 0 || episodeRefs.find((e) => e.number === option.number)?.ids.has(`${entity.kind}:${entity.id}`)));
+                                    return (
+                                        <button
+                                            key={option.number}
+                                            type="button"
+                                            role="option"
+                                            aria-selected={episodeFilter === option.number}
+                                            className={episodeFilter === option.number ? "is-active" : undefined}
+                                            onClick={() => {
+                                                setEpisodeFilter(option.number);
+                                                setPicker(false);
+                                            }}
+                                        >
+                                            <span className="sd-ep-picker-mark">{option.number ? String(option.number).padStart(2, "0") : <Film aria-hidden />}</span>
+                                            <span>
+                                                <strong>{option.title}</strong>
+                                                <small>
+                                                    {list.filter(entityReady).length}/{list.length} 角色与场景
+                                                </small>
+                                            </span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        ) : null}
+                    </div>
                 </div>
                 <div className="sd-page-actions">
                     {allReady ? (
@@ -423,7 +501,7 @@ export function ShortDramaCastStep({ project, onChange, onContinue, onEditInChat
                         </h2>
                         <ul>
                             {items.map((entity) => (
-                                <EntityCard key={entity.id} entity={entity} act={(action) => void act(action)} acting={acting} onEditInChat={onEditInChat} />
+                                <EntityCard key={entity.id} entity={entity} episodes={episodesLabel(entity, episodeRefs)} act={(action) => void act(action)} acting={acting} onEditInChat={onEditInChat} />
                             ))}
                         </ul>
                     </section>
