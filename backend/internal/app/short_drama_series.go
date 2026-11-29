@@ -274,7 +274,7 @@ func (s *Service) runShortDramaEpisodeAnalysis(ctx context.Context, user *model.
 		if slot.Rest && strings.TrimSpace(named.EpisodeTitle) != "" {
 			slot.Title = strings.TrimSpace(named.EpisodeTitle)
 		}
-		slot.Synopsis = firstNonEmptyString(summary, slot.Synopsis)
+		slot.Synopsis = firstNonEmptyString(shortDramaSynopsis(summary), slot.Synopsis)
 		slot.Analysis.Status, slot.Analysis.FinishedAt = "completed", &now
 		for i := range slot.Analysis.Steps {
 			slot.Analysis.Steps[i].Status = "done"

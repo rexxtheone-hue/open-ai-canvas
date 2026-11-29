@@ -148,3 +148,12 @@ func (s *Service) localizeShortDrama(user *model.User, item *model.ShortDramaPro
 		}
 	}(*user, item.ID)
 }
+
+// shortDramaSynopsis 只留简介本身：agent 结束时常把工作说明接在后面（空一行之后），那些不给用户看。
+func shortDramaSynopsis(text string) string {
+	text = strings.TrimSpace(strings.ReplaceAll(text, "\r\n", "\n"))
+	if i := strings.Index(text, "\n\n"); i >= 0 {
+		text = strings.TrimSpace(text[:i])
+	}
+	return text
+}

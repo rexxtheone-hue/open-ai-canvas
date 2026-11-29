@@ -242,6 +242,12 @@ func TestShortDramaClipsAfter(t *testing.T) {
 	}
 }
 
+func TestShortDramaSynopsis(t *testing.T) {
+	if got := shortDramaSynopsis("Wei Jie talks to Mom.\n\nBoth checks now pass, I changed files."); got != "Wei Jie talks to Mom." {
+		t.Fatalf("got %q", got)
+	}
+}
+
 func TestShortDramaLocaleTexts(t *testing.T) {
 	state := ShortDramaState{
 		Analysis: &ShortDramaAnalysis{Overview: ShortDramaOverview{Teaser: "A stall owner refuses.", Genre: "家庭剧", Tropes: []string{"family legacy", "传承"}}},

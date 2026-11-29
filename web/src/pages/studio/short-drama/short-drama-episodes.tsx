@@ -66,6 +66,11 @@ function formatTime(seconds: number) {
     return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 }
 
+/** 只取第一段：旧资料里 AI 的工作说明接在空一行之后，不给用户看。 */
+function firstParagraph(text?: string) {
+    return text?.split(/\n\s*\n/)[0];
+}
+
 function entityPicture(entity: ShortDramaCastEntity) {
     if (entity.kind === "character") return entity.sheet?.results?.[0] || entity.face?.picked;
     return entity.image?.results?.[0];
@@ -750,7 +755,8 @@ function EpisodeView({
     const allDone = clips.length > 0 && done === clips.length;
     const inEpisode = episodeEntityIds(project.state?.plan);
     const people = (project.state?.cast?.entities || []).filter((entity) => !entity.words && (!inEpisode.size || inEpisode.has(`${entity.kind}:${entity.id}`)));
-    const synopsis = number > 1 ? slot?.synopsis : project.state?.analysis?.overview?.teaser;
+    // 简介只显示第一段：旧资料里 AI 的工作说明接在空一行之后，不给用户看。
+    const synopsis = firstParagraph(number > 1 ? slot?.synopsis : project.state?.analysis?.overview?.teaser);
     const stale = clips.some((clip) => !clip.params && !clip.extends && !takeURL(clip));
 
     const replan = () =>
@@ -1135,7 +1141,7 @@ export function ShortDramaEpisodesStep({ project, onChange, onEditInChat }: { pr
                                         <h3>
                                             {number}. {view.title}
                                         </h3>
-                                        {slot?.synopsis ? <p className="sd-ep-desc">{slot.synopsis}</p> : null}
+                                        {slot?.synopsis ? <p className="sd-ep-desc">{firstParagraph(slot.synopsis)}</p> : null}
                                         <div className="sd-ep-actions">
                                             <button type="button" className="sd-btn is-small is-dark" disabled={planning || missing.length > 0} title={missing.length ? "先到「角色与场景」把缺的造型生成好" : undefined} onClick={() => void plan([number])}>
                                                 排分镜
