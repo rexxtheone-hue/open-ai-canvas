@@ -254,7 +254,8 @@ func registerWorkflowTools(server *mcp.Server, svc *service.Service) {
 			if in.Params.MediaType == "image" {
 				return toolError(errors.New("image background removal is not available here: crop, mask or stage the supplied image without isolating it"))
 			}
-			params := map[string]any{"model": "video_matting", "mode": "video_matting", "medias": []any{map[string]any{"role": "video", "value": in.Params.MediaID}}}
+			// The generation path requires a prompt; VEED ignores it.
+			params := map[string]any{"model": "video_matting", "mode": "video_matting", "prompt": "Remove the background and keep the person.", "medias": []any{map[string]any{"role": "video", "value": in.Params.MediaID}}}
 			if in.Params.RunID != "" {
 				params["run_id"] = in.Params.RunID
 			}

@@ -22,7 +22,7 @@ import (
 
 const (
 	e2bEnvdPort        = 49983
-	e2bDefaultTemplate = "omnimuse-drama-8"
+	e2bDefaultTemplate = "omnimuse-drama-10"
 	e2bIdleSeconds     = 15 * 60
 	e2bUser            = "user"
 )
