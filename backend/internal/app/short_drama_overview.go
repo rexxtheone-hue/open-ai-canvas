@@ -25,10 +25,11 @@ func (s *Service) fillShortDramaOverview(user *model.User, item *model.ShortDram
 	if _, busy := shortDramaOverviewFilling.LoadOrStore(item.ID, true); busy {
 		return
 	}
+	language := shortDramaNoteLanguage(item)
 	go func(user model.User, projectID, script string) {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()
-		overview, err := s.shortDramaOverviewFromScript(ctx, &user, script)
+		overview, err := s.shortDramaOverviewFromScript(ctx, &user, script, language)
 		if err != nil {
 			// 失败不马上重试（页面每 3 秒轮询），服务重启后才会再补一次。
 			slog.Warn("short drama overview failed", "project", projectID, "error", err)

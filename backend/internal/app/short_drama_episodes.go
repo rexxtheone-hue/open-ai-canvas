@@ -738,6 +738,9 @@ func (s *Service) refreshShortDramaEpisodeN(ctx context.Context, user *model.Use
 	for i := range state.Episode.Clips {
 		clip := &state.Episode.Clips[i]
 		for _, extra := range clip.Extra {
+			if s.settleShortDramaJob(user, extra) {
+				changed = true
+			}
 			if !shortDramaGenBusy(extra) {
 				continue
 			}
@@ -758,6 +761,9 @@ func (s *Service) refreshShortDramaEpisodeN(ctx context.Context, user *model.Use
 			changed = true
 		}
 		gen := clip.Take
+		if s.settleShortDramaJob(user, gen) {
+			changed = true
+		}
 		if !shortDramaGenBusy(gen) {
 			continue
 		}

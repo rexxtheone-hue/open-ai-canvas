@@ -158,7 +158,7 @@ func shortDramaEpisodeAnalysisPrompt(item *model.ShortDramaProject, folder strin
 	cut := ""
 	if rest {
 		cut = `
-This episode comes from the user's uploaded script, which is longer than one episode: script.user.txt holds the rest of it, from the end of the previous episode. Cut THIS episode from its start by its screen-time count, as script.md section 2 says: script.txt is only that part, and episode_lines cover only it. Give the episode a short title in the script's language as plan.json "episode_title".
+This episode comes from the user's uploaded script, which is longer than one episode: script.user.txt holds the rest of it, from the end of the previous episode. Cut THIS episode from its start by its screen-time count, as script.md section 2 says: script.txt is only that part, and episode_lines cover only it. Give the episode a short title as plan.json "episode_title": the script's own title for it word for word when it has one, otherwise a new one ` + shortDramaNoteLanguage(item) + `.
 `
 	}
 	return cut + fmt.Sprintf(`You are running inside OmniMuse Short Drama Studio, a web app. There is no chat: nobody reads your text and nobody answers questions. Work only through the tools.
@@ -178,7 +178,7 @@ Your task is ONLY this episode's plan, as the manual's "More episodes" says, the
 5. Run: cd %[1]s && python3 "$HF_WORKFLOWS/short-drama/scripts/check.py" plan plan.json --script script.txt, then check.py pictures plan.json. Fix every problem until both pass. When check.py stops only because the plan screen, the price or plan_shown is missing, that is expected: do not write prices or plan_shown.
 6. Unclear ages stay null. Do not ask anything. Never send, price or generate a picture, clip or audio.
 
-Report progress with report_progress as you go: "scenes" after the scenes are found, "staging" after the script is polished, "details" after the staging and details are written, "catalog" after the people, places and things are in plan.json, "cast" after the new picture prompts are saved, "check" when the checks pass. Then call finish with summary = this episode's synopsis: one or two sentences for a viewer, in the script's language.`,
+Report progress with report_progress as you go: "scenes" after the scenes are found, "staging" after the script is polished, "details" after the staging and details are written, "catalog" after the people, places and things are in plan.json, "cast" after the new picture prompts are saved, "check" when the checks pass. Then call finish with summary = this episode's synopsis: one or two sentences for a viewer, ` + shortDramaNoteLanguage(item) + `.`,
 		folder, folder, n, item.Title, item.Style, shortDramaStyleKind(item.Style), item.AspectRatio, title)
 }
 

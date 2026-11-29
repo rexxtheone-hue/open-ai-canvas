@@ -272,6 +272,19 @@ func (s *Service) submitShortDramaGen(ctx context.Context, user *model.User, par
 	return &ShortDramaGen{Job: job.JobID, Status: "queued"}
 }
 
+// settleShortDramaJob 把排队用的 wq_ 编号换成真正的任务编号存起来；排队记录只在记忆体里，服务重启就找不回。
+func (s *Service) settleShortDramaJob(user *model.User, gen *ShortDramaGen) bool {
+	if gen == nil || !strings.HasPrefix(gen.Job, workflowQueuePrefix) {
+		return false
+	}
+	id, err := s.ResolveWorkflowJobID(user, gen.Job)
+	if err != nil || id == "" || id == gen.Job {
+		return false
+	}
+	gen.Job = id
+	return true
+}
+
 func shortDramaGenBusy(gen *ShortDramaGen) bool {
 	return gen != nil && (gen.Status == "queued" || gen.Status == "running")
 }
@@ -430,6 +443,9 @@ func (s *Service) RefreshShortDramaCast(ctx context.Context, user *model.User, i
 	for i := range state.Cast.Entities {
 		entity := &state.Cast.Entities[i]
 		for _, gen := range []*ShortDramaGen{entity.Face, entity.Outfit, entity.Sheet, entity.Image} {
+			if s.settleShortDramaJob(user, gen) {
+				changed = true
+			}
 			if !shortDramaGenBusy(gen) {
 				continue
 			}

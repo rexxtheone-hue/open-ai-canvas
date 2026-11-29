@@ -90,11 +90,11 @@ export type ShortDramaEdit = { status: "idle" | "running" | "failed"; task?: str
 
 export type ShortDramaEpisodeSlot = { number: number; title: string; synopsis?: string; script: string; analysis?: ShortDramaAnalysis; plan?: ShortDramaPlan; episode?: ShortDramaEpisode; edit?: ShortDramaEdit; createdAt: string };
 
-export type ShortDramaState = { analysis?: ShortDramaAnalysis; cast?: ShortDramaCast; episode?: ShortDramaEpisode; chat?: ShortDramaChat; edit?: ShortDramaEdit; plan?: ShortDramaPlan; more?: ShortDramaEpisodeSlot[] };
+export type ShortDramaState = { locale?: string; analysis?: ShortDramaAnalysis; cast?: ShortDramaCast; episode?: ShortDramaEpisode; chat?: ShortDramaChat; edit?: ShortDramaEdit; plan?: ShortDramaPlan; more?: ShortDramaEpisodeSlot[] };
 
 export type ShortDramaProject = ShortDramaProjectSummary & { scriptText: string; state?: ShortDramaState };
 
-export type ShortDramaProjectInput = Partial<{ title: string; aspectRatio: string; style: string; scriptText: string; scriptFileName: string }>;
+export type ShortDramaProjectInput = Partial<{ title: string; aspectRatio: string; style: string; scriptText: string; scriptFileName: string; locale: string }>;
 
 export function listShortDramaProjects() {
     return http.get<{ items: ShortDramaProjectSummary[] }>("/short-drama/projects");

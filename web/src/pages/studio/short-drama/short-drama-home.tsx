@@ -12,6 +12,7 @@ import { Clapperboard, FileText, Loader2, Trash2, Upload } from "../studio-icons
 import { shortDramaStyle } from "./short-drama-styles";
 import { ShortDramaShowcase } from "./short-drama-showcase";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
+import { currentLocale } from "@/lib/i18n/runtime";
 import ClaudeLogo from "@lobehub/icons/es/Claude/components/Mono";
 import OpenAILogo from "@lobehub/icons/es/OpenAI/components/Mono";
 import "./short-drama.css";
@@ -46,7 +47,7 @@ If the ${brand} plugin is not installed, ask me to [add ${brand}](${origin}/stud
         setBusy(true);
         try {
             const scriptText = await readScriptFile(file);
-            const project = await createShortDramaProject({ scriptText, scriptFileName: file.name });
+            const project = await createShortDramaProject({ scriptText, scriptFileName: file.name, locale: currentLocale });
             void queryClient.invalidateQueries({ queryKey: ["short-drama", "projects"] });
             navigate(`/studio/short-drama/${encodeURIComponent(project.id)}`);
         } catch (cause) {

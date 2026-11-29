@@ -6,6 +6,7 @@ import { Link, useParams } from "react-router";
 import { analyzeShortDramaProject, getShortDramaProject, startShortDramaCast, startShortDramaEpisodes, updateShortDramaProject, type ShortDramaEpisode, type ShortDramaProject } from "@/services/api/short-drama";
 import { readScriptFile, SCRIPT_ACCEPT } from "@/lib/short-drama/script-import";
 import { useUserStore } from "@/stores/use-user-store";
+import { currentLocale } from "@/lib/i18n/runtime";
 import { BrandLogo } from "@/components/brand/brand-logo";
 import { ArrowRight, Check, ChevronDown, ChevronLeft, Clapperboard, FileText, Layers, Loader2, RefreshCw, Share2, Sparkles } from "../studio-icons";
 import { SHORT_DRAMA_RATIOS, SHORT_DRAMA_STYLES, shortDramaStyle, shortDramaStyleCover } from "./short-drama-styles";
@@ -266,6 +267,12 @@ export default function ShortDramaProjectPage() {
         refetchInterval: (current) => (projectBusy(current.state.data) ? 3000 : false),
     });
     const project = query.data;
+    const projectLocale = project ? project.state?.locale || "" : null;
+
+    useEffect(() => {
+        if (projectLocale === null || projectLocale === currentLocale) return;
+        void updateShortDramaProject(projectId, { locale: currentLocale }).catch(() => undefined);
+    }, [projectId, projectLocale]);
 
     useEffect(() => {
         document.documentElement.classList.add("studio-active");

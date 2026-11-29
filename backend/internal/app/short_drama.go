@@ -27,6 +27,18 @@ type ShortDramaProjectInput struct {
 	Style          *string `json:"style"`
 	ScriptText     *string `json:"scriptText"`
 	ScriptFileName *string `json:"scriptFileName"`
+	Locale         *string `json:"locale"`
+}
+
+// shortDramaNoteLanguage 是给用户看的文字（概要、简介、备注）要用的语言，跟介面语言走；旧项目没存就跟剧本。
+func shortDramaNoteLanguage(item *model.ShortDramaProject) string {
+	switch readShortDramaState(item).Locale {
+	case "en":
+		return "in English"
+	case "zh":
+		return "in Simplified Chinese"
+	}
+	return "in the language of the script"
 }
 
 type ShortDramaProjectView struct {
@@ -56,6 +68,19 @@ func (s *Service) applyShortDramaInput(item *model.ShortDramaProject, input Shor
 			return BadAuthRequest("剧本太长，请分开上传")
 		}
 		item.ScriptText = text
+	}
+	if input.Locale != nil {
+		if locale := strings.TrimSpace(*input.Locale); locale == "zh" || locale == "en" {
+			state := readShortDramaState(item)
+			if state.Locale != locale {
+				state.Locale = locale
+				raw, err := json.Marshal(state)
+				if err != nil {
+					return err
+				}
+				item.StateJSON = string(raw)
+			}
+		}
 	}
 	if input.ScriptFileName != nil {
 		name, err := limitText(*input.ScriptFileName, 200, "文件名太长")
@@ -144,6 +169,9 @@ func (s *Service) UpdateShortDramaProject(userID, id string, input ShortDramaPro
 	}
 	if item == nil {
 		return ShortDramaProjectView{}, NotFound("项目不存在")
+	}
+	if input.Locale != nil && input.Title == nil && input.ScriptText == nil && input.AspectRatio == nil && input.Style == nil && input.ScriptFileName == nil && readShortDramaState(item).Locale == strings.TrimSpace(*input.Locale) {
+		return shortDramaView(item), nil
 	}
 	if item.Status != "draft" && (input.ScriptText != nil || input.AspectRatio != nil || input.Style != nil) {
 		return ShortDramaProjectView{}, BadAuthRequest("剧本分析开始后，剧本、比例和画风就不能再改了")

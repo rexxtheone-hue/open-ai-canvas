@@ -58,6 +58,8 @@ type ShortDramaState struct {
 	Chat     *ShortDramaChat     `json:"chat,omitempty"`
 	Edit     *ShortDramaEdit     `json:"edit,omitempty"`
 	Plan     json.RawMessage     `json:"plan,omitempty"`
+	// Locale 是用户介面的语言（zh / en）：概要、简介、备注这些给用户看的字用这个语言写。
+	Locale string `json:"locale,omitempty"`
 	// More 是第 2 集起的每一集。
 	More []*ShortDramaEpisodeSlot `json:"more,omitempty"`
 }
@@ -380,7 +382,7 @@ func (s *Service) runShortDramaAnalysis(ctx context.Context, user *model.User, p
 	}
 	// 剧集设定（Higgs 的 series bible）：一次便宜模型调用，跟做计划同时进行。
 	go func() {
-		overview, err := s.shortDramaOverviewFromScript(ctx, user, item.ScriptText)
+		overview, err := s.shortDramaOverviewFromScript(ctx, user, item.ScriptText, shortDramaNoteLanguage(item))
 		s.updateShortDramaAnalysis(projectID, user.ID, func(state *ShortDramaState, _ *model.ShortDramaProject) {
 			if err == nil {
 				state.Analysis.Overview = overview
@@ -572,7 +574,7 @@ func (s *Service) runShortDramaTool(ctx context.Context, user *model.User, proje
 			return "ok", false
 		}
 		if in.Step == "read" && (in.Overview == nil || strings.TrimSpace(in.Overview.Teaser) == "") {
-			return "error: the read step needs the overview: {teaser (two sentences for a viewer), genre, tone, tropes, setting, time_period}, in the script's language. Call report_progress again with it.", false
+			return "error: the read step needs the overview: {teaser (two sentences for a viewer), genre, tone, tropes, setting, time_period}, in the language the instructions name. Call report_progress again with it.", false
 		}
 		s.updateShortDramaAnalysis(projectID, user.ID, func(state *ShortDramaState, _ *model.ShortDramaProject) {
 			index := -1

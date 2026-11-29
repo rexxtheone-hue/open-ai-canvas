@@ -101,8 +101,8 @@ Your task is ONLY the plan, in these stages, as the manual parts below define. E
 4. catalog: the clips outline (n, scene, seconds, covers; the hook in clip 1). report_progress "catalog".
 5. check: cd %[5]s && python3 "$HF_WORKFLOWS/short-drama/scripts/check.py" plan plan.json --script script.txt. Fix every problem it prints with plan-put and run it again until it prints OK. report_progress "check", then call finish. finish is refused until check.py plan prints OK.
 
-Unclear ages stay null (protected); never invent an age. Do NOT: run the vision test, quote prices, write plan_shown, write picture prompts, or generate anything. Write notes in the language of the script.`,
-		item.Title, item.Style, shortDramaStyleKind(item.Style), item.AspectRatio, folder, strings.TrimSpace(saved))
+Unclear ages stay null (protected); never invent an age. Do NOT: run the vision test, quote prices, write plan_shown, write picture prompts, or generate anything. Write notes %[7]s.`,
+		item.Title, item.Style, shortDramaStyleKind(item.Style), item.AspectRatio, folder, strings.TrimSpace(saved), shortDramaNoteLanguage(item))
 }
 
 // shortDramaPlanFinishCheck 只有 check.py plan 印 OK 才让 agent 结束。
@@ -127,7 +127,7 @@ func (s *Service) shortDramaPlanFinishCheck(ctx context.Context, user *model.Use
 }
 
 // shortDramaOverviewFromScript 一次模型调用写剧集设定（Higgs 的 series bible）。
-func (s *Service) shortDramaOverviewFromScript(ctx context.Context, user *model.User, script string) (ShortDramaOverview, error) {
+func (s *Service) shortDramaOverviewFromScript(ctx context.Context, user *model.User, script, language string) (ShortDramaOverview, error) {
 	channel, channelModel, err := s.shortDramaPreferredModel("haiku-5.5")
 	if err != nil {
 		channel, channelModel, err = s.shortDramaAgentModel()
@@ -147,7 +147,7 @@ func (s *Service) shortDramaOverviewFromScript(ctx context.Context, user *model.
 		Operation: "short_drama_analysis", Model: channelModel.ModelKey, ProxyURL: channel.ProxyURL,
 	})
 	callCtx = withProtocolRegistry(callCtx, s.protocolRegistry())
-	system := `Read the screenplay and answer with one JSON object only, no other text: {"teaser": "two sentences for a viewer, no spoilers of the ending", "genre": "...", "tone": "...", "tropes": ["...", "..."], "setting": "...", "time_period": "..."}. Write every value in the language of the script. genre, tone, setting and time_period are a few words each; tropes are 2 to 4 short genre tropes.`
+	system := `Read the screenplay and answer with one JSON object only, no other text: {"teaser": "two sentences for a viewer, no spoilers of the ending", "genre": "...", "tone": "...", "tropes": ["...", "..."], "setting": "...", "time_period": "..."}. Write every value ` + language + `. genre, tone, setting and time_period are a few words each; tropes are 2 to 4 short genre tropes.`
 	stream := true
 	canonical := &canonicalAgentRequest{Messages: []map[string]interface{}{{"role": "user", "content": script}}, ToolChoice: "auto", SystemPrompt: system}
 	result, err := runAgentToolTask(callCtx, canvasGenerationInput{Mode: "text", Config: config, Metadata: map[string]interface{}{}, AgentRequests: &agentToolRequests{Canonical: canonical}, TextOptions: canvasTextOptions{Stream: &stream, MaxOutputTokens: 1000}})
