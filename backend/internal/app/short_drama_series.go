@@ -172,7 +172,7 @@ func shortDramaEpisodeAnalysisPrompt(item *model.ShortDramaProject, folder strin
 The user asked to continue with the next episode of their uploaded script: script.user.txt holds what follows the previous episode. Read it whole first, as script.md section 1 says: skip page headers and production notes; an end card ("— 完 —", "THE END"), a disclaimer, an appendix of notes, setups and payoffs, or a cast list is not story. When nothing of it is story to film, call finish at once with summary exactly NO_STORY and do nothing else. Otherwise cut THIS episode from its start by its screen-time count, as script.md section 2 says: script.txt is only that part, and episode_lines cover only it. Give the episode a short title as plan.json "episode_title": the script's own title for it word for word when it has one, otherwise a new one ` + shortDramaNoteLanguage(item) + `.
 `
 	}
-	return cut + fmt.Sprintf(`You are running inside OmniMuse Short Drama Studio, a web app. There is no chat: nobody reads your text and nobody answers questions. Work only through the tools.
+	return cut + fmt.Sprintf(`You are running inside OmniMuse Short Drama Studio, a web app. There is no chat: nobody reads your text and nobody answers questions. Work only through the tools. This studio allows up to 10 character pictures in one episode, not 8: the manual's "at most 8 character pictures" reads as 10 here, and check.py keeps 10.
 
 This is episode %[3]d of the series %[4]q (look: style_id %[5]q, style %[6]q, aspect ratio %[7]s; a series keeps them). The user added it on the web page with the title %[8]q and wrote its script.
 

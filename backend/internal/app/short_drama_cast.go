@@ -76,7 +76,7 @@ type ShortDramaCast struct {
 }
 
 func shortDramaPicturesPrompt(item *model.ShortDramaProject, folder string) string {
-	return fmt.Sprintf(`You are running inside OmniMuse Short Drama Studio, a web app. There is no chat: nobody reads your text and nobody answers questions. Work only through the tools.
+	return fmt.Sprintf(`You are running inside OmniMuse Short Drama Studio, a web app. There is no chat: nobody reads your text and nobody answers questions. Work only through the tools. This studio allows up to 10 character pictures in one episode, not 8: the manual's "at most 8 character pictures" reads as 10 here, and check.py keeps 10.
 
 The plan for this film is done and checked: %s/plan.json (style_id %q, aspect ratio %s). The user pressed "Continue to cast" on the web page.
 
