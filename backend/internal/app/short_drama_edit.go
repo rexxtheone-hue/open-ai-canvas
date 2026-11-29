@@ -272,7 +272,7 @@ func (s *Service) runShortDramaEdit(ctx context.Context, user *model.User, proje
 	}
 	switch task {
 	case "original":
-		join := fmt.Sprintf("cd %s && ls clips/*.mp4 | sort > /tmp/sd_list.txt && sed 's/^/file /' /tmp/sd_list.txt > /tmp/sd_concat.txt && ffmpeg -y -loglevel error -f concat -safe 0 -i /tmp/sd_concat.txt -c:v libx264 -preset veryfast -crf 18 -c:a aac -b:a 192k -movflags +faststart episode-original.mp4", folder)
+		join := fmt.Sprintf("cd %s && ls $PWD/clips/*.mp4 | sort > /tmp/sd_list.txt && sed 's/^/file /' /tmp/sd_list.txt > /tmp/sd_concat.txt && ffmpeg -y -loglevel error -f concat -safe 0 -i /tmp/sd_concat.txt -c:v libx264 -preset veryfast -crf 18 -c:a aac -b:a 192k -movflags +faststart episode-original.mp4", folder)
 		res, err := s.SandboxExec(ctx, user, SandboxExecInput{Command: join, Background: true})
 		if err == nil {
 			err = s.waitShortDramaBackground(ctx, user, res, 15*time.Minute)
@@ -339,7 +339,7 @@ func (s *Service) runShortDramaEdit(ctx context.Context, user *model.User, proje
 		if !kindSet["montage"] && !kindSet["subtitles"] {
 			skipASR = " --skip-asr"
 		}
-		setup := fmt.Sprintf(`cd %[1]s && ls clips/*.mp4 | sort > /tmp/sd_list.txt && sed 's/^/file /' /tmp/sd_list.txt > /tmp/sd_concat.txt && ffmpeg -y -loglevel error -f concat -safe 0 -i /tmp/sd_concat.txt -c:v libx264 -preset veryfast -crf 18 -c:a aac -b:a 192k -movflags +faststart episode.mp4 && python3 "$HF_WORKFLOWS/short-drama/scripts/edit_input.py" plan.json clips --kinds %[2]s --out edit && mkdir -p edit/drama-work/fonts && cp "$HF_WORKFLOWS"/short-drama/scripts/editor/fonts/*.ttf edit/drama-work/fonts/ && cd edit && export DRAMA_SKILL_SCRIPTS="$HF_WORKFLOWS/short-drama/scripts/editor" DRAMA_ASR_LANGUAGE=%[3]s && python3 "$DRAMA_SKILL_SCRIPTS/prepare.py" .%[4]s`, folder, strings.Join(kinds, ","), shellQuote(language), skipASR)
+		setup := fmt.Sprintf(`cd %[1]s && ls "$PWD"/clips/*.mp4 | sort > /tmp/sd_list.txt && sed 's/^/file /' /tmp/sd_list.txt > /tmp/sd_concat.txt && ffmpeg -y -loglevel error -f concat -safe 0 -i /tmp/sd_concat.txt -c:v libx264 -preset veryfast -crf 18 -c:a aac -b:a 192k -movflags +faststart episode.mp4 && python3 "$HF_WORKFLOWS/short-drama/scripts/edit_input.py" plan.json clips --kinds %[2]s --out edit && mkdir -p edit/drama-work/fonts && cp "$HF_WORKFLOWS"/short-drama/scripts/editor/fonts/*.ttf edit/drama-work/fonts/ && cd edit && export DRAMA_SKILL_SCRIPTS="$HF_WORKFLOWS/short-drama/scripts/editor" DRAMA_ASR_LANGUAGE=%[3]s && python3 "$DRAMA_SKILL_SCRIPTS/prepare.py" .%[4]s`, folder, strings.Join(kinds, ","), shellQuote(language), skipASR)
 		res, err := s.SandboxExec(ctx, user, SandboxExecInput{Command: setup, Background: true})
 		if err == nil {
 			err = s.waitShortDramaBackground(ctx, user, res, 8*time.Minute)
