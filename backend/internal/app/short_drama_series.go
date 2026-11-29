@@ -1,0 +1,318 @@
+package app
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"strings"
+	"time"
+
+	"yingce/backend/internal/model"
+)
+
+// 多集：第 1 集沿用 state 最上层的 plan / episode / edit；第 2 集起每集一个 slot，
+// 有自己的剧本、分析步骤、plan、片段和剪辑，沙盒文件夹 <slug>-epN。角色与场景整部剧共用。
+
+type ShortDramaEpisodeSlot struct {
+	Number    int                 `json:"number"`
+	Title     string              `json:"title"`
+	Synopsis  string              `json:"synopsis,omitempty"`
+	Script    string              `json:"script"`
+	Analysis  *ShortDramaAnalysis `json:"analysis,omitempty"`
+	Plan      json.RawMessage     `json:"plan,omitempty"`
+	Episode   *ShortDramaEpisode  `json:"episode,omitempty"`
+	Edit      *ShortDramaEdit     `json:"edit,omitempty"`
+	CreatedAt time.Time           `json:"createdAt"`
+}
+
+var shortDramaEpisodeSteps = []ShortDramaStep{
+	{Key: "scenes", Label: "找出每一场"},
+	{Key: "staging", Label: "润色剧本"},
+	{Key: "details", Label: "补上细节"},
+	{Key: "catalog", Label: "找出角色和地点"},
+	{Key: "cast", Label: "新角色和场景的画面描述"},
+	{Key: "check", Label: "检查计划"},
+}
+
+func shortDramaEpisodeFolder(projectID string, n int) string {
+	if n <= 1 {
+		return shortDramaFolder(projectID)
+	}
+	return fmt.Sprintf("%s-ep%d", shortDramaFolder(projectID), n)
+}
+
+func shortDramaRunKey(projectID string, n int) string {
+	if n <= 1 {
+		return projectID
+	}
+	return fmt.Sprintf("%s:ep%d", projectID, n)
+}
+
+func (state *ShortDramaState) slot(n int) *ShortDramaEpisodeSlot {
+	for _, slot := range state.More {
+		if slot != nil && slot.Number == n {
+			return slot
+		}
+	}
+	return nil
+}
+
+// episodePlan 是第 n 集的 plan（第 1 集是最上层的）。
+func (state *ShortDramaState) episodePlan(n int) json.RawMessage {
+	if n <= 1 {
+		return state.Plan
+	}
+	if slot := state.slot(n); slot != nil {
+		return slot.Plan
+	}
+	return nil
+}
+
+func (s *Service) updateShortDramaSlot(projectID, userID string, n int, change func(*ShortDramaState, *ShortDramaEpisodeSlot, *model.ShortDramaProject)) {
+	item, err := s.repo.ShortDramaProject(userID, projectID)
+	if err != nil || item == nil {
+		return
+	}
+	state := readShortDramaState(item)
+	slot := state.slot(n)
+	if slot == nil {
+		return
+	}
+	change(&state, slot, item)
+	if err := s.saveShortDramaState(item, state); err != nil {
+		slog.Warn("short drama slot save failed", "project", projectID, "episode", n, "error", err)
+	}
+}
+
+type ShortDramaAddEpisodeInput struct {
+	Title  string `json:"title"`
+	Script string `json:"script"`
+	Retry  int    `json:"retry"`
+}
+
+// AddShortDramaEpisode 加一集（Higgs 的「+ Add episode」）：用户给集名和这一集的剧本，用整部剧的角色和场景分析。
+func (s *Service) AddShortDramaEpisode(user *model.User, id string, input ShortDramaAddEpisodeInput) (ShortDramaProjectView, error) {
+	item, err := s.repo.ShortDramaProject(user.ID, strings.TrimSpace(id))
+	if err != nil {
+		return ShortDramaProjectView{}, err
+	}
+	if item == nil {
+		return ShortDramaProjectView{}, NotFound("项目不存在")
+	}
+	if item.Status != "analyzed" {
+		return ShortDramaProjectView{}, BadAuthRequest("第 1 集分析完才能加集")
+	}
+	if _, _, err := s.shortDramaAgentModel(); err != nil {
+		return ShortDramaProjectView{}, err
+	}
+	state := readShortDramaState(item)
+	for _, slot := range state.More {
+		if slot.Analysis != nil && slot.Analysis.Status == "running" {
+			return ShortDramaProjectView{}, BadAuthRequest(fmt.Sprintf("第 %d 集还在分析", slot.Number))
+		}
+	}
+	steps := make([]ShortDramaStep, len(shortDramaEpisodeSteps))
+	copy(steps, shortDramaEpisodeSteps)
+	for i := range steps {
+		steps[i].Status = "waiting"
+	}
+	steps[0].Status = "running"
+	analysis := &ShortDramaAnalysis{Status: "running", Steps: steps, StartedAt: time.Now().UTC()}
+	var slot *ShortDramaEpisodeSlot
+	if input.Retry > 1 {
+		slot = state.slot(input.Retry)
+		if slot == nil {
+			return ShortDramaProjectView{}, NotFound("没有这一集")
+		}
+		if slot.Analysis != nil && slot.Analysis.Status == "completed" {
+			return ShortDramaProjectView{}, BadAuthRequest("这一集已经分析好了")
+		}
+	} else {
+		script := strings.TrimSpace(input.Script)
+		if script == "" {
+			return ShortDramaProjectView{}, BadAuthRequest("请写这一集的剧本")
+		}
+		n := 2 + len(state.More)
+		title := strings.TrimSpace(input.Title)
+		if title == "" {
+			title = fmt.Sprintf("第 %d 集", n)
+		}
+		slot = &ShortDramaEpisodeSlot{Number: n, Title: title, Script: script, CreatedAt: time.Now().UTC()}
+		state.More = append(state.More, slot)
+	}
+	slot.Analysis = analysis
+	slot.Plan = nil
+	if err := s.saveShortDramaState(item, state); err != nil {
+		return ShortDramaProjectView{}, err
+	}
+	n := slot.Number
+	ctx, cancel := context.WithTimeout(context.Background(), shortDramaAnalysisTimeout)
+	shortDramaRuns.Store(shortDramaRunKey(item.ID, n), cancel)
+	go func(projectID string, user model.User) {
+		defer cancel()
+		defer shortDramaRuns.Delete(shortDramaRunKey(projectID, n))
+		s.runShortDramaEpisodeAnalysis(ctx, &user, projectID, n)
+	}(item.ID, *user)
+	return shortDramaView(item), nil
+}
+
+func shortDramaEpisodeAnalysisPrompt(item *model.ShortDramaProject, folder string, n int, title string) string {
+	return fmt.Sprintf(`You are running inside OmniMuse Short Drama Studio, a web app. There is no chat: nobody reads your text and nobody answers questions. Work only through the tools.
+
+This is episode %[3]d of the series %[4]q (look: style_id %[5]q, style %[6]q, aspect ratio %[7]s; a series keeps them). The user added it on the web page with the title %[8]q and wrote its script.
+
+Everything is already in the episode folder %[1]s:
+- script.user.txt: this episode's script, word for word as the user wrote it;
+- script.full.txt: the whole series' script so far, this episode last;
+- previous.plan.json: the previous episode's checked plan, with its people, places and things and their picture prompts.
+
+Your task is ONLY this episode's plan, as the manual's "More episodes" says, then the picture prompts for anyone or anything new:
+1. Save script.txt from script.user.txt (its lines from 1). Write plan.json in %[1]s with "previous_plan": "previous.plan.json", the same style_id, style and aspect_ratio, quality "480p", edit kinds ["montage", "screen_text", "subtitles"].
+2. Copy every returning character, location and prop entry from previous.plan.json word for word (id, prompts, wardrobe, profile, age, voice, looks, picture job ids) and their reviews[] entries. Keep each returning id exactly as it was. Add new entries only for people, places and things this episode introduces.
+3. Find the scenes, write the staging and details, the states, left_out, hook and the clips outline, as the manual and its references define (read_reference script, clips, pictures, styles as you need them).
+4. For each NEW character, location and prop only: the cast read, role, profile, wardrobe and voice, and the picture prompts exactly as references/pictures.md says (characters[].prompts face, outfit, sheet; locations[].prompt; props[].prompt). Never change a returning entry's prompts.
+5. Run: cd %[1]s && python3 "$HF_WORKFLOWS/short-drama/scripts/check.py" plan plan.json --script script.txt, then check.py pictures plan.json. Fix every problem until both pass. When check.py stops only because the plan screen, the price or plan_shown is missing, that is expected: do not write prices or plan_shown.
+6. Unclear ages stay null. Do not ask anything. Never send, price or generate a picture, clip or audio.
+
+Report progress with report_progress as you go: "scenes" after the scenes are found, "staging" after the script is polished, "details" after the staging and details are written, "catalog" after the people, places and things are in plan.json, "cast" after the new picture prompts are saved, "check" when the checks pass. Then call finish with summary = this episode's synopsis: one or two sentences for a viewer, in the script's language.`,
+		folder, folder, n, item.Title, item.Style, shortDramaStyleKind(item.Style), item.AspectRatio, title)
+}
+
+func (s *Service) runShortDramaEpisodeAnalysis(ctx context.Context, user *model.User, projectID string, n int) {
+	fail := func(message string) {
+		s.updateShortDramaSlot(projectID, user.ID, n, func(_ *ShortDramaState, slot *ShortDramaEpisodeSlot, _ *model.ShortDramaProject) {
+			if slot.Analysis == nil || slot.Analysis.Status != "running" {
+				return
+			}
+			now := time.Now().UTC()
+			slot.Analysis.Status, slot.Analysis.Error, slot.Analysis.FinishedAt = "failed", message, &now
+		})
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			slog.Error("short drama episode analysis panic", "project", projectID, "episode", n, "panic", r)
+			fail("分析出错了，请重新分析")
+		}
+	}()
+	item, err := s.repo.ShortDramaProject(user.ID, projectID)
+	if err != nil || item == nil {
+		return
+	}
+	state := readShortDramaState(item)
+	slot := state.slot(n)
+	previous := state.episodePlan(n - 1)
+	if slot == nil || len(previous) == 0 {
+		fail("上一集还没分析好")
+		return
+	}
+	full := []string{item.ScriptText}
+	for k := 2; k <= n; k++ {
+		if other := state.slot(k); other != nil {
+			full = append(full, other.Script)
+		}
+	}
+	folder := shortDramaEpisodeFolder(projectID, n)
+	files := map[string]string{"script.user.txt": slot.Script, "script.full.txt": strings.Join(full, "\n\n"), "previous.plan.json": string(previous)}
+	if _, err := s.SandboxExec(ctx, user, SandboxExecInput{Command: "mkdir -p " + folder, TimeoutSeconds: 30}); err != nil {
+		fail("沙盒开不起来：" + err.Error())
+		return
+	}
+	for name, content := range files {
+		if err := s.writeSandboxText(ctx, user, folder+"/"+name, content); err != nil {
+			fail("写不进沙盒：" + err.Error())
+			return
+		}
+	}
+	manual, err := s.WorkflowInstructions("short-drama")
+	if err != nil {
+		fail("读不到 short-drama 说明书")
+		return
+	}
+	modelKey, _ := s.shortDramaAgentModelKey()
+	s.updateShortDramaSlot(projectID, user.ID, n, func(_ *ShortDramaState, slot *ShortDramaEpisodeSlot, _ *model.ShortDramaProject) {
+		slot.Analysis.Folder, slot.Analysis.Model = folder, modelKey
+	})
+	summary := ""
+	finished, failMessage := s.shortDramaAgentLoop(ctx, user, projectID, shortDramaAgentRun{
+		Operation: "short_drama_analysis",
+		Episode:   n,
+		System:    shortDramaEpisodeAnalysisPrompt(item, folder, n, slot.Title) + shortDramaManualHeader + manual.Content,
+		First:     "Start. The files are saved; make this episode's plan.",
+		Nudge:     "Nobody reads text here. Continue with the tools, and call finish once the checks pass.",
+		OnFinish:  func(text string) { summary = strings.TrimSpace(text) },
+		OnRound: func(round int) {
+			s.updateShortDramaSlot(projectID, user.ID, n, func(_ *ShortDramaState, slot *ShortDramaEpisodeSlot, _ *model.ShortDramaProject) {
+				slot.Analysis.Rounds = round
+			})
+		},
+	})
+	if ctx.Err() != nil {
+		return
+	}
+	if !finished {
+		fail(firstNonEmptyString(failMessage, "分析没有在限定步数内完成，请重新分析"))
+		return
+	}
+	raw, err := s.ReadSandboxFile(ctx, user, folder+"/plan.json", 4<<20)
+	if err != nil || !json.Valid(raw) {
+		fail("读不到分析结果 plan.json")
+		return
+	}
+	entities, _ := shortDramaCastFromPlan(raw, item.Style)
+	s.updateShortDramaSlot(projectID, user.ID, n, func(state *ShortDramaState, slot *ShortDramaEpisodeSlot, _ *model.ShortDramaProject) {
+		now := time.Now().UTC()
+		slot.Plan = json.RawMessage(raw)
+		slot.Synopsis = firstNonEmptyString(summary, slot.Synopsis)
+		slot.Analysis.Status, slot.Analysis.FinishedAt = "completed", &now
+		for i := range slot.Analysis.Steps {
+			slot.Analysis.Steps[i].Status = "done"
+		}
+		if state.Cast != nil {
+			state.Cast.Entities = mergeShortDramaCast(state.Cast.Entities, entities)
+		}
+	})
+}
+
+// mergeShortDramaCast 把新一集的角色、场景、道具加进整部剧的名单：同 id（或同类同名）的是回来的，保留原来的图。
+func mergeShortDramaCast(existing, incoming []ShortDramaCastEntity) []ShortDramaCastEntity {
+	seen := map[string]bool{}
+	for _, entity := range existing {
+		seen["id:"+entity.ID] = true
+		seen[entity.Kind+":"+strings.ToLower(strings.TrimSpace(entity.Name))] = true
+	}
+	for _, entity := range incoming {
+		if entity.ID == "" || seen["id:"+entity.ID] || seen[entity.Kind+":"+strings.ToLower(strings.TrimSpace(entity.Name))] {
+			continue
+		}
+		existing = append(existing, entity)
+		seen["id:"+entity.ID] = true
+	}
+	return existing
+}
+
+// writeSandboxText 把文字分段 base64 写进沙盒文件（大剧本也不会超过命令长度）。
+func (s *Service) writeSandboxText(ctx context.Context, user *model.User, path, content string) error {
+	encoded := base64.StdEncoding.EncodeToString([]byte(content))
+	const chunk = 60000
+	tmp := path + ".b64"
+	for i := 0; i < len(encoded) || i == 0; i += chunk {
+		end := i + chunk
+		if end > len(encoded) {
+			end = len(encoded)
+		}
+		op := ">>"
+		if i == 0 {
+			op = ">"
+		}
+		if _, err := s.SandboxExec(ctx, user, SandboxExecInput{Command: fmt.Sprintf("printf %%s %s %s %s", shellQuote(encoded[i:end]), op, shellQuote(tmp)), TimeoutSeconds: 30}); err != nil {
+			return err
+		}
+		if end == len(encoded) {
+			break
+		}
+	}
+	_, err := s.SandboxExec(ctx, user, SandboxExecInput{Command: fmt.Sprintf("base64 -d %s > %s && rm -f %s", shellQuote(tmp), shellQuote(path), shellQuote(tmp)), TimeoutSeconds: 30})
+	return err
+}

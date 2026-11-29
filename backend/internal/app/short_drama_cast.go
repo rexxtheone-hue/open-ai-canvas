@@ -173,6 +173,13 @@ func (s *Service) runShortDramaCastPrompts(ctx context.Context, user *model.User
 	}
 	s.updateShortDramaCast(projectID, user.ID, func(state *ShortDramaState, _ *model.ShortDramaProject) {
 		state.Plan = json.RawMessage(raw)
+		for _, slot := range state.More {
+			if len(slot.Plan) > 0 {
+				if more, err := shortDramaCastFromPlan(slot.Plan, item.Style); err == nil {
+					entities = mergeShortDramaCast(entities, more)
+				}
+			}
+		}
 		state.Cast.Entities = entities
 		state.Cast.Status = "ready"
 	})

@@ -77,7 +77,9 @@ export type ShortDramaFilm = { id: string; kind: "original" | "edit" | "export";
 
 export type ShortDramaEdit = { status: "idle" | "running" | "failed"; task?: string; error?: string; kinds?: string[]; films?: ShortDramaFilm[]; selected?: string; export?: ShortDramaFilm };
 
-export type ShortDramaState = { analysis?: ShortDramaAnalysis; cast?: ShortDramaCast; episode?: ShortDramaEpisode; chat?: ShortDramaChat; edit?: ShortDramaEdit; plan?: ShortDramaPlan };
+export type ShortDramaEpisodeSlot = { number: number; title: string; synopsis?: string; script: string; analysis?: ShortDramaAnalysis; plan?: ShortDramaPlan; episode?: ShortDramaEpisode; edit?: ShortDramaEdit; createdAt: string };
+
+export type ShortDramaState = { analysis?: ShortDramaAnalysis; cast?: ShortDramaCast; episode?: ShortDramaEpisode; chat?: ShortDramaChat; edit?: ShortDramaEdit; plan?: ShortDramaPlan; more?: ShortDramaEpisodeSlot[] };
 
 export type ShortDramaProject = ShortDramaProjectSummary & { scriptText: string; state?: ShortDramaState };
 
@@ -105,6 +107,10 @@ export function deleteShortDramaProject(id: string) {
 
 export function analyzeShortDramaProject(id: string) {
     return http.post<ShortDramaProject>(`/short-drama/projects/${encodeURIComponent(id)}/analyze`);
+}
+
+export function addShortDramaEpisode(id: string, input: { title?: string; script?: string; retry?: number }) {
+    return http.post<ShortDramaProject>(`/short-drama/projects/${encodeURIComponent(id)}/episodes/add`, input);
 }
 
 export function stopShortDramaAnalysis(id: string) {

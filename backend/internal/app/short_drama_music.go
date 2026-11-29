@@ -20,7 +20,7 @@ type shortDramaMusicCue struct {
 }
 
 // shortDramaGenerateMusic 替剪辑 agent 生成配乐：每段一个请求，用户的 credits 付费，等结果下载到沙盒的 music/edit/<id>.mp3。
-func (s *Service) shortDramaGenerateMusic(ctx context.Context, user *model.User, projectID, arguments string) string {
+func (s *Service) shortDramaGenerateMusic(ctx context.Context, user *model.User, projectID string, episode int, arguments string) string {
 	var in struct {
 		Cues []shortDramaMusicCue `json:"cues"`
 	}
@@ -74,7 +74,7 @@ func (s *Service) shortDramaGenerateMusic(ctx context.Context, user *model.User,
 		results[job.Index].Status, results[job.Index].Error = "queued", ""
 		pending = append(pending, WorkflowJob{Index: job.Index, JobID: job.JobID})
 	}
-	folder := shortDramaFolder(projectID) + "/edit/drama-work/music/edit"
+	folder := shortDramaEpisodeFolder(projectID, episode) + "/edit/drama-work/music/edit"
 	deadline := time.Now().Add(5 * time.Minute)
 	for len(pending) > 0 && time.Now().Before(deadline) && ctx.Err() == nil {
 		time.Sleep(5 * time.Second)

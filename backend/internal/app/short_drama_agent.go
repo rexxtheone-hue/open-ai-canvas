@@ -58,6 +58,8 @@ type ShortDramaState struct {
 	Chat     *ShortDramaChat     `json:"chat,omitempty"`
 	Edit     *ShortDramaEdit     `json:"edit,omitempty"`
 	Plan     json.RawMessage     `json:"plan,omitempty"`
+	// More 是第 2 集起的每一集。
+	More []*ShortDramaEpisodeSlot `json:"more,omitempty"`
 }
 
 var shortDramaAnalysisSteps = []ShortDramaStep{
@@ -180,6 +182,23 @@ func (s *Service) RecoverShortDramaRuns() {
 		}
 		item.Status = "analysis_failed"
 		_ = s.saveShortDramaState(item, state)
+	}
+	if items, err := s.repo.ShortDramaProjectsByStatus("analyzed"); err == nil {
+		for i := range items {
+			item := &items[i]
+			state := readShortDramaState(item)
+			changed := false
+			for _, slot := range state.More {
+				if slot.Analysis != nil && slot.Analysis.Status == "running" {
+					now := time.Now().UTC()
+					slot.Analysis.Status, slot.Analysis.Error, slot.Analysis.FinishedAt = "failed", "服务重启，分析中断了，请重新分析", &now
+					changed = true
+				}
+			}
+			if changed {
+				_ = s.saveShortDramaState(item, state)
+			}
+		}
 	}
 }
 
@@ -323,7 +342,7 @@ func shortDramaAgentTools() []map[string]interface{} {
 			"path": map[string]any{"type": "string"},
 		}, []string{"path"}),
 		tool("report_progress", "Tell the web page which step is done. step is one of read, split, scenes, staging, catalog, check. Give the overview with step read.", map[string]any{
-			"step": map[string]any{"type": "string", "enum": []string{"read", "split", "scenes", "staging", "catalog", "check"}},
+			"step": map[string]any{"type": "string", "enum": []string{"read", "split", "scenes", "staging", "details", "catalog", "cast", "check"}},
 			"note": map[string]any{"type": "string", "description": "One short line about what was decided (shown to the user)."},
 			"overview": map[string]any{"type": "object", "properties": map[string]any{
 				"teaser": map[string]any{"type": "string"}, "genre": map[string]any{"type": "string"}, "tone": map[string]any{"type": "string"},
@@ -426,7 +445,7 @@ func (s *Service) runShortDramaAnalysis(ctx context.Context, user *model.User, p
 	})
 }
 
-func (s *Service) runShortDramaTool(ctx context.Context, user *model.User, projectID, name, arguments string) (string, bool) {
+func (s *Service) runShortDramaTool(ctx context.Context, user *model.User, projectID string, episode int, name, arguments string) (string, bool) {
 	switch name {
 	case "sandbox_exec":
 		var in struct {
@@ -444,12 +463,12 @@ func (s *Service) runShortDramaTool(ctx context.Context, user *model.User, proje
 		}
 		raw, _ := json.Marshal(res)
 		if len(res.Images) > 0 {
-			shortDramaPendingImages.Store(projectID, res.Images)
+			shortDramaPendingImages.Store(shortDramaRunKey(projectID, episode), res.Images)
 			return string(raw) + "\n(the images follow in the next message)", false
 		}
 		return string(raw), false
 	case "generate_music":
-		return s.shortDramaGenerateMusic(ctx, user, projectID, arguments), false
+		return s.shortDramaGenerateMusic(ctx, user, projectID, episode, arguments), false
 	case "wait_background":
 		var in struct {
 			StatusPath string `json:"status_path"`
@@ -520,6 +539,34 @@ func (s *Service) runShortDramaTool(ctx context.Context, user *model.User, proje
 		if err := json.Unmarshal([]byte(arguments), &in); err != nil {
 			return "error: " + err.Error(), false
 		}
+		if episode > 1 {
+			s.updateShortDramaSlot(projectID, user.ID, episode, func(_ *ShortDramaState, slot *ShortDramaEpisodeSlot, _ *model.ShortDramaProject) {
+				if slot.Analysis == nil {
+					return
+				}
+				index := -1
+				for i, step := range slot.Analysis.Steps {
+					if step.Key == in.Step {
+						index = i
+					}
+				}
+				if index < 0 {
+					return
+				}
+				for i := range slot.Analysis.Steps {
+					switch {
+					case i <= index:
+						slot.Analysis.Steps[i].Status = "done"
+					case i == index+1:
+						slot.Analysis.Steps[i].Status = "running"
+					}
+				}
+				if note := strings.TrimSpace(in.Note); note != "" {
+					slot.Analysis.Note = note
+				}
+			})
+			return "ok", false
+		}
 		if in.Step == "read" && (in.Overview == nil || strings.TrimSpace(in.Overview.Teaser) == "") {
 			return "error: the read step needs the overview: {teaser (two sentences for a viewer), genre, tone, tropes, setting, time_period}, in the script's language. Call report_progress again with it.", false
 		}
@@ -580,6 +627,10 @@ type shortDramaAgentRun struct {
 	Prefer string
 	// Budget 是这次 run 最多送给模型的输入（约略 token 数，按字数估）；0 用默认值。
 	Budget int
+	// Episode 是这次跑的集数（0/1 是第 1 集）。
+	Episode int
+	// OnFinish 收到 finish 的 summary。
+	OnFinish func(summary string)
 	// FinishCheck 在 agent 叫 finish 时跑；回非空字串就不让它结束，把字串当工具结果还给它。
 	FinishCheck func() string
 }
@@ -721,13 +772,20 @@ func (s *Service) shortDramaAgentLoop(ctx context.Context, user *model.User, pro
 		messages = append(messages, assistant)
 		finished := false
 		for _, call := range calls {
-			output, done := s.runShortDramaTool(ctx, user, projectID, call.Function.Name, call.Function.Arguments)
+			output, done := s.runShortDramaTool(ctx, user, projectID, run.Episode, call.Function.Name, call.Function.Arguments)
 			if done && run.FinishCheck != nil {
 				if refused := run.FinishCheck(); refused != "" {
 					output, done = refused, false
 				}
 			}
 			if done {
+				if run.OnFinish != nil {
+					var fin struct {
+						Summary string `json:"summary"`
+					}
+					_ = json.Unmarshal([]byte(call.Function.Arguments), &fin)
+					run.OnFinish(fin.Summary)
+				}
 				finished = true
 			}
 			if call.Function.Name != "read_reference" {
@@ -735,7 +793,7 @@ func (s *Service) shortDramaAgentLoop(ctx context.Context, user *model.User, pro
 			}
 			messages = append(messages, map[string]interface{}{"role": "tool", "tool_call_id": call.ID, "content": output})
 		}
-		if value, ok := shortDramaPendingImages.LoadAndDelete(projectID); ok {
+		if value, ok := shortDramaPendingImages.LoadAndDelete(shortDramaRunKey(projectID, run.Episode)); ok {
 			parts := []interface{}{map[string]interface{}{"type": "text", "text": "The images you asked to look at:"}}
 			for _, image := range value.([]SandboxImage) {
 				parts = append(parts, map[string]interface{}{"type": "text", "text": image.Path}, map[string]interface{}{"type": "image_url", "image_url": map[string]interface{}{"url": "data:" + image.MIMEType + ";base64," + base64.StdEncoding.EncodeToString(image.Data)}})
