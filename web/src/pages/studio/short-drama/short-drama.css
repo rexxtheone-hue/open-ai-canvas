@@ -4326,3 +4326,319 @@ button.sd-subtab:focus-visible {
     white-space: nowrap;
     flex: none;
 }
+
+/* 首页：Try 按钮和右边的动画介绍（跟 Higgs 一样的版面，内容用我们自己的介面） */
+.sd-home-try {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+
+.sd-home-try .sd-home-alt {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    text-decoration: none;
+}
+
+.sd-showcase {
+    position: relative;
+    overflow: hidden;
+    border-radius: 24px;
+    border: 1px solid var(--sd-line);
+    background: var(--sd-card);
+    padding: 48px 56px 64px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 540px;
+}
+
+.sd-showcase-dots {
+    position: absolute;
+    inset: 0;
+    background-image: radial-gradient(rgba(214, 225, 255, 0.12) 1px, transparent 1.4px);
+    background-size: 18px 18px;
+    mask-image: radial-gradient(ellipse at center, #000 40%, transparent 85%);
+    pointer-events: none;
+}
+
+.sd-showcase-scene {
+    position: relative;
+    max-width: 620px;
+    width: 100%;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    animation: sd-scene-in 0.6s ease-out both;
+}
+
+.sd-showcase-scene h3 {
+    margin: 0;
+    font-family: var(--sd-display);
+    font-size: 30px;
+    font-weight: 500;
+    color: rgba(214, 225, 255, 0.78);
+}
+
+.sd-showcase-bar {
+    height: 8px;
+    border-radius: 999px;
+    background: rgba(214, 225, 255, 0.1);
+    overflow: hidden;
+}
+
+.sd-showcase-bar span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--sd-accent);
+    animation: sd-bar-fill 4.6s cubic-bezier(0.3, 0.6, 0.4, 1) both;
+}
+
+.sd-showcase-card {
+    padding: 18px 20px;
+    border-radius: 16px;
+    background: rgba(24, 26, 29, 0.92);
+    border: 1px solid var(--sd-line-strong);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+}
+
+.sd-showcase-card small {
+    display: block;
+    margin-bottom: 8px;
+    font-size: 13px;
+    color: var(--sd-muted);
+}
+
+.sd-showcase-card p {
+    margin: 0;
+    font-size: 17px;
+    line-height: 1.55;
+    color: #fff;
+}
+
+.sd-showcase-card.is-blur-in p {
+    animation: sd-unblur 2.2s ease-out 0.4s both;
+}
+
+.sd-showcase-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 16px;
+}
+
+.sd-showcase-tags span {
+    height: 28px;
+    padding: 0 12px;
+    display: inline-flex;
+    align-items: center;
+    border-radius: 8px;
+    background: rgba(214, 225, 255, 0.07);
+    font-size: 13px;
+    color: rgba(214, 225, 255, 0.85);
+    animation: sd-pop 0.45s ease-out both;
+}
+
+.sd-showcase-cast {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+}
+
+.sd-showcase-person {
+    padding: 12px;
+    border-radius: 16px;
+    background: rgba(24, 26, 29, 0.92);
+    border: 1px solid var(--sd-line-strong);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    animation: sd-pop 0.5s ease-out both;
+}
+
+.sd-showcase-face {
+    position: relative;
+    aspect-ratio: 3 / 4;
+    border-radius: 12px;
+    overflow: hidden;
+    margin-bottom: 6px;
+}
+
+.sd-showcase-face i {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(110deg, transparent 20%, rgba(255, 255, 255, 0.14) 50%, transparent 80%);
+    background-size: 200% 100%;
+    animation: sd-sweep 1.4s linear 2 both;
+}
+
+.sd-showcase-person strong {
+    font-size: 14px;
+}
+
+.sd-showcase-person small {
+    font-size: 12px;
+    color: var(--sd-muted);
+}
+
+.sd-showcase-person em,
+.sd-showcase-done {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 6px;
+    font-style: normal;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--sd-accent);
+    animation: sd-pop 0.4s ease-out both;
+}
+
+.sd-showcase-person em svg,
+.sd-showcase-done svg {
+    width: 14px;
+    height: 14px;
+}
+
+.sd-showcase-clips {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+}
+
+.sd-showcase-clips span {
+    position: relative;
+    aspect-ratio: 9 / 16;
+    border-radius: 12px;
+    display: grid;
+    place-items: center;
+    background: rgba(214, 225, 255, 0.05);
+    border: 1px solid var(--sd-line);
+    animation: sd-clip-ready 0.6s ease-out both;
+}
+
+.sd-showcase-clips span svg {
+    width: 18px;
+    height: 18px;
+    color: var(--sd-muted);
+    animation: sd-hide 0.01s linear both;
+    animation-delay: inherit;
+}
+
+.sd-showcase-clips span b {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    font-size: 12px;
+    color: #fff;
+}
+
+.sd-showcase-done {
+    animation-delay: 3.9s;
+}
+
+.sd-showcase-steps {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 22px;
+    display: flex;
+    justify-content: center;
+    gap: 18px;
+    font-size: 12px;
+    color: var(--sd-faint);
+}
+
+.sd-showcase-steps .is-on {
+    color: #fff;
+}
+
+@keyframes sd-scene-in {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@keyframes sd-bar-fill {
+    from {
+        width: 4%;
+    }
+    to {
+        width: 100%;
+    }
+}
+
+@keyframes sd-unblur {
+    from {
+        filter: blur(8px);
+        opacity: 0.35;
+    }
+    to {
+        filter: blur(0);
+        opacity: 1;
+    }
+}
+
+@keyframes sd-pop {
+    from {
+        opacity: 0;
+        transform: translateY(6px) scale(0.97);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@keyframes sd-sweep {
+    from {
+        background-position: 200% 0;
+    }
+    to {
+        background-position: -200% 0;
+    }
+}
+
+@keyframes sd-clip-ready {
+    from {
+        background: rgba(214, 225, 255, 0.05);
+    }
+    to {
+        background: linear-gradient(170deg, #4b3a2c, #15120f);
+        border-color: var(--sd-line-strong);
+    }
+}
+
+@keyframes sd-hide {
+    to {
+        opacity: 0;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sd-showcase *,
+    .sd-showcase *::before {
+        animation: none !important;
+    }
+}
+
+@media (max-width: 960px) {
+    .sd-showcase {
+        min-height: 420px;
+        padding: 32px 20px 56px;
+    }
+
+    .sd-showcase-scene h3 {
+        font-size: 22px;
+    }
+}

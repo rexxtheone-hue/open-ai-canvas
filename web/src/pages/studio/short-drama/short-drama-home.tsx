@@ -10,6 +10,10 @@ import { useUserStore } from "@/stores/use-user-store";
 import { StudioShell } from "../studio-shell";
 import { Clapperboard, FileText, Loader2, Trash2, Upload } from "../studio-icons";
 import { shortDramaStyle } from "./short-drama-styles";
+import { ShortDramaShowcase } from "./short-drama-showcase";
+import { useAppearanceStore } from "@/stores/use-appearance-store";
+import ClaudeLogo from "@lobehub/icons/es/Claude/components/Mono";
+import OpenAILogo from "@lobehub/icons/es/OpenAI/components/Mono";
 import "./short-drama.css";
 
 /** Short Drama Studio 首页：上传剧本建项目，下面是我的项目。 */
@@ -23,6 +27,18 @@ export default function ShortDramaHomePage() {
     const [dragging, setDragging] = useState(false);
     const projectsQuery = useQuery({ queryKey: ["short-drama", "projects"], queryFn: async () => (await listShortDramaProjects()).items, enabled: Boolean(user) });
     const projects = projectsQuery.data || [];
+    const brand = useAppearanceStore((state) => state.appearance.brandName) || "OmniMuse";
+    const origin = typeof window !== "undefined" ? window.location.origin : "https://omnimuse.io";
+    const ask =
+        "Use /short-drama to turn my script into a cinematic episodic series. Ask me to upload my script first. Break it into episodes and shots with a consistent cast and visual style. Plan the dialogue, camera movement, and action, and end each episode with strong cliffhangers. Show me the adaptation plan for approval before generating any scenes.";
+    const claudeLink = `https://claude.ai/new?q=${encodeURIComponent(`${ask}
+
+If ${brand} is not connected, ask me to [connect ${brand}](https://claude.ai/customize/connectors?modal=add-custom-connector) using ${origin}/mcp before continuing.`)}`;
+    const chatgptLink = `https://chatgpt.com/?q=${encodeURIComponent(`@${brand}
+
+${ask}
+
+If the ${brand} plugin is not installed, ask me to [add ${brand}](${origin}/studio/mcp#chatgpt) using ${origin}/mcp before continuing.`)}`;
 
     const startFromFile = async (file: File | undefined) => {
         if (!file || busy) return;
@@ -98,25 +114,18 @@ export default function ShortDramaHomePage() {
                         <div className="sd-home-or">
                             <span>或</span>
                         </div>
-                        <Link to="/studio/mcp" className="sd-home-alt">
-                            在 Claude 里用 /short-drama
-                        </Link>
+                        <div className="sd-home-try">
+                            <a href={claudeLink} target="_blank" rel="noopener noreferrer" className="sd-home-alt">
+                                <ClaudeLogo size={16} />
+                                在 Claude 里试
+                            </a>
+                            <a href={chatgptLink} target="_blank" rel="noopener noreferrer" className="sd-home-alt">
+                                <OpenAILogo size={16} />
+                                在 ChatGPT 里试
+                            </a>
+                        </div>
                     </div>
-                    <div className="sd-home-showcase" aria-hidden>
-                        {[
-                            ["1", "剧本", "上传剧本，选择画面比例和画风"],
-                            ["2", "角色与场景", "挑角色的脸，生成设定图、场景和道具"],
-                            ["3", "剧集", "排好每段的分镜，拍出每一集"],
-                        ].map(([step, title, text]) => (
-                            <div key={step} className="sd-showcase-step">
-                                <span>{step}</span>
-                                <div>
-                                    <strong>{title}</strong>
-                                    <small>{text}</small>
-                                </div>
-                            </div>
-                        ))}
-                    </div>
+                    <ShortDramaShowcase />
                 </section>
 
                 <section className="sd-home-projects" aria-labelledby="sd-projects-title">
