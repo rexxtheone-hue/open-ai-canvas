@@ -520,6 +520,9 @@ func (s *Service) runShortDramaTool(ctx context.Context, user *model.User, proje
 		if err := json.Unmarshal([]byte(arguments), &in); err != nil {
 			return "error: " + err.Error(), false
 		}
+		if in.Step == "read" && (in.Overview == nil || strings.TrimSpace(in.Overview.Teaser) == "") {
+			return "error: the read step needs the overview: {teaser (two sentences for a viewer), genre, tone, tropes, setting, time_period}, in the script's language. Call report_progress again with it.", false
+		}
 		s.updateShortDramaAnalysis(projectID, user.ID, func(state *ShortDramaState, _ *model.ShortDramaProject) {
 			index := -1
 			for i, step := range state.Analysis.Steps {

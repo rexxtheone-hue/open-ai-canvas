@@ -438,6 +438,7 @@ func (s *Service) ShortDramaProjectLive(ctx context.Context, user *model.User, i
 	s.RefreshShortDramaCast(ctx, user, item)
 	s.refreshShortDramaEpisode(ctx, user, item)
 	s.upgradeShortDramaEpisode(ctx, user, item)
+	s.fillShortDramaOverview(user, item)
 	s.backfillShortDramaResources(ctx, user, item)
 	view := shortDramaView(item)
 	view.State = s.signShortDramaState(user, item)
