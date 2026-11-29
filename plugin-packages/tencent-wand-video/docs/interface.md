@@ -1,4 +1,4 @@
-# 腾讯云 WAND 视频接口字段
+# WAND 视频接口字段
 
 ## 协议身份
 
@@ -45,10 +45,10 @@
 {
   "apiVersion": "yingce.plugin/v2",
   "id": "tencent-wand-video",
-  "name": "腾讯云 WAND 视频",
-  "version": "1.1.0",
+  "name": "WAND 视频",
+  "version": "1.1.1",
   "author": "Rexx",
-  "description": "腾讯云 TokenHub WAND-Vega-Video 视频协议插件（POST /v1/wand/vega-videos/tasks，异步轮询），支持文生视频、首尾帧和全能参考。",
+  "description": "TokenHub WAND-Vega-Video 视频协议插件（POST /v1/wand/vega-videos/tasks，异步轮询），支持文生视频、首尾帧和全能参考。",
   "permissions": [
     "generation.run",
     "media.read"
@@ -60,7 +60,7 @@
         "type": "secret",
         "label": "API Key",
         "required": true,
-        "description": "腾讯云 TokenHub 控制台创建的 API Key。"
+        "description": "TokenHub 控制台创建的 API Key。"
       }
     ]
   },
@@ -68,7 +68,7 @@
     "providers": [
       {
         "id": "tencent-wand-video",
-        "label": "腾讯云 WAND 视频",
+        "label": "WAND 视频",
         "capabilities": [
           "video"
         ],

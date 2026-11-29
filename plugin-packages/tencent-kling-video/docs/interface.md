@@ -1,4 +1,4 @@
-# 腾讯云 Kling 视频接口字段
+# Kling 视频接口字段
 
 ## 协议身份
 
@@ -44,7 +44,7 @@
 - 视频：`data[0].outputs[].url`（临时网址）。
 - 错误：`code` 非 0 视为失败，原因取 `data[0].message` 或 `message`。
 
-## 计费参考（腾讯官方，USD/秒）
+## 计费参考（官方，USD/秒）
 
 | 模型 | 分辨率 | 无参考视频 | 有参考视频（按 2 × 输出秒数，参考视频长于输出时按 输入 + 输出） |
 | --- | --- | --- | --- |
@@ -72,10 +72,10 @@
 {
   "apiVersion": "yingce.plugin/v2",
   "id": "tencent-kling-video",
-  "name": "腾讯云 Kling 视频",
-  "version": "1.1.0",
+  "name": "Kling 视频",
+  "version": "1.1.1",
   "author": "Rexx",
-  "description": "腾讯云 TokenHub Kling 视频协议插件（/v1/wand/kling/text-to-video、image-to-video 与 omni-video，异步轮询），支持 kling-video-v4 / v4-flash、kling-video-v3 / v3-turbo / v3-omni 文生视频、首尾帧和全能参考（图片、参考视频、音色）。",
+  "description": "TokenHub Kling 视频协议插件（/v1/wand/kling/text-to-video、image-to-video 与 omni-video，异步轮询），支持 kling-video-v4 / v4-flash、kling-video-v3 / v3-turbo / v3-omni 文生视频、首尾帧和全能参考（图片、参考视频、音色）。",
   "permissions": [
     "generation.run",
     "media.read"
@@ -87,7 +87,7 @@
         "type": "secret",
         "label": "API Key",
         "required": true,
-        "description": "腾讯云 TokenHub 控制台创建的 API Key。"
+        "description": "TokenHub 控制台创建的 API Key。"
       }
     ]
   },
@@ -95,7 +95,7 @@
     "providers": [
       {
         "id": "tencent-kling-video",
-        "label": "腾讯云 Kling 视频",
+        "label": "Kling 视频",
         "capabilities": [
           "video"
         ],

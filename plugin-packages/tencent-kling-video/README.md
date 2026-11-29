@@ -1,6 +1,6 @@
-# 腾讯云 Kling 视频
+# Kling 视频
 
-调用腾讯云 TokenHub Kling 视频接口的视频协议插件：按模型提交到 `text-to-video`、`image-to-video` 或 `omni-video`（见 docs/interface.md），再轮询 `GET /v1/wand/kling/tasks/{id}`。
+调用 TokenHub Kling 视频接口的视频协议插件：按模型提交到 `text-to-video`、`image-to-video` 或 `omni-video`（见 docs/interface.md），再轮询 `GET /v1/wand/kling/tasks/{id}`。
 
 - 渠道 Base URL 填 `https://tokenhub-intl.tencentcloudmaas.com`，API Key 填 TokenHub 控制台创建的 Key；并在控制台「在线推理 - 视觉模型」里为该模型开通后付费。
 - 渠道模型的「上游模型 ID」填 `kling-video-v4`、`kling-video-v4-flash`、`kling-video-v3`、`kling-video-v3-turbo` 或 `kling-video-v3-omni`。

@@ -1,4 +1,4 @@
-# 腾讯混元图片 接口字段
+# 混元图片 接口字段
 
 ## 协议身份
 
@@ -84,10 +84,10 @@
 {
   "apiVersion": "yingce.plugin/v2",
   "id": "tencent-hunyuan-image",
-  "name": "腾讯混元图片",
-  "version": "2.0.0",
+  "name": "混元图片",
+  "version": "2.0.1",
   "author": "Tencent Cloud / 影策",
-  "description": "腾讯混元图片 独立请求协议插件。",
+  "description": "混元图片 独立请求协议插件。",
   "documentation": "<当前插件的完整 documentation，由 README.md 与 docs/interface.md 拼接而成；为避免 JSON 递归，此处不重复展开正文。>",
   "permissions": [
     "generation.run",
@@ -113,7 +113,7 @@
     "providers": [
       {
         "id": "tencent-hunyuan-image",
-        "label": "腾讯混元图片",
+        "label": "混元图片",
         "capabilities": [
           "image"
         ],

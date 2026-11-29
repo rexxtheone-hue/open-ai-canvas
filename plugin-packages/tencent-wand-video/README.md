@@ -1,6 +1,6 @@
-# 腾讯云 WAND 视频
+# WAND 视频
 
-调用腾讯云 TokenHub WAND-Vega-Video 接口（`POST https://tokenhub-intl.tencentcloudmaas.com/v1/wand/vega-videos/tasks`）的视频协议插件，异步提交并轮询 `GET /v1/wand/vega-videos/tasks/{id}`。
+调用 TokenHub WAND-Vega-Video 接口（`POST https://tokenhub-intl.tencentcloudmaas.com/v1/wand/vega-videos/tasks`）的视频协议插件，异步提交并轮询 `GET /v1/wand/vega-videos/tasks/{id}`。
 
 - 渠道 Base URL 填 `https://tokenhub-intl.tencentcloudmaas.com`，API Key 填 TokenHub 控制台创建的 Key；并在控制台「视觉模型」里为该模型开通后付费。
 - 渠道模型的「上游模型 ID」填 WAND 型号，例如 `wand-vega-video-1.5-pro`、`wand-vega-video-1.0-lite`。

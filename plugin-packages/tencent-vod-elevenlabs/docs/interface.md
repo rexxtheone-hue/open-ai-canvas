@@ -16,14 +16,16 @@
 <!-- YINGCE_MANIFEST_CONTRACT_START -->
 ## Manifest 完整接口定义
 
+以下 JSON 与插件包内实际 `manifest.json` 逐字段一致，覆盖插件身份、权限、配置、鉴权、参数、校验、创建、Agent、查询、取消、结果下载、响应和 Agent 响应映射。`documentation` 字段的值就是当前完整文档；为避免文档在自身内部无限递归，JSON 中仅用等义占位文本表示正文。
+
 ```json
 {
   "apiVersion": "yingce.plugin/v2",
   "id": "tencent-vod-elevenlabs",
-  "name": "腾讯云 ElevenLabs 音乐与音效",
-  "version": "1.0.0",
+  "name": "ElevenLabs 音乐与音效",
+  "version": "1.0.1",
   "author": "Rexx",
-  "description": "腾讯云点播 AIGC 音频（ElevenLabs）：compose_v2.5 / compose_v2 音乐，sound_t2s_v3 / v2 音效；TC3 鉴权，异步查询 DescribeTaskDetail。",
+  "description": "云点播 AIGC 音频（ElevenLabs）：compose_v2.5 / compose_v2 音乐，sound_t2s_v3 / v2 音效；TC3 鉴权，异步查询 DescribeTaskDetail。",
   "documentation": "<当前插件的完整 documentation，由 README.md 与 docs/interface.md 拼接而成；为避免 JSON 递归，此处不重复展开正文。>",
   "permissions": [
     "generation.run",
@@ -36,14 +38,14 @@
         "type": "secret",
         "label": "SecretId",
         "required": true,
-        "description": "腾讯云 API 密钥 SecretId。"
+        "description": "API 密钥 SecretId。"
       },
       {
         "name": "secretKey",
         "type": "secret",
         "label": "SecretKey",
         "required": true,
-        "description": "腾讯云 API 密钥 SecretKey。"
+        "description": "API 密钥 SecretKey。"
       }
     ]
   },
@@ -51,7 +53,7 @@
     "providers": [
       {
         "id": "tencent-vod-elevenlabs",
-        "label": "腾讯云 ElevenLabs 音乐与音效",
+        "label": "ElevenLabs 音乐与音效",
         "capabilities": [
           "audio"
         ],
