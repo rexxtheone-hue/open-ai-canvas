@@ -35,7 +35,8 @@ function readFdx(xml: string) {
 async function readPdf(buffer: ArrayBuffer) {
     const pdfjs = await import("pdfjs-dist");
     const worker = await import("pdfjs-dist/build/pdf.worker.min.mjs?url");
-    pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
+    // ?v=2：这个档曾以错误的类型（octet-stream）被浏览器快取一年，换个网址让浏览器重新抓。
+    pdfjs.GlobalWorkerOptions.workerSrc = `${worker.default}?v=2`;
     const pdf = await pdfjs.getDocument({ data: new Uint8Array(buffer) }).promise;
     const pages: string[] = [];
     for (let index = 1; index <= pdf.numPages; index++) {
