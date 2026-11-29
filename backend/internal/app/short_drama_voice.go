@@ -62,7 +62,11 @@ func (s *Service) shortDramaMPSKeys() (string, string, error) {
 		}
 		for _, m := range models {
 			if m.Protocol == shortDramaVoiceProtocol {
-				return channel.APIKey, channel.SecretKey, nil
+				full, err := s.SystemChannel(channel.ID)
+				if err != nil {
+					return "", "", err
+				}
+				return strings.TrimSpace(full.APIKey), strings.TrimSpace(full.SecretKey), nil
 			}
 		}
 	}
