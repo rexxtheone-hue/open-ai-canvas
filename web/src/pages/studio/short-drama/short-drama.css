@@ -3136,13 +3136,16 @@
 
 .sd-history {
     display: flex;
-    gap: 6px;
+    flex-wrap: wrap;
+    gap: 8px;
     margin-bottom: 16px;
-    overflow-x: auto;
-    scrollbar-width: none;
 }
 
-.sd-history button,
+.sd-history-item {
+    position: relative;
+}
+
+.sd-history-item > button,
 .sd-history-pending {
     position: relative;
     width: 51px;
@@ -3165,6 +3168,44 @@
 .sd-history-pending svg {
     width: 16px;
     height: 16px;
+}
+
+.sd-history-item > button {
+    outline: 1px solid transparent;
+    outline-offset: 0;
+}
+
+.sd-history-item > button.is-current,
+.sd-history-item > button.is-open {
+    outline: 1px solid #fff;
+}
+
+.sd-history-item > button:focus-visible {
+    outline: 2px solid var(--sd-accent);
+}
+
+.sd-history-item > button b {
+    position: absolute;
+    top: 4px;
+    left: 4px;
+    width: 16px;
+    height: 16px;
+    border-radius: 999px;
+    display: grid;
+    place-items: center;
+    font-size: 10px;
+    font-weight: 700;
+    background: rgba(0, 0, 0, 0.6);
+    color: #fff;
+}
+
+.sd-history-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    right: auto;
+    z-index: 20;
+    min-width: 168px;
 }
 
 .sd-history video {

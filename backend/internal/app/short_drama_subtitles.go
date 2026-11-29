@@ -136,13 +136,12 @@ func shortDramaEditFinishExtra(subtitles bool, introduced []string) string {
 	if subtitles {
 		check = "True"
 	}
-	script := `import json,os,sys
+	script := `import json,os,sys,subprocess
 ok=True
 if ` + check + `:
-    p='drama-work/subtitles/edit.json'
-    s=json.load(open(p)) if os.path.exists(p) else {}
-    if s.get('source')!='plan':
-        print('subtitles failed: they are not the script lines: run python3 ../subs_from_plan.py drama-work/edl/edit.json, then render again'); ok=False
+    out=subprocess.run(['python3','../subs_from_plan.py','drama-work/edl/edit.json','--check'],capture_output=True,text=True)
+    if 'SUBS_OK' not in out.stdout:
+        print((out.stdout+out.stderr).strip()[-400:] or 'subtitles failed: run python3 ../subs_from_plan.py drama-work/edl/edit.json, then render again'); ok=False
 names=json.loads(sys.argv[1])
 e=json.load(open('drama-work/edl/edit.json'))
 bad=[c.get('name') for c in e.get('cards') or [] if c.get('type')=='name' and str(c.get('name') or '').strip().lower() in names]
@@ -171,7 +170,8 @@ const shortDramaPlanSubsScript = `"""Subtitles from the plan: every spoken line 
 Each line is timed by the voice: the script's letters of the clip are matched in order to the letters Whisper heard
 (drama-work/transcripts/<run>/<clip>.json), a line runs from its first matched letter to its last; a line Whisper missed
 keeps its planned window, moved by how late or early the clip's other lines came. Then the clip's seconds go onto the cut.
-Run after subs.py, from the edit folder: python3 ../subs_from_plan.py drama-work/edl/edit.json"""
+Run from the edit folder after every cut change: python3 ../subs_from_plan.py drama-work/edl/edit.json
+With --check it writes nothing and says whether drama-work/subtitles/<run>.json holds exactly these subtitles."""
 import difflib, json, os, re, statistics, sys, unicodedata
 sys.path.insert(0, os.environ["DRAMA_SKILL_SCRIPTS"])
 import dramaenv as E
@@ -188,7 +188,8 @@ segs, total_f = R.resolve_timeline(edl)
 fps = R.FPS
 total = total_f / fps
 path = E.path("subtitles", run + ".json")
-built = json.load(open(path)) if os.path.exists(path) else {"run": run, "cut": SB.cut_key(segs), "events": []}
+checking = "--check" in sys.argv[2:]
+built = json.load(open(path)) if os.path.exists(path) else {"run": run, "events": []}
 
 
 def letters(text):
@@ -345,6 +346,16 @@ events = [e for e in events if e["start"] < total and e["end"] - e["start"] >= 0
 for k, e in enumerate(events, 1):
     e["end"] = min(e["end"], total)
     e["i"] = k
+if checking:
+    have = [e.get("text") for e in built.get("events") or []]
+    want = [e["text"] for e in events]
+    if built.get("source") == "plan" and built.get("cut") == SB.cut_key(segs) and have == want:
+        print("SUBS_OK")
+    else:
+        print("subtitles failed: the burned subtitles are not all the script lines of this cut (%d of %d): run python3 ../subs_from_plan.py drama-work/edl/edit.json, never edit its json, then render again" % (len([t for t in have if t in want]), len(want)))
+    sys.exit(0)
+built["run"] = run
+built["cut"] = SB.cut_key(segs)
 built["events"] = events
 built["source"] = "plan"
 json.dump(built, open(path, "w"), ensure_ascii=False, indent=1)

@@ -546,6 +546,7 @@ function ClipPanel({
     const { message } = App.useApp();
     const [open, setOpen] = useState(false);
     const [more, setMore] = useState(false);
+    const [picked, setPicked] = useState<number | null>(null);
     const url = takeURL(clip);
     const entities = project.state?.cast?.entities || [];
     const castNames = new Set(clip.cast || []);
@@ -607,15 +608,45 @@ function ClipPanel({
                         <ChevronDown aria-hidden />
                     </button>
                 </div>
-                {clip.takes?.length || (clip.extra || []).some(busy) ? (
+                {url || clip.takes?.length || (clip.extra || []).some(busy) ? (
                     <>
                         <h4>历史版本</h4>
                         <div className="sd-history">
-                            {(clip.takes || []).map((take, i) => (
-                                <button key={take} type="button" disabled={acting || !clip.takeResources?.[i]} onClick={() => act({ action: "use", clip: clip.n, take: clip.takeResources?.[i] })} title="改用这个版本">
-                                    <video src={take} muted preload="metadata" />
-                                    <small>{settings.quality}</small>
-                                </button>
+                            {[...(clip.takes || []).map((take, i) => ({ take, resource: clip.takeResources?.[i], current: false })), ...(url ? [{ take: url, resource: clip.take?.resources?.[0], current: true }] : [])].map((version, i) => (
+                                <div key={version.take} className="sd-history-item">
+                                    <button type="button" className={`${version.current ? "is-current" : ""}${picked === i ? " is-open" : ""}`} onClick={() => setPicked(picked === i ? null : i)} aria-expanded={picked === i}>
+                                        <video src={version.take} muted preload="metadata" />
+                                        <b>{i + 1}</b>
+                                        <small>{settings.quality}</small>
+                                    </button>
+                                    {picked === i ? (
+                                        <div className="sd-dd-menu sd-history-menu" onMouseLeave={() => setPicked(null)}>
+                                            {!version.current && version.resource ? (
+                                                <button
+                                                    type="button"
+                                                    disabled={acting}
+                                                    onClick={() => {
+                                                        act({ action: "use", clip: clip.n, take: version.resource });
+                                                        setPicked(null);
+                                                    }}
+                                                >
+                                                    <Check aria-hidden />
+                                                    改用这个版本
+                                                </button>
+                                            ) : null}
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    onEditInChat({ entity: `clip:${episode}.${clip.n}`, name: `${episode}.${clip.n} ${clip.title || ""}`.trim() });
+                                                    setPicked(null);
+                                                }}
+                                            >
+                                                <Sparkles aria-hidden />
+                                                在聊天里修改
+                                            </button>
+                                        </div>
+                                    ) : null}
+                                </div>
                             ))}
                             {(clip.extra || []).filter(busy).map((gen, i) => (
                                 <span key={`${gen.job}-${i}`} className="sd-history-pending">

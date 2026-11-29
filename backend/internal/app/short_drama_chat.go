@@ -147,16 +147,24 @@ func (s *Service) shortDramaChatSummary(item *model.ShortDramaProject) string {
 		}
 		out["cast"] = list
 	}
-	if state.Episode != nil {
+	episodes := []map[string]any{}
+	for _, number := range shortDramaEpisodeNumbers(state) {
+		view := episodeView(state, number)
+		if view.Episode == nil {
+			continue
+		}
 		clips := []map[string]any{}
-		for _, c := range state.Episode.Clips {
+		for _, c := range view.Episode.Clips {
 			status := "not generated"
 			if c.Take != nil {
 				status = c.Take.Status
 			}
-			clips = append(clips, map[string]any{"n": c.N, "title": c.Title, "seconds": c.Seconds, "status": status, "cost": c.Cost, "prompt_start": firstRunes(c.Prompt, 300)})
+			clips = append(clips, map[string]any{"n": c.N, "target": fmt.Sprintf("%d.%d", number, c.N), "title": c.Title, "seconds": c.Seconds, "status": status, "versions": len(c.TakeResources) + map[bool]int{true: 1, false: 0}[c.Take != nil && c.Take.Status == "succeeded"], "cost": c.Cost, "prompt_start": firstRunes(c.Prompt, 300)})
 		}
-		out["episode"] = map[string]any{"settings": state.Episode.Settings, "clips": clips}
+		episodes = append(episodes, map[string]any{"episode": number, "settings": view.Episode.Settings, "clips": clips})
+	}
+	if len(episodes) > 0 {
+		out["episodes"] = episodes
 	}
 	raw, _ := json.Marshal(out)
 	return string(raw)
@@ -179,7 +187,8 @@ Reply in the user's language, short and plain (one to three sentences). Never in
 What you can do:
 - Free, do it at once: change a character's, location's or prop's written facts (update_entity), or edit a clip's prompt text (update_clip_prompt).
 - Paid, never do it yourself: propose_action makes a card with the price that the user approves. Kinds: "faces" (4 new face options for a character), "edit_picture" (edit an existing picture with an instruction: field face, sheet or image; a changed face also redraws that character's sheet), "sheet" (redraw a character's sheet), "image" (redraw a location or prop), "clip" (generate or regenerate a clip at the current model and quality).
-- When the user's words start with an entity tag like <<<drama-object:ID>>>, the change is about that entity.
+- Clips are named "E.N" (episode E, clip N, as get_project lists them in "target"); a bare number means episode 1.
+- When the user's words start with an entity tag like <<<drama-object:ID>>>, the change is about that entity; <<<drama-object:clip:E.N>>> is clip N of episode E (to change it: update_clip_prompt with that episode and clip, then propose_action kind clip with target "E.N" to make it again).
 
 After proposing, tell the user in one line what the card does and its price. Do not ask for approval in words; the card has the button.`, item.Title, name, firstNonEmptyString(screen, item.Phase))
 }
@@ -199,12 +208,13 @@ func shortDramaChatTools() []map[string]interface{} {
 			"description": map[string]any{"type": "string"},
 		}, []string{"id", "description"}),
 		tool("update_clip_prompt", "Replace a clip's prompt text (free). Keep the prompt's fixed structure and every reference line; change only what the user asked.", map[string]any{
-			"clip":   map[string]any{"type": "integer"},
-			"prompt": map[string]any{"type": "string"},
+			"episode": map[string]any{"type": "integer", "description": "episode number, 1 when left out"},
+			"clip":    map[string]any{"type": "integer"},
+			"prompt":  map[string]any{"type": "string"},
 		}, []string{"clip", "prompt"}),
 		tool("propose_action", "Make a paid action card the user approves.", map[string]any{
 			"kind":        map[string]any{"type": "string", "enum": []string{"faces", "edit_picture", "sheet", "image", "clip"}},
-			"target":      map[string]any{"type": "string", "description": "entity id, or the clip number for kind clip"},
+			"target":      map[string]any{"type": "string", "description": "entity id, or \"E.N\" (episode E, clip N) for kind clip"},
 			"field":       map[string]any{"type": "string", "enum": []string{"face", "sheet", "image"}, "description": "for edit_picture"},
 			"instruction": map[string]any{"type": "string", "description": "for edit_picture: what to change, in English"},
 			"title":       map[string]any{"type": "string", "description": "short card title, e.g. Edit Nadia, face"},
@@ -349,19 +359,22 @@ func (s *Service) runShortDramaChatTool(ctx context.Context, user *model.User, p
 		return "saved", "修改资料", nil
 	case "update_clip_prompt":
 		var in struct {
-			Clip   int    `json:"clip"`
-			Prompt string `json:"prompt"`
+			Episode int    `json:"episode"`
+			Clip    int    `json:"clip"`
+			Prompt  string `json:"prompt"`
 		}
 		if json.Unmarshal([]byte(arguments), &in) != nil || in.Clip == 0 || strings.TrimSpace(in.Prompt) == "" {
 			return "error: clip and prompt are required", "", nil
 		}
+		episode := max(in.Episode, 1)
 		found := false
 		s.updateShortDramaChat(projectID, user.ID, func(state *ShortDramaState, _ *model.ShortDramaProject) {
-			if state.Episode == nil {
+			view := episodeView(*state, episode)
+			if view.Episode == nil {
 				return
 			}
-			for i := range state.Episode.Clips {
-				clip := &state.Episode.Clips[i]
+			for i := range view.Episode.Clips {
+				clip := &view.Episode.Clips[i]
 				if clip.N == in.Clip {
 					clip.Prompt = strings.TrimSpace(in.Prompt)
 					if clip.Params != nil {
@@ -370,11 +383,12 @@ func (s *Service) runShortDramaChatTool(ctx context.Context, user *model.User, p
 					found = true
 				}
 			}
+			putEpisodeView(state, episode, view)
 		})
 		if !found {
 			return "error: no such clip", "", nil
 		}
-		return "saved", "修改第 " + fmt.Sprint(in.Clip) + " 段的 prompt", nil
+		return "saved", fmt.Sprintf("修改第 %d 集第 %d 段的 prompt", episode, in.Clip), nil
 	case "propose_action":
 		var in struct {
 			Kind        string `json:"kind"`
@@ -414,11 +428,12 @@ func (s *Service) shortDramaActionCost(ctx context.Context, user *model.User, it
 	case "sheet", "image":
 		return picture
 	case "clip":
-		state := readShortDramaState(item)
-		if state.Episode != nil {
-			for _, clip := range state.Episode.Clips {
-				if fmt.Sprint(clip.N) == action.Target {
-					return clip.Cost * float64(state.Episode.Settings.normalized().Count)
+		episode, n := shortDramaClipTarget(action.Target)
+		view := episodeView(readShortDramaState(item), episode)
+		if view.Episode != nil {
+			for _, clip := range view.Episode.Clips {
+				if clip.N == n {
+					return clip.Cost * float64(view.Episode.Settings.normalized().Count)
 				}
 			}
 		}
@@ -474,11 +489,11 @@ func (s *Service) executeShortDramaAction(ctx context.Context, user *model.User,
 		_, err := s.ShortDramaCastAct(ctx, user, projectID, ShortDramaCastAction{Entity: action.Target, Action: action.Kind})
 		return err
 	case "clip":
-		var n int
-		if _, err := fmt.Sscanf(action.Target, "%d", &n); err != nil {
+		episode, n := shortDramaClipTarget(action.Target)
+		if n == 0 {
 			return fmt.Errorf("片段编号不对")
 		}
-		_, err := s.ShortDramaEpisodeAct(ctx, user, projectID, ShortDramaEpisodeAction{Action: "regenerate", Clip: n})
+		_, err := s.ShortDramaEpisodeAct(ctx, user, projectID, ShortDramaEpisodeAction{Episode: episode, Action: "regenerate", Clip: n})
 		return err
 	case "edit_picture":
 		return s.editShortDramaPicture(ctx, user, projectID, action)
@@ -546,4 +561,17 @@ func (s *Service) editShortDramaPicture(ctx context.Context, user *model.User, p
 		return s.saveShortDramaState(item, state)
 	}
 	return fmt.Errorf("找不到这个角色或场景")
+}
+
+// shortDramaClipTarget 读「E.N」（第 E 集第 N 段）或「N」（第 1 集），也接受 clip:E.N。
+func shortDramaClipTarget(target string) (int, int) {
+	target = strings.TrimPrefix(strings.TrimSpace(target), "clip:")
+	var episode, n int
+	if _, err := fmt.Sscanf(target, "%d.%d", &episode, &n); err == nil && episode > 0 && n > 0 {
+		return episode, n
+	}
+	if _, err := fmt.Sscanf(target, "%d", &n); err == nil && n > 0 {
+		return 1, n
+	}
+	return 1, 0
 }
