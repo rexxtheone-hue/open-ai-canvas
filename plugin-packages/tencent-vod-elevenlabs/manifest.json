@@ -1,0 +1,410 @@
+{
+  "apiVersion": "yingce.plugin/v2",
+  "id": "tencent-vod-elevenlabs",
+  "name": "腾讯云 ElevenLabs 音乐与音效",
+  "version": "1.0.0",
+  "author": "Rexx",
+  "description": "腾讯云点播 AIGC 音频（ElevenLabs）：compose_v2.5 / compose_v2 音乐，sound_t2s_v3 / v2 音效；TC3 鉴权，异步查询 DescribeTaskDetail。",
+  "documentation": "# 腾讯云 ElevenLabs 音乐与音效\n\n腾讯云点播（VOD）的 AIGC 音频接口 `CreateAigcAudioTask`，ModelName 固定 `EL`（ElevenLabs）。异步：创建后用 `DescribeTaskDetail` 查询。\n\n- 音乐：`compose_v2.5`（最新）、`compose_v2`。只吃文字提示词，长度由模型决定。\n- 音效：`sound_t2s_v3`（最新）、`sound_t2s_v2`。时长 1–30 秒。\n\n鉴权是腾讯云 API 密钥（SecretId + SecretKey，TC3-HMAC-SHA256，服务名 vod），不是 TokenHub 的 API Key。子账号要有 QcloudVODFullAccess。结果用 `StorageMode=Temporary`，临时链接 7 天，宿主会立即下载保存。\n\n接口见 [docs/interface.md](docs/interface.md)。\n\n---\n\n# 接口字段\n\n- Base URL：`https://vod.intl.tencentcloudapi.com`\n- 创建：`POST /`，`X-TC-Action: CreateAigcAudioTask`，`X-TC-Version: 2018-07-17`\n- 查询：`POST /`，`X-TC-Action: DescribeTaskDetail`，body `{\"TaskId\": \"<id>\"}`\n\n| 统一字段 | 上游 | 说明 |\n| --- | --- | --- |\n| `model` | `ModelVersion` | compose_v2.5 / compose_v2 / sound_t2s_v3 / sound_t2s_v2 |\n| `prompt` | `Prompt` | 音乐的风格、乐器、场景；或音效描述 |\n| `duration` | `OutputConfig.Duration` | 只对音效（sound_t2s_*）生效，1–30 秒 |\n| `providerOptions.tencent-vod-elevenlabs.subAppId` | `SubAppId` | 云点播子应用 ID，不填用主应用 |\n\n响应：创建回 `Response.TaskId`；查询看 `Response.AigcAudioTask.Status`（WAITING / PROCESSING / FINISH），FINISH 且 `ErrCode` 为 0 才算成功，音频在 `Response.AigcAudioTask.Output.AudioInfos[].FileUrl`。错误在 `Response.Error.Code / Message`。\n\n<!-- YINGCE_MANIFEST_CONTRACT_START -->\n## Manifest 完整接口定义\n\n```json\n{\n  \"apiVersion\": \"yingce.plugin/v2\",\n  \"id\": \"tencent-vod-elevenlabs\",\n  \"name\": \"腾讯云 ElevenLabs 音乐与音效\",\n  \"version\": \"1.0.0\",\n  \"author\": \"Rexx\",\n  \"description\": \"腾讯云点播 AIGC 音频（ElevenLabs）：compose_v2.5 / compose_v2 音乐，sound_t2s_v3 / v2 音效；TC3 鉴权，异步查询 DescribeTaskDetail。\",\n  \"documentation\": \"<当前插件的完整 documentation，由 README.md 与 docs/interface.md 拼接而成；为避免 JSON 递归，此处不重复展开正文。>\",\n  \"permissions\": [\n    \"generation.run\",\n    \"media.read\"\n  ],\n  \"configuration\": {\n    \"fields\": [\n      {\n        \"name\": \"apiKey\",\n        \"type\": \"secret\",\n        \"label\": \"SecretId\",\n        \"required\": true,\n        \"description\": \"腾讯云 API 密钥 SecretId。\"\n      },\n      {\n        \"name\": \"secretKey\",\n        \"type\": \"secret\",\n        \"label\": \"SecretKey\",\n        \"required\": true,\n        \"description\": \"腾讯云 API 密钥 SecretKey。\"\n      }\n    ]\n  },\n  \"contributes\": {\n    \"providers\": [\n      {\n        \"id\": \"tencent-vod-elevenlabs\",\n        \"label\": \"腾讯云 ElevenLabs 音乐与音效\",\n        \"capabilities\": [\n          \"audio\"\n        ],\n        \"scopes\": [\n          \"admin.system-channel\",\n          \"user.custom-channel\",\n          \"canvas\",\n          \"creation\",\n          \"agent\"\n        ],\n        \"baseUrl\": \"https://vod.intl.tencentcloudapi.com\",\n        \"requiresPublicMediaUrls\": false,\n        \"auth\": {\n          \"type\": \"tc3\",\n          \"field\": \"apiKey\",\n          \"secretField\": \"secretKey\",\n          \"service\": \"vod\"\n        },\n        \"parameters\": [\n          {\n            \"name\": \"model\",\n            \"type\": \"string\",\n            \"required\": true,\n            \"mapping\": \"ModelVersion\",\n            \"description\": \"compose_v2.5 / compose_v2 / sound_t2s_v3 / sound_t2s_v2\"\n          },\n          {\n            \"name\": \"prompt\",\n            \"type\": \"string\",\n            \"required\": true,\n            \"mapping\": \"Prompt\",\n            \"description\": \"音乐或音效的文字描述。\"\n          },\n          {\n            \"name\": \"duration\",\n            \"type\": \"integer\",\n            \"required\": false,\n            \"mapping\": \"OutputConfig.Duration\",\n            \"description\": \"音效时长（1-30 秒），音乐不用。\"\n          },\n          {\n            \"name\": \"providerOptions\",\n            \"type\": \"object\",\n            \"required\": false,\n            \"mapping\": \"SubAppId\",\n            \"description\": \"subAppId：云点播子应用 ID。\"\n          }\n        ],\n        \"validations\": [\n          {\n            \"assert\": {\n              \"$gt\": [\n                {\n                  \"$len\": {\n                    \"$trim\": {\n                      \"$coalesce\": [\n                        {\n                          \"$ref\": \"request.prompt\"\n                        },\n                        \"\"\n                      ]\n                    }\n                  }\n                },\n                0\n              ]\n            },\n            \"message\": \"请填写音乐或音效的描述。\"\n          }\n        ],\n        \"create\": {\n          \"method\": \"POST\",\n          \"path\": \"/\",\n          \"originPath\": true,\n          \"contentType\": \"application/json\",\n          \"headers\": {\n            \"X-TC-Action\": \"CreateAigcAudioTask\",\n            \"X-TC-Version\": \"2018-07-17\"\n          },\n          \"body\": {\n            \"SubAppId\": {\n              \"$if\": {\n                \"condition\": {\n                  \"$gt\": [\n                    {\n                      \"$toInt\": {\n                        \"$coalesce\": [\n                          {\n                            \"$ref\": \"request.providerOptions.tencent-vod-elevenlabs.subAppId\"\n                          },\n                          0\n                        ]\n                      }\n                    },\n                    0\n                  ]\n                },\n                \"then\": {\n                  \"$toInt\": {\n                    \"$coalesce\": [\n                      {\n                        \"$ref\": \"request.providerOptions.tencent-vod-elevenlabs.subAppId\"\n                      },\n                      0\n                    ]\n                  }\n                },\n                \"else\": null\n              }\n            },\n            \"ModelName\": \"EL\",\n            \"ModelVersion\": {\n              \"$trim\": {\n                \"$ref\": \"request.model\"\n              }\n            },\n            \"Prompt\": {\n              \"$trim\": {\n                \"$ref\": \"request.prompt\"\n              }\n            },\n            \"OutputConfig\": {\n              \"StorageMode\": \"Temporary\",\n              \"Duration\": {\n                \"$if\": {\n                  \"condition\": {\n                    \"$in\": [\n                      {\n                        \"$first\": {\n                          \"$split\": [\n                            {\n                              \"$lower\": {\n                                \"$trim\": {\n                                  \"$coalesce\": [\n                                    {\n                                      \"$ref\": \"request.model\"\n                                    },\n                                    \"\"\n                                  ]\n                                }\n                              }\n                            },\n                            \"_t2s\"\n                          ]\n                        }\n                      },\n                      [\n                        \"sound\"\n                      ]\n                    ]\n                  },\n                  \"then\": {\n                    \"$omitEmpty\": {\n                      \"$ref\": \"request.duration\"\n                    }\n                  },\n                  \"else\": null\n                }\n              }\n            }\n          }\n        },\n        \"poll\": {\n          \"method\": \"POST\",\n          \"path\": \"/\",\n          \"originPath\": true,\n          \"contentType\": \"application/json\",\n          \"headers\": {\n            \"X-TC-Action\": \"DescribeTaskDetail\",\n            \"X-TC-Version\": \"2018-07-17\"\n          },\n          \"body\": {\n            \"TaskId\": {\n              \"$ref\": \"taskId\"\n            },\n            \"SubAppId\": {\n              \"$if\": {\n                \"condition\": {\n                  \"$gt\": [\n                    {\n                      \"$toInt\": {\n                        \"$coalesce\": [\n                          {\n                            \"$ref\": \"request.providerOptions.tencent-vod-elevenlabs.subAppId\"\n                          },\n                          0\n                        ]\n                      }\n                    },\n                    0\n                  ]\n                },\n                \"then\": {\n                  \"$toInt\": {\n                    \"$coalesce\": [\n                      {\n                        \"$ref\": \"request.providerOptions.tencent-vod-elevenlabs.subAppId\"\n                      },\n                      0\n                    ]\n                  }\n                },\n                \"else\": null\n              }\n            }\n          }\n        },\n        \"response\": {\n          \"taskId\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.Response.TaskId\"\n              },\n              {\n                \"$ref\": \"taskId\"\n              }\n            ]\n          },\n          \"status\": {\n            \"$switch\": {\n              \"cases\": [\n                {\n                  \"when\": {\n                    \"$and\": [\n                      {\n                        \"$eq\": [\n                          {\n                            \"$upper\": {\n                              \"$coalesce\": [\n                                {\n                                  \"$ref\": \"response.Response.AigcAudioTask.Status\"\n                                },\n                                {\n                                  \"$ref\": \"response.Response.Status\"\n                                },\n                                \"\"\n                              ]\n                            }\n                          },\n                          \"FINISH\"\n                        ]\n                      },\n                      {\n                        \"$eq\": [\n                          {\n                            \"$toInt\": {\n                              \"$coalesce\": [\n                                {\n                                  \"$ref\": \"response.Response.AigcAudioTask.ErrCode\"\n                                },\n                                0\n                              ]\n                            }\n                          },\n                          0\n                        ]\n                      }\n                    ]\n                  },\n                  \"then\": \"succeeded\"\n                },\n                {\n                  \"when\": {\n                    \"$eq\": [\n                      {\n                        \"$upper\": {\n                          \"$coalesce\": [\n                            {\n                              \"$ref\": \"response.Response.AigcAudioTask.Status\"\n                            },\n                            {\n                              \"$ref\": \"response.Response.Status\"\n                            },\n                            \"\"\n                          ]\n                        }\n                      },\n                      \"FINISH\"\n                    ]\n                  },\n                  \"then\": \"failed\"\n                },\n                {\n                  \"when\": {\n                    \"$in\": [\n                      {\n                        \"$upper\": {\n                          \"$coalesce\": [\n                            {\n                              \"$ref\": \"response.Response.AigcAudioTask.Status\"\n                            },\n                            {\n                              \"$ref\": \"response.Response.Status\"\n                            },\n                            \"\"\n                          ]\n                        }\n                      },\n                      [\n                        \"FAIL\",\n                        \"FAILED\",\n                        \"ABORTED\"\n                      ]\n                    ]\n                  },\n                  \"then\": \"failed\"\n                },\n                {\n                  \"when\": {\n                    \"$eq\": [\n                      {\n                        \"$upper\": {\n                          \"$coalesce\": [\n                            {\n                              \"$ref\": \"response.Response.AigcAudioTask.Status\"\n                            },\n                            {\n                              \"$ref\": \"response.Response.Status\"\n                            },\n                            \"\"\n                          ]\n                        }\n                      },\n                      \"PROCESSING\"\n                    ]\n                  },\n                  \"then\": \"running\"\n                }\n              ],\n              \"default\": \"pending\"\n            }\n          },\n          \"message\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.Response.Error.Message\"\n              },\n              {\n                \"$ref\": \"response.Response.AigcAudioTask.Message\"\n              },\n              {\n                \"$ref\": \"response.Response.AigcAudioTask.ErrCodeExt\"\n              }\n            ]\n          },\n          \"audios\": {\n            \"$omitEmpty\": {\n              \"$map\": {\n                \"from\": {\n                  \"$coalesce\": [\n                    {\n                      \"$ref\": \"response.Response.AigcAudioTask.Output.AudioInfos\"\n                    },\n                    []\n                  ]\n                },\n                \"as\": \"item\",\n                \"in\": {\n                  \"$ref\": \"item.FileUrl\"\n                }\n              }\n            }\n          },\n          \"errorPaths\": [\n            \"Response.Error.Code\"\n          ],\n          \"messagePaths\": [\n            \"Response.Error.Message\"\n          ],\n          \"resultEphemeral\": true\n        }\n      }\n    ]\n  }\n}\n```\n<!-- YINGCE_MANIFEST_CONTRACT_END -->",
+  "permissions": [
+    "generation.run",
+    "media.read"
+  ],
+  "configuration": {
+    "fields": [
+      {
+        "name": "apiKey",
+        "type": "secret",
+        "label": "SecretId",
+        "required": true,
+        "description": "腾讯云 API 密钥 SecretId。"
+      },
+      {
+        "name": "secretKey",
+        "type": "secret",
+        "label": "SecretKey",
+        "required": true,
+        "description": "腾讯云 API 密钥 SecretKey。"
+      }
+    ]
+  },
+  "contributes": {
+    "providers": [
+      {
+        "id": "tencent-vod-elevenlabs",
+        "label": "腾讯云 ElevenLabs 音乐与音效",
+        "capabilities": [
+          "audio"
+        ],
+        "scopes": [
+          "admin.system-channel",
+          "user.custom-channel",
+          "canvas",
+          "creation",
+          "agent"
+        ],
+        "baseUrl": "https://vod.intl.tencentcloudapi.com",
+        "requiresPublicMediaUrls": false,
+        "auth": {
+          "type": "tc3",
+          "field": "apiKey",
+          "secretField": "secretKey",
+          "service": "vod"
+        },
+        "parameters": [
+          {
+            "name": "model",
+            "type": "string",
+            "required": true,
+            "mapping": "ModelVersion",
+            "description": "compose_v2.5 / compose_v2 / sound_t2s_v3 / sound_t2s_v2"
+          },
+          {
+            "name": "prompt",
+            "type": "string",
+            "required": true,
+            "mapping": "Prompt",
+            "description": "音乐或音效的文字描述。"
+          },
+          {
+            "name": "duration",
+            "type": "integer",
+            "required": false,
+            "mapping": "OutputConfig.Duration",
+            "description": "音效时长（1-30 秒），音乐不用。"
+          },
+          {
+            "name": "providerOptions",
+            "type": "object",
+            "required": false,
+            "mapping": "SubAppId",
+            "description": "subAppId：云点播子应用 ID。"
+          }
+        ],
+        "validations": [
+          {
+            "assert": {
+              "$gt": [
+                {
+                  "$len": {
+                    "$trim": {
+                      "$coalesce": [
+                        {
+                          "$ref": "request.prompt"
+                        },
+                        ""
+                      ]
+                    }
+                  }
+                },
+                0
+              ]
+            },
+            "message": "请填写音乐或音效的描述。"
+          }
+        ],
+        "create": {
+          "method": "POST",
+          "path": "/",
+          "originPath": true,
+          "contentType": "application/json",
+          "headers": {
+            "X-TC-Action": "CreateAigcAudioTask",
+            "X-TC-Version": "2018-07-17"
+          },
+          "body": {
+            "SubAppId": {
+              "$if": {
+                "condition": {
+                  "$gt": [
+                    {
+                      "$toInt": {
+                        "$coalesce": [
+                          {
+                            "$ref": "request.providerOptions.tencent-vod-elevenlabs.subAppId"
+                          },
+                          0
+                        ]
+                      }
+                    },
+                    0
+                  ]
+                },
+                "then": {
+                  "$toInt": {
+                    "$coalesce": [
+                      {
+                        "$ref": "request.providerOptions.tencent-vod-elevenlabs.subAppId"
+                      },
+                      0
+                    ]
+                  }
+                },
+                "else": null
+              }
+            },
+            "ModelName": "EL",
+            "ModelVersion": {
+              "$trim": {
+                "$ref": "request.model"
+              }
+            },
+            "Prompt": {
+              "$trim": {
+                "$ref": "request.prompt"
+              }
+            },
+            "OutputConfig": {
+              "StorageMode": "Temporary",
+              "Duration": {
+                "$if": {
+                  "condition": {
+                    "$in": [
+                      {
+                        "$first": {
+                          "$split": [
+                            {
+                              "$lower": {
+                                "$trim": {
+                                  "$coalesce": [
+                                    {
+                                      "$ref": "request.model"
+                                    },
+                                    ""
+                                  ]
+                                }
+                              }
+                            },
+                            "_t2s"
+                          ]
+                        }
+                      },
+                      [
+                        "sound"
+                      ]
+                    ]
+                  },
+                  "then": {
+                    "$omitEmpty": {
+                      "$ref": "request.duration"
+                    }
+                  },
+                  "else": null
+                }
+              }
+            }
+          }
+        },
+        "poll": {
+          "method": "POST",
+          "path": "/",
+          "originPath": true,
+          "contentType": "application/json",
+          "headers": {
+            "X-TC-Action": "DescribeTaskDetail",
+            "X-TC-Version": "2018-07-17"
+          },
+          "body": {
+            "TaskId": {
+              "$ref": "taskId"
+            },
+            "SubAppId": {
+              "$if": {
+                "condition": {
+                  "$gt": [
+                    {
+                      "$toInt": {
+                        "$coalesce": [
+                          {
+                            "$ref": "request.providerOptions.tencent-vod-elevenlabs.subAppId"
+                          },
+                          0
+                        ]
+                      }
+                    },
+                    0
+                  ]
+                },
+                "then": {
+                  "$toInt": {
+                    "$coalesce": [
+                      {
+                        "$ref": "request.providerOptions.tencent-vod-elevenlabs.subAppId"
+                      },
+                      0
+                    ]
+                  }
+                },
+                "else": null
+              }
+            }
+          }
+        },
+        "response": {
+          "taskId": {
+            "$coalesce": [
+              {
+                "$ref": "response.Response.TaskId"
+              },
+              {
+                "$ref": "taskId"
+              }
+            ]
+          },
+          "status": {
+            "$switch": {
+              "cases": [
+                {
+                  "when": {
+                    "$and": [
+                      {
+                        "$eq": [
+                          {
+                            "$upper": {
+                              "$coalesce": [
+                                {
+                                  "$ref": "response.Response.AigcAudioTask.Status"
+                                },
+                                {
+                                  "$ref": "response.Response.Status"
+                                },
+                                ""
+                              ]
+                            }
+                          },
+                          "FINISH"
+                        ]
+                      },
+                      {
+                        "$eq": [
+                          {
+                            "$toInt": {
+                              "$coalesce": [
+                                {
+                                  "$ref": "response.Response.AigcAudioTask.ErrCode"
+                                },
+                                0
+                              ]
+                            }
+                          },
+                          0
+                        ]
+                      }
+                    ]
+                  },
+                  "then": "succeeded"
+                },
+                {
+                  "when": {
+                    "$eq": [
+                      {
+                        "$upper": {
+                          "$coalesce": [
+                            {
+                              "$ref": "response.Response.AigcAudioTask.Status"
+                            },
+                            {
+                              "$ref": "response.Response.Status"
+                            },
+                            ""
+                          ]
+                        }
+                      },
+                      "FINISH"
+                    ]
+                  },
+                  "then": "failed"
+                },
+                {
+                  "when": {
+                    "$in": [
+                      {
+                        "$upper": {
+                          "$coalesce": [
+                            {
+                              "$ref": "response.Response.AigcAudioTask.Status"
+                            },
+                            {
+                              "$ref": "response.Response.Status"
+                            },
+                            ""
+                          ]
+                        }
+                      },
+                      [
+                        "FAIL",
+                        "FAILED",
+                        "ABORTED"
+                      ]
+                    ]
+                  },
+                  "then": "failed"
+                },
+                {
+                  "when": {
+                    "$eq": [
+                      {
+                        "$upper": {
+                          "$coalesce": [
+                            {
+                              "$ref": "response.Response.AigcAudioTask.Status"
+                            },
+                            {
+                              "$ref": "response.Response.Status"
+                            },
+                            ""
+                          ]
+                        }
+                      },
+                      "PROCESSING"
+                    ]
+                  },
+                  "then": "running"
+                }
+              ],
+              "default": "pending"
+            }
+          },
+          "message": {
+            "$coalesce": [
+              {
+                "$ref": "response.Response.Error.Message"
+              },
+              {
+                "$ref": "response.Response.AigcAudioTask.Message"
+              },
+              {
+                "$ref": "response.Response.AigcAudioTask.ErrCodeExt"
+              }
+            ]
+          },
+          "audios": {
+            "$omitEmpty": {
+              "$map": {
+                "from": {
+                  "$coalesce": [
+                    {
+                      "$ref": "response.Response.AigcAudioTask.Output.AudioInfos"
+                    },
+                    []
+                  ]
+                },
+                "as": "item",
+                "in": {
+                  "$ref": "item.FileUrl"
+                }
+              }
+            }
+          },
+          "errorPaths": [
+            "Response.Error.Code"
+          ],
+          "messagePaths": [
+            "Response.Error.Message"
+          ],
+          "resultEphemeral": true
+        }
+      }
+    ]
+  }
+}
