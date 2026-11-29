@@ -155,6 +155,12 @@ func (s *Service) runShortDramaCastPrompts(ctx context.Context, user *model.User
 		return
 	}
 	folder := shortDramaFolder(projectID)
+	// 这里一集最多 10 个人有照片；不超过 10 人时，之前因为 8 人上限改成只用文字的人改回有照片，由 agent 补写 prompt。
+	if _, err := s.SandboxExec(ctx, user, SandboxExecInput{Command: fmt.Sprintf(`cd %s && python3 -c 'import json;p=json.load(open("plan.json"));c=p.get("characters") or [];n=[x for x in c if x.get("picture")=="words"]
+if 0<len(c)<=10 and n:
+    [x.__setitem__("picture","sheet") for x in n];json.dump(p,open("plan.json","w"),ensure_ascii=False,indent=1);print("PICTURES",len(n))'`, shellPath(folder)), TimeoutSeconds: 30}); err != nil {
+		slog.Warn("short drama picture cap reset failed", "project", projectID, "error", err)
+	}
 	manual, err := s.WorkflowInstructions("short-drama")
 	if err != nil {
 		fail("读不到 short-drama 说明书")
