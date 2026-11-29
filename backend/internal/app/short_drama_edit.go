@@ -35,6 +35,38 @@ type ShortDramaEdit struct {
 	Films    []ShortDramaFilm `json:"films,omitempty"`
 	Selected string           `json:"selected,omitempty"`
 	Export   *ShortDramaFilm  `json:"export,omitempty"`
+	// Notes 是合成整集时片段检查说的话（例如哪一段长度不对被拿掉），给用户看。
+	Notes []string `json:"notes,omitempty"`
+}
+
+// shortDramaAssembleFilm 照手册「4. The film」合成整集：check.py film 检查每段的形状和长度，
+// 再用它印出的 JOIN（assemble.py：统一 24 帧、每段音量拉平、限制爆音、硬切）在背景合成 episode.mp4。
+func (s *Service) shortDramaAssembleFilm(ctx context.Context, user *model.User, folder string) ([]string, error) {
+	check, err := s.SandboxExec(ctx, user, SandboxExecInput{Command: fmt.Sprintf(`cd %s && python3 "$HF_WORKFLOWS/short-drama/scripts/check.py" film plan.json clips 2>&1`, shellPath(folder)), TimeoutSeconds: 110})
+	if err != nil {
+		return nil, err
+	}
+	notes := []string{}
+	join := ""
+	for _, line := range strings.Split(check.Stdout, "\n") {
+		line = strings.TrimSpace(line)
+		switch {
+		case strings.HasPrefix(line, "TELL"):
+			notes = append(notes, strings.TrimSpace(strings.TrimPrefix(line, "TELL")))
+		case strings.HasPrefix(line, "JOIN"):
+			if i := strings.Index(line, ") "); i > 0 {
+				join = strings.TrimSpace(line[i+2:])
+			}
+		}
+	}
+	if join == "" {
+		return notes, fmt.Errorf("片段检查没通过：%s", firstRunes(strings.TrimSpace(check.Stdout), 400))
+	}
+	res, err := s.SandboxExec(ctx, user, SandboxExecInput{Command: join, Background: true})
+	if err == nil {
+		err = s.waitShortDramaBackground(ctx, user, res, 15*time.Minute)
+	}
+	return notes, err
 }
 
 // shortDramaEditDefaultModel 是自动剪辑默认用的模型（照 Higgs 流程后 Haiku 5.5 就够，其他步骤仍用 Sonnet 5.5）。
@@ -273,16 +305,12 @@ func (s *Service) runShortDramaEdit(ctx context.Context, user *model.User, proje
 	}
 	switch task {
 	case "original":
-		join := fmt.Sprintf("cd %s && ls $PWD/clips/*.mp4 | sort > /tmp/sd_list.txt && sed 's/^/file /' /tmp/sd_list.txt > /tmp/sd_concat.txt && ffmpeg -y -loglevel error -f concat -safe 0 -i /tmp/sd_concat.txt -c:v libx264 -preset veryfast -crf 18 -c:a aac -b:a 192k -movflags +faststart episode-original.mp4", folder)
-		res, err := s.SandboxExec(ctx, user, SandboxExecInput{Command: join, Background: true})
-		if err == nil {
-			err = s.waitShortDramaBackground(ctx, user, res, 15*time.Minute)
-		}
+		notes, err := s.shortDramaAssembleFilm(ctx, user, folder)
 		if err != nil {
 			fail("合成整集失败：" + err.Error())
 			return
 		}
-		resource, err := s.shortDramaUploadFile(ctx, user, baseURL, folder+"/episode-original.mp4", "episode-1.mp4", "video/mp4")
+		resource, err := s.shortDramaUploadFile(ctx, user, baseURL, folder+"/episode.mp4", fmt.Sprintf("episode-%d.mp4", n), "video/mp4")
 		if err != nil {
 			fail("上传整集失败：" + err.Error())
 			return
@@ -295,7 +323,7 @@ func (s *Service) runShortDramaEdit(ctx context.Context, user *model.User, proje
 				}
 			}
 			state.Edit.Films = append(films, ShortDramaFilm{ID: "original", Kind: "original", Resource: resource, CreatedAt: time.Now().UTC()})
-			state.Edit.Status = "idle"
+			state.Edit.Status, state.Edit.Notes = "idle", notes
 		})
 	case "export":
 		zip := fmt.Sprintf("cd %s && rm -f export.zip && zip -q -r export.zip clips episode-original.mp4 $(python3 -c \"import json;r=json.load(open('web-result.json'));print(r.get('edit',''))\" 2>/dev/null) 2>/dev/null; ls -la export.zip", folder)
@@ -340,7 +368,13 @@ func (s *Service) runShortDramaEdit(ctx context.Context, user *model.User, proje
 		if !kindSet["montage"] && !kindSet["subtitles"] {
 			skipASR = " --skip-asr"
 		}
-		setup := fmt.Sprintf(`cd %[1]s && ls "$PWD"/clips/*.mp4 | sort > /tmp/sd_list.txt && sed 's/^/file /' /tmp/sd_list.txt > /tmp/sd_concat.txt && ffmpeg -y -loglevel error -f concat -safe 0 -i /tmp/sd_concat.txt -c:v libx264 -preset veryfast -crf 18 -c:a aac -b:a 192k -movflags +faststart episode.mp4 && python3 "$HF_WORKFLOWS/short-drama/scripts/edit_input.py" plan.json clips --kinds %[2]s --out edit && mkdir -p edit/drama-work/fonts && cp "$HF_WORKFLOWS"/short-drama/scripts/editor/fonts/*.ttf edit/drama-work/fonts/ && cd edit && export DRAMA_SKILL_SCRIPTS="$HF_WORKFLOWS/short-drama/scripts/editor" DRAMA_ASR_LANGUAGE=%[3]s && python3 "$DRAMA_SKILL_SCRIPTS/prepare.py" .%[4]s`, folder, strings.Join(kinds, ","), shellQuote(language), skipASR)
+		notes, err := s.shortDramaAssembleFilm(ctx, user, folder)
+		if err != nil {
+			fail("合成整集失败：" + err.Error())
+			return
+		}
+		s.updateShortDramaEdit(projectID, user.ID, n, func(state *ShortDramaState, _ *model.ShortDramaProject) { state.Edit.Notes = notes })
+		setup := fmt.Sprintf(`cd %[1]s && python3 "$HF_WORKFLOWS/short-drama/scripts/edit_input.py" plan.json clips --kinds %[2]s --out edit && mkdir -p edit/drama-work/fonts && cp "$HF_WORKFLOWS"/short-drama/scripts/editor/fonts/*.ttf edit/drama-work/fonts/ && cd edit && export DRAMA_SKILL_SCRIPTS="$HF_WORKFLOWS/short-drama/scripts/editor" DRAMA_ASR_LANGUAGE=%[3]s && python3 "$DRAMA_SKILL_SCRIPTS/prepare.py" .%[4]s`, folder, strings.Join(kinds, ","), shellQuote(language), skipASR)
 		res, err := s.SandboxExec(ctx, user, SandboxExecInput{Command: setup, Background: true})
 		if err == nil {
 			err = s.waitShortDramaBackground(ctx, user, res, 8*time.Minute)

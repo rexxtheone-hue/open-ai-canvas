@@ -75,7 +75,7 @@ export type ShortDramaChat = { running: boolean; autoRun: boolean; messages: Sho
 
 export type ShortDramaFilm = { id: string; kind: "original" | "edit" | "export"; number?: number; kinds?: string[]; model?: string; resource?: string; url?: string; seconds?: number; createdAt: string };
 
-export type ShortDramaEdit = { status: "idle" | "running" | "failed"; task?: string; error?: string; kinds?: string[]; films?: ShortDramaFilm[]; selected?: string; export?: ShortDramaFilm };
+export type ShortDramaEdit = { status: "idle" | "running" | "failed"; task?: string; error?: string; kinds?: string[]; films?: ShortDramaFilm[]; selected?: string; export?: ShortDramaFilm; notes?: string[] };
 
 export type ShortDramaEpisodeSlot = { number: number; title: string; synopsis?: string; script: string; analysis?: ShortDramaAnalysis; plan?: ShortDramaPlan; episode?: ShortDramaEpisode; edit?: ShortDramaEdit; createdAt: string };
 
