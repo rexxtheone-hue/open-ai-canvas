@@ -421,6 +421,8 @@
   "Eagle 本地 API 地址": "Eagle local API address",
   "Eagle 根目录": "Eagle root",
   "Eagle 素材库": "Eagle asset library",
+  "ElevenLabs Music v2.5：文字生成纯音乐/配乐，在提示词写明长度（例如 30 seconds）。按秒计费。": "ElevenLabs Music v2.5: instrumental music and film score from text. Put the length in the prompt (for example 30 seconds). Billed per second.",
+  "ElevenLabs Sound Effects v3：文字生成音效，1–30 秒。按秒计费。": "ElevenLabs Sound Effects v3: sound effects from text, 1–30 seconds. Billed per second.",
   "Endpoint 使用 R2 控制台提供的账户级 S3 API 根 URL。": "Endpoint uses the account-level S3 API root URL provided by the R2 console.",
   "Endpoint 必须是完整的 http/https 地址": "Endpoint must be a complete http/https URL",
   "Endpoint 用于服务端写入；CDN 或绑定域名只决定浏览器读取出口。": "The Endpoint is used for server writes; the CDN or bound domain only determines the browser read path.",

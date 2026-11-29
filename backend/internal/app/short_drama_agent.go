@@ -60,6 +60,8 @@ type ShortDramaState struct {
 	Plan     json.RawMessage     `json:"plan,omitempty"`
 	// Locale 是用户介面的语言（zh / en）：概要、简介、备注这些给用户看的字用这个语言写。
 	Locale string `json:"locale,omitempty"`
+	// LocalizedTo 是已写好的字最近一次翻成的语言；跟 Locale 不同就在背景再翻一次。
+	LocalizedTo string `json:"localizedTo,omitempty"`
 	// More 是第 2 集起的每一集。
 	More []*ShortDramaEpisodeSlot `json:"more,omitempty"`
 }

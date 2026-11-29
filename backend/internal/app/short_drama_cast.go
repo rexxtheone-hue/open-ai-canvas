@@ -505,6 +505,7 @@ func (s *Service) ShortDramaProjectLive(ctx context.Context, user *model.User, i
 	s.upgradeShortDramaEpisode(ctx, user, item)
 	s.releaseShortDramaLinks(user, item)
 	s.fillShortDramaOverview(user, item)
+	s.localizeShortDrama(user, item)
 	s.backfillShortDramaResources(ctx, user, item)
 	view := shortDramaView(item)
 	view.State = s.signShortDramaState(user, item)

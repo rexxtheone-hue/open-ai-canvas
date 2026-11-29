@@ -55,6 +55,13 @@ func (s *Service) translateShortDramaLines(ctx context.Context, user *model.User
 	if len(lines) == 0 {
 		return lines, nil
 	}
+	language := shortDramaSubtitleLanguages[target]
+	system := `You write film subtitles. The user sends a JSON object of spoken lines from one short drama episode. Answer with one JSON object only, no other text, with the same keys: each value is that line as a subtitle in ` + language + `. A line already fully in ` + language + ` stays exactly as written. Any other line, or any words in it from another language, is translated so the whole subtitle reads naturally in ` + language + `, keeping the meaning, the tone and the punctuation style of a subtitle. Names of people and places stay as they are; a food or place word that viewers of ` + language + ` know by its local name (for example sambal, nasi lemak) may stay. Keep each subtitle about as short as the line.`
+	return s.translateShortDramaTexts(ctx, user, lines, system)
+}
+
+// translateShortDramaTexts 一次 Haiku 调用：送一个 JSON 物件，收回同样 key 的 JSON；没翻到的照原文。
+func (s *Service) translateShortDramaTexts(ctx context.Context, user *model.User, texts map[string]string, system string) (map[string]string, error) {
 	channel, channelModel, err := s.shortDramaPreferredModel("haiku-5.5")
 	if err != nil {
 		channel, channelModel, err = s.shortDramaAgentModel()
@@ -71,9 +78,7 @@ func (s *Service) translateShortDramaLines(ctx context.Context, user *model.User
 		Operation: "short_drama_edit", Model: channelModel.ModelKey, ProxyURL: channel.ProxyURL,
 	})
 	callCtx = withProtocolRegistry(callCtx, s.protocolRegistry())
-	language := shortDramaSubtitleLanguages[target]
-	system := `You write film subtitles. The user sends a JSON object of spoken lines from one short drama episode. Answer with one JSON object only, no other text, with the same keys: each value is that line as a subtitle in ` + language + `. A line already fully in ` + language + ` stays exactly as written. Any other line, or any words in it from another language, is translated so the whole subtitle reads naturally in ` + language + `, keeping the meaning, the tone and the punctuation style of a subtitle. Names of people and places stay as they are; a food or place word that viewers of ` + language + ` know by its local name (for example sambal, nasi lemak) may stay. Keep each subtitle about as short as the line.`
-	raw, _ := json.Marshal(lines)
+	raw, _ := json.Marshal(texts)
 	stream := true
 	canonical := &canonicalAgentRequest{Messages: []map[string]interface{}{{"role": "user", "content": string(raw)}}, ToolChoice: "auto", SystemPrompt: system}
 	result, err := runAgentToolTask(callCtx, canvasGenerationInput{Mode: "text", Config: config, Metadata: map[string]interface{}{}, AgentRequests: &agentToolRequests{Canonical: canonical}, TextOptions: canvasTextOptions{Stream: &stream, MaxOutputTokens: 4000}})
@@ -83,13 +88,13 @@ func (s *Service) translateShortDramaLines(ctx context.Context, user *model.User
 	text, _ := result["text"].(string)
 	start, end := strings.Index(text, "{"), strings.LastIndex(text, "}")
 	if start < 0 || end <= start {
-		return nil, fmt.Errorf("字幕翻译不是 JSON")
+		return nil, fmt.Errorf("翻译不是 JSON")
 	}
 	out := map[string]string{}
 	if err := json.Unmarshal([]byte(text[start:end+1]), &out); err != nil {
-		return nil, fmt.Errorf("字幕翻译读不懂")
+		return nil, fmt.Errorf("翻译读不懂")
 	}
-	for key, value := range lines {
+	for key, value := range texts {
 		if strings.TrimSpace(out[key]) == "" {
 			out[key] = value
 		}

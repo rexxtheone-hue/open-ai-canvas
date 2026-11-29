@@ -241,3 +241,26 @@ func TestShortDramaClipsAfter(t *testing.T) {
 		t.Fatalf("after = %v", got)
 	}
 }
+
+func TestShortDramaLocaleTexts(t *testing.T) {
+	state := ShortDramaState{
+		Analysis: &ShortDramaAnalysis{Overview: ShortDramaOverview{Teaser: "A stall owner refuses.", Genre: "家庭剧", Tropes: []string{"family legacy", "传承"}}},
+		More:     []*ShortDramaEpisodeSlot{{Number: 2, Title: "外婆的味道", Synopsis: "Wei Jie 在厨房里对着没打开的文件。"}},
+	}
+	got := shortDramaLocaleTexts(state, "en")
+	for _, key := range []string{"genre", "trope.1", "slot.2.title", "slot.2.synopsis"} {
+		if got[key] == "" {
+			t.Fatalf("missing %s in %v", key, got)
+		}
+	}
+	if _, ok := got["teaser"]; ok {
+		t.Fatal("english teaser must not be translated for an english viewer")
+	}
+	applyShortDramaLocale(&state, map[string]string{"genre": "Family drama", "slot.2.title": "Grandma's Taste"})
+	if state.Analysis.Overview.Genre != "Family drama" || state.More[0].Title != "Grandma's Taste" || state.Analysis.Overview.Tropes[1] != "传承" {
+		t.Fatalf("applied = %+v %+v", state.Analysis.Overview, state.More[0])
+	}
+	if zh := shortDramaLocaleTexts(state, "zh"); zh["teaser"] == "" || zh["slot.2.title"] == "" {
+		t.Fatalf("zh = %v", zh)
+	}
+}
