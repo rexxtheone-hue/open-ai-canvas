@@ -428,6 +428,11 @@ func (s *Service) runShortDramaEdit(ctx context.Context, user *model.User, proje
 			fail("上传剪辑版失败：" + err.Error())
 			return
 		}
+		// 有配乐时照手册交两个版本：无配乐的剪辑版和配乐版。
+		cleanResource := ""
+		if containsString(kinds, "music") && strings.HasSuffix(result.Edit, "_music.mp4") {
+			cleanResource, _ = s.shortDramaUploadFile(ctx, user, baseURL, strings.TrimSuffix(result.Edit, "_music.mp4")+"_edit.mp4", fmt.Sprintf("episode-%d-edit-no-music.mp4", n), "video/mp4")
+		}
 		plainResource := ""
 		if result.Plain != "" {
 			plainResource, _ = s.shortDramaUploadFile(ctx, user, baseURL, result.Plain, fmt.Sprintf("episode-%d.mp4", n), "video/mp4")
@@ -454,6 +459,15 @@ func (s *Service) runShortDramaEdit(ctx context.Context, user *model.User, proje
 				films = append(kept, ShortDramaFilm{ID: "original", Kind: "original", Resource: plainResource, CreatedAt: time.Now().UTC()})
 			}
 			id := fmt.Sprintf("edit-%d", number)
+			if cleanResource != "" {
+				clean := []string{}
+				for _, kind := range kinds {
+					if kind != "music" {
+						clean = append(clean, kind)
+					}
+				}
+				films = append(films, ShortDramaFilm{ID: id + "-clean", Kind: "edit", Number: number, Kinds: clean, Model: usedModel, Resource: cleanResource, Seconds: result.Seconds, CreatedAt: time.Now().UTC()})
+			}
 			films = append(films, ShortDramaFilm{ID: id, Kind: "edit", Number: number, Kinds: kinds, Model: usedModel, Resource: editResource, Seconds: result.Seconds, CreatedAt: time.Now().UTC()})
 			state.Edit.Films, state.Edit.Selected, state.Edit.Status = films, id, "idle"
 		})

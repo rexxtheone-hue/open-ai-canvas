@@ -42,6 +42,13 @@ function money(value: number) {
     return value.toLocaleString("zh-CN", { maximumFractionDigits: 2 });
 }
 
+/** 剪辑版本的名字：有配乐时同一号会有两个版本（无配乐 / 配乐）。 */
+function filmName(film: ShortDramaFilm) {
+    if (film.id.endsWith("-clean")) return `剪辑 ${film.number} · 无配乐`;
+    if (film.kinds?.includes("music")) return `剪辑 ${film.number} · 配乐`;
+    return `剪辑 ${film.number}`;
+}
+
 function filmModel(key: string) {
     const lower = key.toLowerCase();
     if (lower.includes("deepseek")) return "DeepSeek";
@@ -133,6 +140,7 @@ function EpisodePlayer({
     const [time, setTime] = useState(0);
     const [paused, setPaused] = useState(false);
     const [menu, setMenu] = useState(Boolean(openMenu));
+    const musicQuote = project.state?.episode?.musicQuote || 0;
     const [kinds, setKinds] = useState<string[]>(["montage", "screen_text", "subtitles", "music"]);
     const [showAll, setShowAll] = useState(false);
     const videoRef = useRef<HTMLVideoElement>(null);
@@ -195,7 +203,7 @@ function EpisodePlayer({
                             {formatTime(before + time)} <i>/ {formatTime(total)}</i>
                         </span>
                         {film ? (
-                            <span className="sd-player-pill">剪辑版 V{film.number}</span>
+                            <span className="sd-player-pill">{filmName(film)}</span>
                         ) : current ? (
                             <button type="button" className="sd-player-pill" onClick={() => setIndex((index + 1) % playable.length)}>
                                 <i>第 {current.n} 段</i> {current.title}
@@ -231,7 +239,7 @@ function EpisodePlayer({
                                 {[...films].filter((item) => item.kind === "edit").reverse().map((item) => (
                                     <button key={item.id} type="button" className={selectedFilm === item.id ? "is-active" : undefined} onClick={() => onSelectFilm(item.id)}>
                                         <Crop aria-hidden />
-                                        剪辑 {item.number}
+                                        {filmName(item)}
                                         {item.model ? <small className="sd-film-model">{filmModel(item.model)}</small> : null}
                                         {selectedFilm === item.id ? <Check aria-hidden /> : null}
                                     </button>
@@ -296,6 +304,7 @@ function EpisodePlayer({
                                             <kind.icon aria-hidden />
                                         </i>
                                         <span>{kind.label}</span>
+                                        <em className="sd-edit-price">{kind.id === "music" ? (musicQuote > 0 ? `约 ${money(musicQuote)}` : "价格待定") : "免费"}</em>
                                         <Check className="sd-edit-check" aria-hidden />
                                     </button>
                                 );
@@ -317,6 +326,7 @@ function EpisodePlayer({
                     >
                         {editing ? <Loader2 className="sd-spin" aria-hidden /> : <Sparkles aria-hidden />}
                         {editing ? "剪辑中…" : menu ? "开始自动剪辑" : "自动剪辑"}
+                        {!editing && menu && kinds.includes("music") && musicQuote > 0 ? <span className="sd-btn-dim">{money(musicQuote)}</span> : null}
                     </button>
                     <button type="button" className="sd-btn is-dark is-block" disabled={editing} onClick={onDownload}>
                         <Download aria-hidden />
@@ -706,7 +716,7 @@ function EpisodeView({
                                 {editFilms.map((film) => (
                                     <button key={film.id} type="button" className={edit?.selected === film.id ? "is-active" : undefined} onClick={() => void runEdit({ task: "select", film: film.id })}>
                                         <Crop aria-hidden />
-                                        剪辑 {film.number}
+                                        {filmName(film)}
                                         {film.model ? <small className="sd-film-model">{filmModel(film.model)}</small> : null}
                                     </button>
                                 ))}

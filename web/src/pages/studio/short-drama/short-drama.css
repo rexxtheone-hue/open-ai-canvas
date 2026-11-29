@@ -4222,3 +4222,11 @@ button.sd-subtab:focus-visible {
     font-size: 12px;
     font-weight: 700;
 }
+
+.sd-edit-menu .sd-edit-price {
+    font-style: normal;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--sd-muted);
+    white-space: nowrap;
+}

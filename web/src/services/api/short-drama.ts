@@ -65,7 +65,7 @@ export type ShortDramaClip = { n: number; extends?: number; scene?: string; titl
 
 export type ShortDramaEpisodeSettings = { model: string; quality: string; count: number };
 
-export type ShortDramaEpisode = { settings: ShortDramaEpisodeSettings; status: "planning" | "planned" | "failed"; error?: string; startedAt: string; rounds: number; title?: string; synopsis?: string; clips: ShortDramaClip[] };
+export type ShortDramaEpisode = { settings: ShortDramaEpisodeSettings; status: "planning" | "planned" | "failed"; error?: string; startedAt: string; rounds: number; title?: string; synopsis?: string; clips: ShortDramaClip[]; musicQuote?: number };
 
 export type ShortDramaChatAction = { id: string; kind: string; target: string; field?: string; title: string; detail?: string; cost: number; status: "pending" | "approved" | "stopped" | "done" | "failed"; error?: string };
 

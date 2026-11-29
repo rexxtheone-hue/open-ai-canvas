@@ -100,6 +100,23 @@ func (s *Service) priceShortDramaClips(ctx context.Context, user *model.User, ep
 			clip.Cost = credits
 		}
 	}
+	seconds := 0.0
+	for _, clip := range episode.Clips {
+		seconds += clip.Seconds
+	}
+	if seconds > 0 {
+		duration := int(seconds + 0.999)
+		if duration > 300 {
+			duration = 300
+		}
+		// 报不出价时记成 -1（页面显示「价格待定」），免得每次轮询都重报。
+		episode.MusicQuote = -1
+		if res, err := s.EstimateWorkflowCost(ctx, user, "audio", map[string]any{"model": shortDramaMusicModel, "prompt": "Instrumental film score cue, no lyrics.", "duration": duration}); err == nil {
+			if credits, ok := res["credits"].(float64); ok && credits > 0 {
+				episode.MusicQuote = credits
+			}
+		}
+	}
 }
 
 type ShortDramaEpisode struct {
@@ -111,6 +128,8 @@ type ShortDramaEpisode struct {
 	Title     string                    `json:"title,omitempty"`
 	Synopsis  string                    `json:"synopsis,omitempty"`
 	Clips     []ShortDramaClip          `json:"clips"`
+	// MusicQuote 是这一集配乐的报价（ElevenLabs Music，按整集秒数），手册「The score's price」。
+	MusicQuote float64 `json:"musicQuote,omitempty"`
 }
 
 func shortDramaClipsPrompt(item *model.ShortDramaProject, folder string) string {
@@ -687,7 +706,7 @@ func (s *Service) upgradeShortDramaEpisodeN(ctx context.Context, user *model.Use
 		}
 	}
 	for _, clip := range episode.Clips {
-		if clip.Params != nil && clip.Cost == 0 {
+		if (clip.Params != nil && clip.Cost == 0) || episode.MusicQuote == 0 {
 			s.priceShortDramaClips(ctx, user, episode)
 			changed = true
 			break
