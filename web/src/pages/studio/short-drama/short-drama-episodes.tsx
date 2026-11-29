@@ -975,7 +975,7 @@ function EpisodeView({
             </div>
             {current && !editView ? <ClipPanel project={project} episode={number} clip={current} settings={settings} act={(action) => void act(action)} acting={acting} onEditInChat={onEditInChat} /> : null}
             {edit?.status === "failed" ? <p className="sd-ep-error">{translateKnownText(edit.error || "") || "剪辑失败"}</p> : null}
-            {edit?.notes?.length ? <p className="sd-ep-notice">{edit.notes.join(" ")}</p> : null}
+            {edit?.notes?.length ? <p className="sd-ep-notice">{edit.notes.map((note) => translateKnownText(note) || note).join(" ")}</p> : null}
             {embedded && stale ? <p className="sd-ep-notice">这一集的生成资料不完整，片段生成不了。按「重新排分镜」，会沿用现有的角色和场景重排，不扣积分。</p> : null}
         </article>
     );

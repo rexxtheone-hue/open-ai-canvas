@@ -262,8 +262,8 @@ B. With montage: read drama-work/joins/edit.md and look at its strips, two or mo
 C. Write drama-work/edl/edit.py per the EDL reference. The studio's card design is fixed, do not design one: card_style = {"font": "Montserrat", "weight": 700} and nothing else; every name card dur=3, pos="low", align="right"; time captions pos="high" with their default look. Then in one command run it, edl_check.py and production.py validate. Fix and rerun until there are no errors; answer each warning in a note.
 D. With subtitles: subtitles=True in the EDL, then python3 ../subs_from_plan.py drama-work/edl/edit.json (never subs.py). The subtitles are all of the script's lines in the language the user chose, timed by the voice: never edit, drop or retime them, even where the heard words differ. Run subs_from_plan.py again after every cut change. Always render after the last subs_from_plan.py run: the film must be rendered after the subtitles are made.
 E. Render and QC in one background call (step 5 of the reference), then wait_background. Look at the QC pages; check each name card sits on that character's face. Fix and rerun only when something is wrong.
-G. With music only, once the clean edit has passed QC: score it as the Auto-edit reference's "The score" and the music reference say: the beat list (timeline.py), one cue per scene, the concept and the prompts. Make every cue in ONE generate_music call (it replaces check.py music / price / sent / fetch and generate_audio_batch: never run those); each cue's seconds is its span plus 2, and its prompt writes that length ("23 seconds long"). Then music.py takes edit, the music parts in the EDL with music_asked="Add music", edl_check.py, production.py validate, and in one background call: python3 "$HF_WORKFLOWS/short-drama/scripts/check.py" edited ../plan.json . && python3 $S/render.py drama-work/edl/edit.json --audio-only && python3 $S/qc_check.py edit --audio-only. Read the mix report; change a cue only where a measure shows a problem. Never generate a cue again unless its take is missing.
-F. Run production.py validate: every asked kind must print done. Then write %[1]s/web-result.json: {"plain": "%[1]s/episode.mp4", "edit": "<absolute path of the video validate prints: drama-work/out/edit/edit_music.mp4 with music, else drama-work/out/edit/edit_edit.mp4>", "seconds": <its length>} and call finish. finish is refused while an asked kind is not done.
+G. With music only, once the clean edit has passed QC: score it as the Auto-edit reference's "The score" and the music reference say: the beat list (timeline.py), one cue per scene, the concept and the prompts. Make every cue in ONE generate_music call (it replaces check.py music / price / sent / fetch and generate_audio_batch: never run those); each cue's seconds is its span plus 2, and its prompt writes that length ("23 seconds long"). Then music.py takes edit, the music parts in the EDL with music_asked="Add music", edl_check.py, production.py validate, and in one background call: python3 "$HF_WORKFLOWS/short-drama/scripts/check.py" edited ../plan.json . && python3 $S/render.py drama-work/edl/edit.json --audio-only && python3 $S/qc_check.py edit --audio-only. Read the mix report; change a cue only where a measure shows a problem. Never generate a cue again unless its take is missing. When the score cannot be made (generate_music fails, or a cue comes back failed), do not try again: leave music out of the EDL, write web-result.json with the clean edit, and say in finish that the music was not made.
+F. Run production.py validate: every asked kind must print done (music may be left out only when it could not be made). Then write %[1]s/web-result.json: {"plain": "%[1]s/episode.mp4", "edit": "<absolute path of the video validate prints: drama-work/out/edit/edit_music.mp4 with music, else drama-work/out/edit/edit_edit.mp4>", "seconds": <its length>} and call finish. finish is refused while an asked kind is not done.
 
 Every background command: start it with background true, then call wait_background with its status_path and log_path; never poll. Skip uploads, showing and the report: the web app does them.`+known, folder, strings.Join(kinds, ", "), language)
 }
@@ -417,7 +417,8 @@ func (s *Service) runShortDramaEdit(ctx context.Context, user *model.User, proje
 				if err != nil {
 					return ""
 				}
-				text := out.Stdout + out.Stderr
+				// 照手册：配乐做不成就回报，不一直重试；其他种类一定要完成。
+				text := strings.NewReplacer(`{"kind": "music", "status": "failed"}`, `{"kind": "music", "status": "not made"}`, `{"kind":"music","status":"failed"}`, `{"kind":"music","status":"not made"}`).Replace(out.Stdout + out.Stderr)
 				if strings.Contains(strings.ToLower(text), "failed") || !strings.Contains(text, "RESULT_OK") || !strings.Contains(text, "CARDS_OK") || !strings.Contains(text, "EXTRA_OK") {
 					return "finish refused: every asked kind must be done and web-result.json written. production.py validate says:\n" + firstRunes(text, 1500)
 				}
@@ -455,6 +456,17 @@ func (s *Service) runShortDramaEdit(ctx context.Context, user *model.User, proje
 		if result.Plain != "" {
 			plainResource, _ = s.shortDramaUploadFile(ctx, user, baseURL, result.Plain, fmt.Sprintf("episode-%d.mp4", n), "video/mp4")
 		}
+		// 要了配乐却没做成：这一版不算有配乐，告诉用户可以再试。
+		madeKinds := kinds
+		musicMissing := containsString(kinds, "music") && !strings.HasSuffix(result.Edit, "_music.mp4")
+		if musicMissing {
+			madeKinds = []string{}
+			for _, kind := range kinds {
+				if kind != "music" {
+					madeKinds = append(madeKinds, kind)
+				}
+			}
+		}
 		usedModel := ""
 		if value, ok := shortDramaUsedModels.Load(shortDramaRunKey(projectID, n) + ":short_drama_edit"); ok {
 			usedModel, _ = value.(string)
@@ -486,8 +498,11 @@ func (s *Service) runShortDramaEdit(ctx context.Context, user *model.User, proje
 				}
 				films = append(films, ShortDramaFilm{ID: id + "-clean", Kind: "edit", Number: number, Kinds: clean, Model: usedModel, Resource: cleanResource, Seconds: result.Seconds, CreatedAt: time.Now().UTC()})
 			}
-			films = append(films, ShortDramaFilm{ID: id, Kind: "edit", Number: number, Kinds: kinds, Model: usedModel, Resource: editResource, Seconds: result.Seconds, CreatedAt: time.Now().UTC()})
+			films = append(films, ShortDramaFilm{ID: id, Kind: "edit", Number: number, Kinds: madeKinds, Model: usedModel, Resource: editResource, Seconds: result.Seconds, CreatedAt: time.Now().UTC()})
 			state.Edit.Films, state.Edit.Selected, state.Edit.Status = films, id, "idle"
+			if musicMissing {
+				state.Edit.Notes = append(state.Edit.Notes, "这次配乐没做成，剪接、字卡和字幕都好了。要配乐的话，再按一次自动剪辑并勾配乐。")
+			}
 		})
 	}
 }
