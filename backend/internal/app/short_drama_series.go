@@ -292,29 +292,40 @@ func mergeShortDramaCast(existing, incoming []ShortDramaCastEntity) []ShortDrama
 	return existing
 }
 
-// writeSandboxText 把文字分段 base64 写进沙盒文件（大剧本也不会超过命令长度）。
+// shellPath 给沙盒路径加引号，但让开头的 ~/ 照样展开成家目录（单引号里的 ~ 不会展开）。
+func shellPath(path string) string {
+	if strings.HasPrefix(path, "~/") {
+		rest := strings.NewReplacer(`\`, `\\`, `"`, `\"`, "$", `\$`, "`", "\\`").Replace(path[2:])
+		return `"$HOME/` + rest + `"`
+	}
+	return shellQuote(path)
+}
+
+// writeSandboxText 把文字分段 base64 写进沙盒文件（大剧本也不会超过命令长度）；任何一步失败都回报错误。
 func (s *Service) writeSandboxText(ctx context.Context, user *model.User, path, content string) error {
 	encoded := base64.StdEncoding.EncodeToString([]byte(content))
 	const chunk = 60000
-	tmp := path + ".b64"
-	for i := 0; i < len(encoded) || i == 0; i += chunk {
-		end := i + chunk
-		if end > len(encoded) {
-			end = len(encoded)
-		}
-		op := ">>"
-		if i == 0 {
-			op = ">"
-		}
-		if _, err := s.SandboxExec(ctx, user, SandboxExecInput{Command: fmt.Sprintf("printf %%s %s %s %s", shellQuote(encoded[i:end]), op, shellQuote(tmp)), TimeoutSeconds: 30}); err != nil {
+	tmp := shellPath(path + ".b64")
+	run := func(command string) error {
+		res, err := s.SandboxExec(ctx, user, SandboxExecInput{Command: command, TimeoutSeconds: 30})
+		if err != nil {
 			return err
 		}
-		if end == len(encoded) {
-			break
+		if res.ExitCode == nil || *res.ExitCode != 0 {
+			return fmt.Errorf("写 %s 失败：%s", path, firstRunes(res.Stderr, 200))
+		}
+		return nil
+	}
+	if err := run(": > " + tmp); err != nil {
+		return err
+	}
+	for i := 0; i < len(encoded); i += chunk {
+		end := min(i+chunk, len(encoded))
+		if err := run(fmt.Sprintf("printf %%s %s >> %s", shellQuote(encoded[i:end]), tmp)); err != nil {
+			return err
 		}
 	}
-	_, err := s.SandboxExec(ctx, user, SandboxExecInput{Command: fmt.Sprintf("base64 -d %s > %s && rm -f %s", shellQuote(tmp), shellQuote(path), shellQuote(tmp)), TimeoutSeconds: 30})
-	return err
+	return run(fmt.Sprintf("base64 -d %s > %s && rm -f %s && test -e %s", tmp, shellPath(path), tmp, shellPath(path)))
 }
 
 // episodeView 是第 n 集看到的 state：plan / episode / edit 换成那一集的，角色、聊天和多集名单共用。

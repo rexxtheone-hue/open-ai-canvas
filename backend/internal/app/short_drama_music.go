@@ -94,7 +94,7 @@ func (s *Service) shortDramaGenerateMusic(ctx context.Context, user *model.User,
 				continue
 			}
 			file := folder + "/" + r.ID + ".mp3"
-			cmd := fmt.Sprintf("mkdir -p %s && curl -sfL -o %s %s && echo OK", shellQuote(folder), shellQuote(file), shellQuote(status.Results[0]))
+			cmd := fmt.Sprintf("mkdir -p %s && curl -sfL -o %s %s && echo OK", shellPath(folder), shellPath(file), shellQuote(status.Results[0]))
 			out, err := s.SandboxExec(ctx, user, SandboxExecInput{Command: cmd, TimeoutSeconds: 90})
 			if err != nil || out == nil || !strings.Contains(out.Stdout, "OK") {
 				r.Status, r.Error = "failed", "download failed"

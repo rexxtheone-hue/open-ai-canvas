@@ -85,3 +85,15 @@ func TestShortDramaEpisodeViewKeepsEpisodesApart(t *testing.T) {
 		t.Fatalf("merged = %+v", merged)
 	}
 }
+
+func TestShortDramaShellPathExpandsHome(t *testing.T) {
+	if got := shellPath("~/short-drama/web-a-ep2/script.user.txt"); got != `"$HOME/short-drama/web-a-ep2/script.user.txt"` {
+		t.Fatalf("got %s", got)
+	}
+	if got := shellPath(`~/a"b$c`); got != `"$HOME/a\"b\$c"` {
+		t.Fatalf("got %s", got)
+	}
+	if got := shellPath("/tmp/x y"); got != `'/tmp/x y'` {
+		t.Fatalf("got %s", got)
+	}
+}
