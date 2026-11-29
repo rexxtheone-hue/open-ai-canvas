@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"os/exec"
 	"strings"
 	"time"
 
@@ -382,4 +383,64 @@ func shortDramaPlanEntityIDs(raw json.RawMessage) map[string]bool {
 		}
 	}
 	return out
+}
+
+// shortDramaProbeTake 是手册的免费文件检查（PROBE）：画面形状、长度、有没有声音。不对的片段合成时会被拿掉，
+// 这里先标在片段上，让用户剪辑前就知道要重拍。回传空字串表示没问题。
+func (s *Service) shortDramaProbeTake(ctx context.Context, userID, resourceID, aspect string, seconds float64) string {
+	url := s.resourcePublicPath(userID, resourceID)
+	if url == "" {
+		return ""
+	}
+	probeCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(probeCtx, "ffprobe", "-v", "error", "-show_entries", "stream=codec_type,width,height:format=duration", "-of", "json", url).Output()
+	if err != nil {
+		return ""
+	}
+	var probe struct {
+		Streams []struct {
+			CodecType string `json:"codec_type"`
+			Width     int    `json:"width"`
+			Height    int    `json:"height"`
+		} `json:"streams"`
+		Format struct {
+			Duration string `json:"duration"`
+		} `json:"format"`
+	}
+	if json.Unmarshal(out, &probe) != nil {
+		return ""
+	}
+	problems := []string{}
+	audio, width, height := false, 0, 0
+	for _, stream := range probe.Streams {
+		switch stream.CodecType {
+		case "audio":
+			audio = true
+		case "video":
+			width, height = stream.Width, stream.Height
+		}
+	}
+	if w, h, ok := shortDramaAspect(aspect); ok && width > 0 && height > 0 {
+		if diff := float64(width)/float64(height) - w/h; diff > 0.03 || diff < -0.03 {
+			problems = append(problems, fmt.Sprintf("画面是 %dx%d，不是 %s", width, height, aspect))
+		}
+	}
+	var duration float64
+	fmt.Sscanf(probe.Format.Duration, "%f", &duration)
+	if seconds > 0 && duration > 0 && (duration < seconds-0.5 || duration > seconds+0.5) {
+		problems = append(problems, fmt.Sprintf("长度是 %.1f 秒，不是 %.0f 秒", duration, seconds))
+	}
+	if !audio {
+		problems = append(problems, "没有声音")
+	}
+	return strings.Join(problems, "；")
+}
+
+func shortDramaAspect(aspect string) (float64, float64, bool) {
+	var w, h float64
+	if _, err := fmt.Sscanf(aspect, "%f:%f", &w, &h); err != nil || w <= 0 || h <= 0 {
+		return 0, 0, false
+	}
+	return w, h, true
 }

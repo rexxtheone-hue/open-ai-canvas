@@ -43,7 +43,7 @@ export type ShortDramaPlan = {
     [key: string]: unknown;
 };
 
-export type ShortDramaGen = { job?: string; status?: "queued" | "running" | "succeeded" | "failed"; results?: string[]; error?: string; media?: string; picked?: string; history?: string[]; resources?: string[]; historyResources?: string[] };
+export type ShortDramaGen = { job?: string; status?: "queued" | "running" | "succeeded" | "failed"; results?: string[]; error?: string; media?: string; picked?: string; history?: string[]; resources?: string[]; historyResources?: string[]; check?: string };
 
 export type ShortDramaCastEntity = {
     id: string;

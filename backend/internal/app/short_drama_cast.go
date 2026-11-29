@@ -33,6 +33,8 @@ type ShortDramaGen struct {
 	Resources        []string `json:"resources,omitempty"`
 	HistoryResources []string `json:"historyResources,omitempty"`
 	PendingPick      bool     `json:"pendingPick,omitempty"` // 在聊天里改的脸：做好后自动选用并重做设定图
+	// Check 是片段的文件检查（形状、长度、声音）发现的问题；空的表示没问题。
+	Check string `json:"check,omitempty"`
 }
 
 type ShortDramaCastEntity struct {

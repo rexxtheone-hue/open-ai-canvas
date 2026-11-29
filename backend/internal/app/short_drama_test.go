@@ -110,3 +110,12 @@ func TestMarkdownSection(t *testing.T) {
 		t.Fatalf("missing = %q", got)
 	}
 }
+
+func TestShortDramaAspect(t *testing.T) {
+	if w, h, ok := shortDramaAspect("9:16"); !ok || w != 9 || h != 16 {
+		t.Fatalf("9:16 = %v %v %v", w, h, ok)
+	}
+	if _, _, ok := shortDramaAspect("auto"); ok {
+		t.Fatal("auto must not parse")
+	}
+}

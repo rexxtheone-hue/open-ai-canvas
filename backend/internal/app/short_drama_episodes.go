@@ -735,6 +735,9 @@ func (s *Service) refreshShortDramaEpisodeN(ctx context.Context, user *model.Use
 			gen.Status, gen.Results, gen.Error = next, status.Results, status.Error
 			if next == "succeeded" {
 				gen.Resources = s.shortDramaJobResources(ctx, user, gen.Job)
+				if len(gen.Resources) > 0 {
+					gen.Check = s.shortDramaProbeTake(ctx, user.ID, gen.Resources[0], item.AspectRatio, clip.Seconds)
+				}
 				if !gen.Charged {
 					gen.Charged = true
 					item.UsageMicrocredit += int64(status.Credits * 1_000_000)

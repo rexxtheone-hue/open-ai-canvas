@@ -250,6 +250,7 @@ function EpisodePlayer({
                                     <button key={clip.n} type="button" className={i === index ? "is-active" : undefined} onClick={() => setIndex(i)}>
                                         <video src={takeURL(clip)} muted preload="metadata" />
                                         <span>{clip.n}</span>
+                                    {clip.take?.check ? <b className="sd-clip-flag" title={clip.take.check}>!</b> : null}
                                         {clip.title}
                                     </button>
                                 ))}
@@ -405,6 +406,7 @@ export function ShortDramaExportModal({ project, onClose, onChange }: { project:
 
 function ClipPanel({
     project,
+    episode,
     clip,
     settings,
     act,
@@ -412,6 +414,7 @@ function ClipPanel({
     onEditInChat,
 }: {
     project: ShortDramaProject;
+    episode: number;
     clip: ShortDramaClip;
     settings: { model: string; quality: string; count: number };
     act: (action: ShortDramaEpisodeAction) => void;
@@ -449,8 +452,13 @@ function ClipPanel({
             </div>
             <div className="sd-clip-info">
                 <p className="sd-clip-title">
-                    1.{clip.n} {clip.title}
+                    {episode}.{clip.n} {clip.title}
                 </p>
+                {clip.take?.check ? (
+                    <p className="sd-ep-notice">
+                        这一段不能用：{clip.take.check}。合成整集时会被拿掉，建议重新生成。
+                    </p>
+                ) : null}
                 {cast.length ? (
                     <>
                         <h4>出场角色与场景</h4>
@@ -779,7 +787,7 @@ function EpisodeView({
                         })}
                     </div>
                 </div>
-                {current ? <ClipPanel project={project} clip={current} settings={settings} act={(action) => void act(action)} acting={acting} onEditInChat={onEditInChat} /> : null}
+                {current ? <ClipPanel project={project} episode={number} clip={current} settings={settings} act={(action) => void act(action)} acting={acting} onEditInChat={onEditInChat} /> : null}
                 {edit?.status === "failed" ? <p className="sd-ep-error">{translateKnownText(edit.error || "") || "剪辑失败"}</p> : null}
                 {edit?.notes?.length ? <p className="sd-ep-notice">{edit.notes.join(" ")}</p> : null}
                 {embedded && stale ? <p className="sd-ep-notice">这一集的生成资料不完整，片段生成不了。按「重新排分镜」，会沿用现有的角色和场景重排，不扣积分。</p> : null}
