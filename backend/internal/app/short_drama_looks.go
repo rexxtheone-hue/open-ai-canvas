@@ -23,6 +23,8 @@ Your task is ONLY the safety looks of step 2 for the pictures already made, in t
 3. Open the sheets with foreground sandbox_exec calls that pass them in image_paths, two to a call. Look honestly. Fill every answers file exactly as the manual part below says (code read off the sheet, one line of what you saw, every answer "yes", "no" or "not sure" with seen_at or checked, and the observations for protected people). One sandbox call may write them all with quoted heredocs.
 4. Run the stage command of step 2 once more. Repeat 3 and 4 while it prints WAITING. When it no longer does, report_progress step "check" and call finish.
 
+Report progress as you go: report_progress step "staging" once the vision test passes, and again each time you have filled the answers files of the sheets you opened. An image you pass in image_paths comes back with that call's result: read a code only from a picture you have already been shown, never from one you are asking for in the same call.
+
 ---
 
 # The manual part for the looks
@@ -108,13 +110,14 @@ func (s *Service) runShortDramaLooks(ctx context.Context, user *model.User, proj
 	}
 	stage := fmt.Sprintf(`cd %s && python3 "$HF_WORKFLOWS/short-drama/scripts/check.py" stage plan.json pictures --jobs jobs.json 2>&1 | grep -E "WAITING|LOOK ALL|refuse|vision test" | head -5`, folder)
 	finished, failMessage := s.shortDramaAgentLoop(ctx, user, projectID, shortDramaAgentRun{
-		Operation:   "short_drama_looks",
-		Episode:     n,
-		Prefer:      shortDramaLightModel,
-		System:      fmt.Sprintf(shortDramaLooksPrompt, folder, shortDramaLooksSection(manual.Content)),
-		First:       "Start. Do the safety looks.",
-		Nudge:       "Nobody reads text here. Continue with the tools, and call finish once the stage no longer prints WAITING.",
-		StallRounds: 12,
+		Operation:    "short_drama_looks",
+		Episode:      n,
+		Prefer:       shortDramaLightModel,
+		System:       fmt.Sprintf(shortDramaLooksPrompt, folder, shortDramaLooksSection(manual.Content)),
+		First:        "Start. Do the safety looks.",
+		Nudge:        "Nobody reads text here. Continue with the tools, and call finish once the stage no longer prints WAITING.",
+		StallRounds:  20,
+		StallMessage: "安全看图一直没有进展，已经停下，免得继续花钱。",
 		FinishCheck: func() string {
 			out, err := s.SandboxExec(ctx, user, SandboxExecInput{Command: stage, TimeoutSeconds: 110})
 			if err != nil || out == nil {
