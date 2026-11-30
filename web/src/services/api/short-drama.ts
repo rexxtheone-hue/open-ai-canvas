@@ -63,6 +63,7 @@ export type ShortDramaCastEntity = {
     depicts?: string[];
     waiting?: string;
     voiceFrom?: string;
+    noVoice?: boolean;
 };
 
 export type ShortDramaVoice = {

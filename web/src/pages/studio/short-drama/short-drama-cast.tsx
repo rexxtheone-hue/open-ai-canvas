@@ -347,7 +347,7 @@ function EntityCard({ entity, episodes, voiceOwner, act, acting, onEditInChat }:
                     ))}
                 </div>
             ) : null}
-            {isCharacter && !entity.words ? <VoicePanel entity={entity} owner={voiceOwner} act={act} acting={acting} /> : null}
+            {isCharacter && !entity.words && !entity.noVoice ? <VoicePanel entity={entity} owner={voiceOwner} act={act} acting={acting} /> : null}
             <div className="sd-entity-foot">
                 {entity.words ? (
                     <span className="sd-foot-note">剧本里只出现一下，拍片时用文字描述</span>

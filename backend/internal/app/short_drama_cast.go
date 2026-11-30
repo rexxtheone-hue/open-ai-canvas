@@ -63,6 +63,8 @@ type ShortDramaCastEntity struct {
 	Waiting string `json:"waiting,omitempty"`
 	// VoiceFrom 是共用声音的那张卡（同一个人成年后只有一个声音），只在读项目时算出来。
 	VoiceFrom string `json:"voiceFrom,omitempty"`
+	// NoVoice 这个角色只在一段片段里说话，不用锁声音（读项目时算出来）。
+	NoVoice bool `json:"noVoice,omitempty"`
 }
 
 type ShortDramaCast struct {
@@ -665,16 +667,18 @@ func (s *Service) signShortDramaState(user *model.User, item *model.ShortDramaPr
 		}
 	}
 	if state.Cast != nil {
+		speaking := shortDramaSpeakingClips(state)
 		for i := range state.Cast.Entities {
 			e := &state.Cast.Entities[i]
 			for _, gen := range []*ShortDramaGen{e.Face, e.Outfit, e.Sheet, e.Image} {
 				sign(gen)
 			}
-			e.VoiceFrom = ""
+			e.VoiceFrom, e.NoVoice = "", false
 			if e.Kind == "character" {
 				if owner := shortDramaVoiceOwner(state.Cast.Entities, e); owner != e {
 					e.VoiceFrom = owner.ID
 				}
+				e.NoVoice = !shortDramaNeedsVoice(state.Cast.Entities, e, speaking)
 			}
 			if e.Voice != nil {
 				for c := range e.Voice.Candidates {

@@ -193,6 +193,79 @@ func shortDramaVoiceOwner(entities []ShortDramaCastEntity, entity *ShortDramaCas
 	return owner
 }
 
+// shortDramaSpeakingClips 从各集计划的片段大纲（covers 指到的台词）算出每个角色在哪几段片段说话（「集.段」）。
+// 还没有片段大纲时回传 nil。
+func shortDramaSpeakingClips(state ShortDramaState) map[string]map[string]bool {
+	out := map[string]map[string]bool{}
+	haveClips := false
+	for _, n := range shortDramaEpisodeNumbers(state) {
+		var plan struct {
+			Scenes []struct {
+				ID    string `json:"id"`
+				Lines []struct {
+					N    int    `json:"n"`
+					Who  any    `json:"who"`
+					Kind string `json:"kind"`
+				} `json:"lines"`
+			} `json:"scenes"`
+			Clips []struct {
+				N      int `json:"n"`
+				Covers []struct {
+					Scene string `json:"scene"`
+					Line  int    `json:"line"`
+				} `json:"covers"`
+			} `json:"clips"`
+		}
+		if json.Unmarshal(episodeView(state, n).Plan, &plan) != nil {
+			continue
+		}
+		speaker := map[string]string{}
+		for _, scene := range plan.Scenes {
+			for _, line := range scene.Lines {
+				if who := fmt.Sprint(line.Who); line.Kind != "action" && who != "" && who != "<nil>" {
+					speaker[fmt.Sprintf("%s/%d", scene.ID, line.N)] = who
+				}
+			}
+		}
+		for _, clip := range plan.Clips {
+			haveClips = true
+			for _, cover := range clip.Covers {
+				who := speaker[fmt.Sprintf("%s/%d", cover.Scene, cover.Line)]
+				if who == "" {
+					continue
+				}
+				if out[who] == nil {
+					out[who] = map[string]bool{}
+				}
+				out[who][fmt.Sprintf("%d.%d", n, clip.N)] = true
+			}
+		}
+	}
+	if !haveClips {
+		return nil
+	}
+	return out
+}
+
+// shortDramaNeedsVoice 锁声音是为了跨片段一致：这个声音（连同共用它的其他年龄）只在一段片段里说话，就不用设计，靠声音卡文字。
+func shortDramaNeedsVoice(entities []ShortDramaCastEntity, entity *ShortDramaCastEntity, clips map[string]map[string]bool) bool {
+	if clips == nil {
+		return true
+	}
+	owner := shortDramaVoiceOwner(entities, entity)
+	seen := map[string]bool{}
+	for i := range entities {
+		other := &entities[i]
+		if other.Kind != "character" || shortDramaVoiceOwner(entities, other) != owner {
+			continue
+		}
+		for clip := range clips[other.ID] {
+			seen[clip] = true
+		}
+	}
+	return len(seen) >= 2
+}
+
 // StartShortDramaVoices 为一个角色设计一个声音（背景进行，做好后存成可以试听的素材）。
 func (s *Service) StartShortDramaVoices(ctx context.Context, user *model.User, item *model.ShortDramaProject, entityID string) error {
 	state := readShortDramaState(item)
@@ -200,6 +273,9 @@ func (s *Service) StartShortDramaVoices(ctx context.Context, user *model.User, i
 		if entity := shortDramaEntityAt(state.Cast.Entities, "character", entityID); entity != nil {
 			if owner := shortDramaVoiceOwner(state.Cast.Entities, entity); owner != entity {
 				return BadAuthRequest("这个年龄和「" + owner.Name + "」共用同一个声音，请在那张卡片设计")
+			}
+			if !shortDramaNeedsVoice(state.Cast.Entities, entity, shortDramaSpeakingClips(state)) {
+				return BadAuthRequest("这个角色只在一段片段里说话，不用设计声音")
 			}
 		}
 	}

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -127,5 +128,26 @@ func TestShortDramaVoiceOwnerSharesAdultVoice(t *testing.T) {
 		if got := shortDramaVoiceOwner(entities, &entities[i]).ID; got != want[entities[i].ID] {
 			t.Fatalf("%s voice from %s, want %s", entities[i].ID, got, want[entities[i].ID])
 		}
+	}
+}
+
+func TestShortDramaNeedsVoiceOnlyAcrossClips(t *testing.T) {
+	plan := `{"scenes":[{"id":"s15","lines":[{"n":1,"who":"adam","kind":"dialogue"},{"n":2,"who":"kiat_15","kind":"dialogue"}]},{"id":"s16","lines":[{"n":1,"who":"adam","kind":"dialogue"},{"n":2,"who":"adam_dad","kind":"dialogue"},{"n":3,"who":"kiat","kind":"dialogue"}]},{"id":"s7","lines":[{"n":1,"who":"kiat_18","kind":"dialogue"}]}],
+	"clips":[{"n":12,"covers":[{"scene":"s15","line":1},{"scene":"s15","line":2}]},{"n":13,"covers":[{"scene":"s16","line":1},{"scene":"s16","line":2},{"scene":"s16","line":3}]},{"n":6,"covers":[{"scene":"s7","line":1}]}]}`
+	state := ShortDramaState{Plan: json.RawMessage(plan)}
+	entities := []ShortDramaCastEntity{
+		{ID: "adam", Kind: "character"}, {ID: "adam_dad", Kind: "character"},
+		{ID: "kiat", Kind: "character", Age: "38-year-old"}, {ID: "kiat_18", Kind: "character", Age: "18-year-old", AgeOf: "kiat"},
+		{ID: "kiat_15", Kind: "character", Age: "15-year-old", AgeOf: "kiat_18"},
+	}
+	clips := shortDramaSpeakingClips(state)
+	want := map[string]bool{"adam": true, "adam_dad": false, "kiat": true, "kiat_18": true, "kiat_15": false}
+	for i := range entities {
+		if got := shortDramaNeedsVoice(entities, &entities[i], clips); got != want[entities[i].ID] {
+			t.Fatalf("%s needs voice %v, want %v", entities[i].ID, got, want[entities[i].ID])
+		}
+	}
+	if !shortDramaNeedsVoice(entities, &entities[1], nil) {
+		t.Fatal("without a clip outline every speaking character keeps its voice")
 	}
 }
