@@ -65,5 +65,21 @@ rep('''def run_vision_test(plan_path, code=None):''', '''OMNIMUSE_NO_LOOKS = Tru
 
 
 def run_vision_test(plan_path, code=None):''')
+# 7. 本站的字幕可以选语言（英文、中文、马来文），后端照剧本台词翻好写在 plan.json 旁的 subs.lines.json：
+#    字幕对得上原文或这份译文都算对得上剧本（说话的人只在对上原文时核对）。
+rep('''    # E05/E06: subtitles against the script's words and speakers
+    if os.path.isfile(sp):
+        names = {norm(P.name(w)).strip(): w for w in P.by_id}''', '''    # E05/E06: subtitles against the script's words and speakers
+    chosen = os.path.join(os.path.dirname(os.path.abspath(plan_path)), "subs.lines.json")
+    chosen_lines = []
+    if os.path.isfile(chosen):
+        texts = (load(chosen) or {}).get("lines") or {}
+        chosen_lines = [(None, None, str(t)) for t in (texts.values() if isinstance(texts, dict) else texts) if str(t or "").strip()]
+    if os.path.isfile(sp):
+        names = {norm(P.name(w)).strip(): w for w in P.by_id}''')
+rep('''            best = max(((said_share(text, tokens(t)), n, w, t) for n, w, t in lines_all), default=None, key=lambda b: b[0])''',
+    '''            best = max(((said_share(text, tokens(t)), n, w, t) for n, w, t in lines_all + chosen_lines), default=None, key=lambda b: b[0])''')
+rep('''            if e.get("who") and said_by is not None and said_by != best[2]:''',
+    '''            if e.get("who") and said_by is not None and best[2] is not None and said_by != best[2]:''')
 open(path, "w", encoding="utf-8").write(s)
 print("patched", path)

@@ -18,10 +18,12 @@ import (
 // 做第 1 步「plan」，在用户沙盒里写 plan.json 并跑 check.py，直到 plan 检查通过。
 
 const (
-	shortDramaAgentMaxRounds   = 140
-	shortDramaAgentToolOutMax  = 12000
-	shortDramaAnalysisTimeout  = 40 * time.Minute
-	shortDramaAgentCallTimeout = 6 * time.Minute
+	shortDramaAgentMaxRounds = 140
+	// shortDramaAgentTextOnlyRounds 连续这么多轮只回文字（不用工具）就停下。
+	shortDramaAgentTextOnlyRounds = 5
+	shortDramaAgentToolOutMax     = 12000
+	shortDramaAnalysisTimeout     = 40 * time.Minute
+	shortDramaAgentCallTimeout    = 6 * time.Minute
 	// shortDramaLightModel：剧本分析、加一集、准备角色、Edit in chat 和剪辑都用 Haiku 5.5；片段规划用预设的 Sonnet。
 	shortDramaLightModel = "haiku-5.5"
 	// 每次 agent 跑（一次分析、一次剪辑）AI 费用的上限，US$3（micros）；到了就停，不再花。
@@ -733,6 +735,7 @@ func (s *Service) shortDramaAgentLoop(ctx context.Context, user *model.User, pro
 	messages := []map[string]interface{}{{"role": "user", "content": run.First}}
 	stream := true
 	lastProgress := 0
+	textOnly := 0
 	spent := &atomic.Int64{}
 	for round := 0; round < shortDramaAgentMaxRounds; round++ {
 		if ctx.Err() != nil {
@@ -770,10 +773,16 @@ func (s *Service) shortDramaAgentLoop(ctx context.Context, user *model.User, pro
 		text, _ := result["text"].(string)
 		calls := helpAssistantCalls(result["toolCalls"])
 		if len(calls) == 0 {
+			// 连续几轮只回文字、不用工具，多半是它卡住了在解释为什么做不下去：停下来，把它说的话给用户看，不再一直催。
+			if textOnly++; textOnly >= shortDramaAgentTextOnlyRounds {
+				slog.Warn("short drama agent only talks", "project", projectID, "operation", run.Operation, "episode", run.Episode, "round", round)
+				return false, "AI 卡住了，已经停下：" + firstRunes(strings.TrimSpace(text), 400)
+			}
 			messages = append(messages, map[string]interface{}{"role": "assistant", "content": text})
 			messages = append(messages, map[string]interface{}{"role": "user", "content": run.Nudge})
 			continue
 		}
+		textOnly = 0
 		assistant := map[string]interface{}{"role": "assistant", "content": text}
 		toolCalls := make([]interface{}, 0, len(calls))
 		for _, call := range calls {
