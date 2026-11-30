@@ -665,6 +665,8 @@ type shortDramaAgentRun struct {
 	AllowNoStory bool
 	// StallRounds 大于 0 时：连续这么多轮都没有 report_progress（没往下一步走），就停下回报，不再一直绕。
 	StallRounds int
+	// StallMessage 卡住停下时给用户看的话；空的用分析那一步的说法。
+	StallMessage string
 }
 
 // shortDramaDropOldImages 只留最后一则图片消息里的图，较早的图换成一行字，免得每一轮都重送。
@@ -738,7 +740,7 @@ func (s *Service) shortDramaAgentLoop(ctx context.Context, user *model.User, pro
 		}
 		if run.StallRounds > 0 && round-lastProgress >= run.StallRounds {
 			slog.Warn("short drama agent stalled", "project", projectID, "operation", run.Operation, "episode", run.Episode, "round", round)
-			return false, "这一部分一直找不到可以拍的剧情，已经停下。请确认剧本这里有场景和台词。"
+			return false, firstNonEmptyString(run.StallMessage, "这一部分一直找不到可以拍的剧情，已经停下。请确认剧本这里有场景和台词。")
 		}
 		shortDramaDropOldImages(messages)
 		callCtx, cancel := context.WithTimeout(ctx, shortDramaAgentCallTimeout)

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -94,7 +95,7 @@ Already done for you, do not redo it: the folder %[5]s exists; the user's script
 The series overview (teaser, genre, tone) is done too.
 
 Your task is ONLY the plan, in these stages, as the manual parts below define. Everything you need is below: do not read other references. Write each stage as its own part file and save it with check.py plan-put (quoted heredocs, one sandbox call per stage where it fits):
-1. split: write script.txt (this episode's own lines, word for word from script.user.txt, one block per speaker name, spoken line and action, a blank line between blocks). Then part 1: title, aspect_ratio, quality, edit_kinds, style_id, style, look, episode_lines, narrator_voice, user_answers [], not_people, and characters (names, aliases, labels, ages with the script's quote or null, being, picture, voice card), locations and props. report_progress "split".
+1. split: write script.txt (this episode's own lines, word for word from script.user.txt, a blank line between lines: each spoken line keeps its speaker label as the author wrote it, "阿杰：（轻声）Pak Hamid……" or "MAYA: I said I didn't know.", and each action line stands alone; leave out title pages, cast lists, time codes and notes). In scenes[], every spoken line is kind dialogue, narration or thought with its who and delivery, never action: a line under a narrator label (旁白, 画外音, NARRATOR, V.O.) is narration, and when a character narrates, that label goes in their labels. Then part 1: title, aspect_ratio, quality, edit_kinds, style_id, style, look, episode_lines, narrator_voice, user_answers [], not_people, and characters (names, aliases, labels, ages with the script's quote or null, being, picture, voice card), locations and props. report_progress "split".
 2. scenes: every scene with its staging and lines, as the scenes[] entry says. report_progress "scenes".
 2b. polish (the doctor pass, script.md section 3; the user asked for it on the web page): only where the viewer is told of an event of a scene and never sees it, add the action that shows it, at most one a scene, inside that scene's staging (never in script.txt, which stays word for word). Dialogue, names, ages, facts and places never change. When nothing needs it, change nothing. Save with plan-put.
 3. staging: states, left_out, the hook. report_progress "staging".
@@ -109,7 +110,8 @@ Unclear ages stay null (protected); never invent an age. Do NOT: run the vision 
 func (s *Service) shortDramaPlanFinishCheck(ctx context.Context, user *model.User, folder string, pictures bool) func() string {
 	return func() string {
 		// 整份输出都要看：OK 印在第一行，后面可能接上百行 LEFT OUT 和 WARN，只看尾巴会看不到。
-		command := fmt.Sprintf(`cd %s && python3 "$HF_WORKFLOWS/short-drama/scripts/check.py" plan plan.json --script script.txt > .plan-check.txt 2>&1; grep -qx OK .plan-check.txt && echo OK || tail -30 .plan-check.txt`, shellPath(folder))
+		// 先印服务器自己的台词检查（LINES: 开头），再印 check.py 的结果。
+		command := fmt.Sprintf(`cd %s && (echo %s | base64 -d | python3 - plan.json || true) && python3 "$HF_WORKFLOWS/short-drama/scripts/check.py" plan plan.json --script script.txt > .plan-check.txt 2>&1; grep -qx OK .plan-check.txt && echo OK || tail -30 .plan-check.txt`, shellPath(folder), base64.StdEncoding.EncodeToString([]byte(shortDramaLinesCheck)))
 		if pictures {
 			command += fmt.Sprintf(` ; echo PICTURES; cd %s && python3 "$HF_WORKFLOWS/short-drama/scripts/check.py" pictures plan.json 2>&1 | tail -20`, shellPath(folder))
 		}
@@ -118,6 +120,9 @@ func (s *Service) shortDramaPlanFinishCheck(ctx context.Context, user *model.Use
 			return ""
 		}
 		planPart, _, _ := strings.Cut(out.Stdout, "PICTURES")
+		if strings.Contains(planPart, "LINES: ") {
+			return "finish refused: these lines are not split right (fix them in plan.json with plan-put):\n" + firstRunes(planPart, 2500)
+		}
 		for _, line := range strings.Split(planPart, "\n") {
 			if strings.TrimSpace(line) == "OK" {
 				return ""
@@ -173,3 +178,28 @@ func (s *Service) shortDramaOverviewFromScript(ctx context.Context, user *model.
 	}
 	return ShortDramaOverview{Teaser: strings.TrimSpace(out.Teaser), Genre: out.Genre, Tone: out.Tone, Tropes: out.Tropes, Setting: out.Setting, TimePeriod: out.TimePeriod}, nil
 }
+
+// shortDramaLinesCheck 是服务器自己的台词检查（不靠 check.py）：客户的剧本什么写法都有，
+// 说出口的台词被存成 action 就永远不会被念出来，没写 who 的台词也一样。有问题就印 LINES: 开头的行。
+const shortDramaLinesCheck = `import json, re, sys
+p = json.load(open(sys.argv[1]))
+names = {"旁白", "画外音", "独白", "narrator", "narration", "v.o.", "vo"}
+for c in p.get("characters") or []:
+    for n in [c.get("id"), c.get("name")] + list(c.get("aliases") or []) + list(c.get("labels") or []):
+        if n:
+            names.add(re.sub(r"\(.*?\)|（.*?）", "", str(n)).strip().lower())
+label = re.compile(r"^\s*([^:：（()）\n]{1,20}?)\s*(?:\([^)]*\)|（[^）]*）)?\s*[:：]\s*(.+)$", re.S)
+bad = []
+for s in p.get("scenes") or []:
+    for ln in s.get("lines") or []:
+        t = (ln.get("text") or "").strip()
+        where = "%s line %s" % (s.get("id"), ln.get("n"))
+        if ln.get("kind") == "action":
+            m = label.match(t)
+            if m and m.group(1).strip().lower() in names:
+                bad.append("%s is spoken by %s but saved as an action, so nobody would say it: give it kind dialogue (or narration), its who and delivery: %s" % (where, m.group(1).strip(), t[:80]))
+        elif not ln.get("who"):
+            bad.append("%s is spoken but has no who: name the character who says it: %s" % (where, t[:80]))
+for b in bad[:30]:
+    print("LINES: " + b)
+`

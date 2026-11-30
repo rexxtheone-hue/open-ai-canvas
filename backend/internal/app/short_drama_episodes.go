@@ -152,6 +152,8 @@ Your task now is ONLY step "3. Clips" up to the request files, following the cli
 4. Run: cd %s && python3 "$HF_WORKFLOWS/short-drama/scripts/check.py" clips plan.json --batch 12 --image-role image_references --video-role video_references and fix every problem until it prints OK and writes args/clips-K.json.
 5. The user approves prices on the web page, not here. When a check asks for quotes, the plan screen or plan_shown: get each quote with estimate_video_cost / estimate_image_cost (send the quote file's params as given), save plan_quotes, and write plan_shown {"sha": "<the PLAN SHA check.py prints>", "mode": "auto", "user_words": "Approved on the OmniMuse Short Drama Studio web page"}, then run the check again. Run check.py price when a file asks for it.
 6. Never send anything to be generated.
+7. Stay inside this step. Never run vision-test, frames, look, stage, fetch, sent or redo: the pictures and their safety looks are done. Never change scenes, lines, characters, locations, props, states or left_out in plan.json; write only clips[] and the fields a clips check asks for.
+8. When check.py clips reports a problem that only a change to the plan of step 1 can fix (a problem in scenes[], characters[], locations[] or props[], or a protected person whose picture has no look), do not work around it: call finish at once with a summary that starts with "PLAN:" and quotes the problem.
 
 Report progress with report_progress step "staging" when the clips are designed, "catalog" when the prompts are saved, "check" when check.py clips prints OK, then call finish.`, folder, item.AspectRatio, folder)
 }
@@ -350,22 +352,40 @@ func (s *Service) runShortDramaClipsPlan(ctx context.Context, user *model.User, 
 		fail("沙盒里的项目文件不见了，请重新分析剧本")
 		return
 	}
+	if err := s.runShortDramaLooks(ctx, user, projectID, n, folder, state); err != nil {
+		if ctx.Err() == nil {
+			fail("未成年角色的安全看图没有完成：" + err.Error())
+		}
+		return
+	}
 	manual, err := s.WorkflowInstructions("short-drama")
 	if err != nil {
 		fail("读不到 short-drama 说明书")
 		return
 	}
+	planProblem := ""
 	finished, failMessage := s.shortDramaAgentLoop(ctx, user, projectID, shortDramaAgentRun{
-		Operation: "short_drama_clips",
-		Episode:   n,
-		System:    shortDramaClipsPrompt(item, folder) + shortDramaManualHeader + manual.Content,
-		First:     "Start. Write the clips.",
-		Nudge:     "Nobody reads text here. Continue with the tools, and call finish once check.py clips prints OK and the request files are written.",
+		Operation:    "short_drama_clips",
+		Episode:      n,
+		System:       shortDramaClipsPrompt(item, folder) + shortDramaManualHeader + manual.Content,
+		First:        "Start. Write the clips.",
+		Nudge:        "Nobody reads text here. Continue with the tools, and call finish once check.py clips prints OK and the request files are written.",
+		StallRounds:  15,
+		StallMessage: "排分镜一直卡在同一个地方，已经停下，免得继续花钱。请把这个情况告诉我们。",
 		OnRound: func(round int) {
 			s.updateShortDramaEpisode(projectID, user.ID, n, func(state *ShortDramaState, _ *model.ShortDramaProject) { state.Episode.Rounds = round })
 		},
+		OnFinish: func(summary string) {
+			if strings.HasPrefix(strings.TrimSpace(summary), "PLAN:") {
+				planProblem = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(summary), "PLAN:"))
+			}
+		},
 	})
 	if ctx.Err() != nil {
+		return
+	}
+	if planProblem != "" {
+		fail("剧本分析的结果有问题，排分镜停下了：" + firstRunes(planProblem, 300))
 		return
 	}
 	if !finished {
