@@ -184,7 +184,7 @@ function VoicePanel({ entity, owner, act, acting }: { entity: ShortDramaCastEnti
                 </p>
             ) : null}
             {voice?.error ? <p className="sd-ep-notice">{translateKnownText(voice.error)}</p> : null}
-            {candidates.length ? (
+            {candidates.length && (voice?.sampleStatus !== "ready" || designing) ? (
                 <ul className="sd-voice-list">
                     {(candidates.filter((candidate) => voice?.picked && candidate.voiceId === voice.picked).length ? candidates.filter((candidate) => candidate.voiceId === voice?.picked) : candidates.slice(-1)).map((candidate, index) => (
                         <li key={`${candidate.voiceId || candidate.task || index}`} className={voice?.picked && voice.picked === candidate.voiceId ? "is-picked" : undefined}>
