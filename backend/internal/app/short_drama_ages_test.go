@@ -205,3 +205,13 @@ func TestShortDramaChildrenKeepNoVoice(t *testing.T) {
 		t.Fatal("an adult speaking in two clips needs a voice")
 	}
 }
+
+func TestShortDramaTellNote(t *testing.T) {
+	got := shortDramaTellNote("I couldn't look at the clips with Adam and Ah Kiat at 15 and Ah Kiat at 8 myself (clip 1, 2, 3, 4, 11, 12); please check them")
+	if got != "第 1、2、3、4、11、12 段有未成年角色（Adam、Ah Kiat at 15、Ah Kiat at 8），AI 没有检查过画面，请自己看一下。" {
+		t.Fatalf("got %q", got)
+	}
+	if shortDramaTellNote("clip 3 was left out") != "clip 3 was left out" {
+		t.Fatal("other notes stay as they are")
+	}
+}

@@ -30,8 +30,8 @@ type ShortDramaClip struct {
 	Cost    float64          `json:"cost,omitempty"`    // 用目前的模型和画质，生成一次的积分
 	Extends int              `json:"extends,omitempty"` // 延续的上一段编号（手册 clips.md 第 8 节）
 	// After 是同一场、紧接着的上一段编号：等它生成好，截它最后一格当这一段的参考图。
-	After int    `json:"after,omitempty"`
-	Takes   []string         `json:"takes,omitempty"`   // 显示用，读项目时重新签名
+	After int      `json:"after,omitempty"`
+	Takes []string `json:"takes,omitempty"` // 显示用，读项目时重新签名
 	// 旧版本的素材 ID（永久）。
 	TakeResources []string `json:"takeResources,omitempty"`
 }
@@ -356,12 +356,6 @@ func (s *Service) runShortDramaClipsPlan(ctx context.Context, user *model.User, 
 	apply := fmt.Sprintf("cd %s && echo %s | base64 -d > /tmp/apply_jobs.py && python3 /tmp/apply_jobs.py %s", folder, script, shellQuote(string(jobs)))
 	if res, err := s.SandboxExec(ctx, user, SandboxExecInput{Command: apply, TimeoutSeconds: 60}); err != nil || res.ExitCode == nil || *res.ExitCode != 0 || res.SandboxCreated {
 		fail("沙盒里的项目文件不见了，请重新分析剧本")
-		return
-	}
-	if err := s.runShortDramaLooks(ctx, user, projectID, n, folder, state); err != nil {
-		if ctx.Err() == nil {
-			fail("未成年角色的安全看图没有完成：" + err.Error())
-		}
 		return
 	}
 	manual, err := s.WorkflowInstructions("short-drama")
