@@ -250,11 +250,15 @@ func shortDramaSpeakingClips(state ShortDramaState) map[string]map[string]bool {
 }
 
 // shortDramaNeedsVoice 锁声音是为了跨片段一致：这个声音（连同共用它的其他年龄）只在一段片段里说话，就不用设计，靠声音卡文字。
+// 12 岁以下也不锁：ElevenLabs 不做小孩的声音（描述或试听文字像小孩就以安全规则挡下），交给影片模型照声音卡生成。
 func shortDramaNeedsVoice(entities []ShortDramaCastEntity, entity *ShortDramaCastEntity, clips map[string]map[string]bool) bool {
+	owner := shortDramaVoiceOwner(entities, entity)
+	if shortDramaVoiceBand(owner.Age) == 0 {
+		return false
+	}
 	if clips == nil {
 		return true
 	}
-	owner := shortDramaVoiceOwner(entities, entity)
 	seen := map[string]bool{}
 	for i := range entities {
 		other := &entities[i]
@@ -277,6 +281,9 @@ func (s *Service) StartShortDramaVoices(ctx context.Context, user *model.User, i
 				return BadAuthRequest("这个年龄和「" + owner.Name + "」共用同一个声音，请在那张卡片设计")
 			}
 			if !shortDramaNeedsVoice(state.Cast.Entities, entity, shortDramaSpeakingClips(state)) {
+				if shortDramaVoiceBand(entity.Age) == 0 {
+					return BadAuthRequest("小孩的声音不另外设计，生成片段时照声音卡生成")
+				}
 				return BadAuthRequest("这个角色只在一段片段里说话，不用设计声音")
 			}
 		}

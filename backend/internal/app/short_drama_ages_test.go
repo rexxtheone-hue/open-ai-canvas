@@ -194,3 +194,14 @@ func TestShortDramaVoiceDesignDefaults(t *testing.T) {
 	prompt, _ = shortDramaVoiceDesign("sixty-something", "man", "a man's voice, gentle, slow", "ms", "")
 	t.Log(prompt)
 }
+
+func TestShortDramaChildrenKeepNoVoice(t *testing.T) {
+	entities := []ShortDramaCastEntity{{ID: "adam", Kind: "character", Age: "10-year-old"}, {ID: "kiat", Kind: "character", Age: "38-year-old"}}
+	clips := map[string]map[string]bool{"adam": {"1.12": true, "1.13": true}, "kiat": {"1.1": true, "1.2": true}}
+	if shortDramaNeedsVoice(entities, &entities[0], clips) || shortDramaNeedsVoice(entities, &entities[0], nil) {
+		t.Fatal("a 10-year-old must not get a designed voice")
+	}
+	if !shortDramaNeedsVoice(entities, &entities[1], clips) {
+		t.Fatal("an adult speaking in two clips needs a voice")
+	}
+}
