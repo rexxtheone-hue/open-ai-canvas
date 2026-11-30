@@ -161,26 +161,7 @@ function VoicePanel({ entity, owner, act, acting }: { entity: ShortDramaCastEnti
     const voice = entity.voice;
     const candidates = voice?.candidates || [];
     const designing = candidates.some((candidate) => candidate.status === "designing");
-    if (owner) {
-        const ready = owner.voice?.sampleStatus === "ready";
-        return (
-            <div className="sd-voice">
-                <div className="sd-voice-head">
-                    <strong>声音</strong>
-                    <span className="sd-voice-note">成年后声音不会变，和「{owner.name}」共用同一个声音</span>
-                    <span className="sd-agent-spacer" />
-                    {ready ? (
-                        <span className="sd-status is-ok">
-                            <Check aria-hidden />
-                            已锁定
-                        </span>
-                    ) : (
-                        <span className="sd-voice-note">在「{owner.name}」那张卡片设计</span>
-                    )}
-                </div>
-            </div>
-        );
-    }
+    if (owner) return null;
     return (
         <div className="sd-voice">
             <div className="sd-voice-head">
