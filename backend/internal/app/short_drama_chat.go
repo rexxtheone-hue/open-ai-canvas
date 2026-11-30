@@ -207,7 +207,11 @@ func shortDramaChatTools() []map[string]interface{} {
 			"id":          map[string]any{"type": "string"},
 			"description": map[string]any{"type": "string"},
 		}, []string{"id", "description"}),
-		tool("update_clip_prompt", "Replace a clip's prompt text (free). Keep the prompt's fixed structure and every reference line; change only what the user asked.", map[string]any{
+		tool("get_clip_prompt", "A clip's full prompt text and its length, before you change it (get_project shows only its first words).", map[string]any{
+			"episode": map[string]any{"type": "integer", "description": "episode number, 1 when left out"},
+			"clip":    map[string]any{"type": "integer"},
+		}, []string{"clip"}),
+		tool("update_clip_prompt", "Replace a clip's prompt text (free). Keep the prompt's fixed structure and every reference line; change only what the user asked. A video prompt is at most 7,600 characters (the voices added at generation need the rest).", map[string]any{
 			"episode": map[string]any{"type": "integer", "description": "episode number, 1 when left out"},
 			"clip":    map[string]any{"type": "integer"},
 			"prompt":  map[string]any{"type": "string"},
@@ -286,7 +290,7 @@ func (s *Service) runShortDramaChat(user *model.User, projectID, screen string) 
 			tools = nil
 		}
 		canonical := &canonicalAgentRequest{Messages: messages, Tools: tools, ToolChoice: "auto", SystemPrompt: shortDramaChatSystem(user, item, screen), PromptCacheKey: "short-drama-chat"}
-		result, err := runAgentToolTask(callCtx, canvasGenerationInput{Mode: "text", Config: config, Metadata: map[string]interface{}{}, AgentRequests: &agentToolRequests{Canonical: canonical}, TextOptions: canvasTextOptions{Stream: &stream, MaxOutputTokens: 4000}})
+		result, err := runAgentToolTask(callCtx, canvasGenerationInput{Mode: "text", Config: config, Metadata: map[string]interface{}{}, AgentRequests: &agentToolRequests{Canonical: canonical}, TextOptions: canvasTextOptions{Stream: &stream, MaxOutputTokens: 12000}})
 		callCancel()
 		if err != nil {
 			slog.Warn("short drama chat model call failed", "project", projectID, "round", round, "error", err)
@@ -360,6 +364,27 @@ func (s *Service) runShortDramaChatTool(ctx context.Context, user *model.User, p
 			return "error: no such entity", "", nil
 		}
 		return "saved", "修改资料", nil
+	case "get_clip_prompt":
+		var in struct {
+			Episode int `json:"episode"`
+			Clip    int `json:"clip"`
+		}
+		if json.Unmarshal([]byte(arguments), &in) != nil || in.Clip == 0 {
+			return "error: clip is required", "", nil
+		}
+		item, err := s.repo.ShortDramaProject(user.ID, projectID)
+		if err != nil || item == nil {
+			return "error: project not found", "", nil
+		}
+		view := episodeView(readShortDramaState(item), max(in.Episode, 1))
+		if view.Episode != nil {
+			for _, clip := range view.Episode.Clips {
+				if clip.N == in.Clip {
+					return fmt.Sprintf("%d characters (at most %d):\n%s", len([]rune(clip.Prompt)), shortDramaClipPromptMax, clip.Prompt), "", nil
+				}
+			}
+		}
+		return "error: no such clip", "", nil
 	case "update_clip_prompt":
 		var in struct {
 			Episode int    `json:"episode"`
@@ -390,6 +415,9 @@ func (s *Service) runShortDramaChatTool(ctx context.Context, user *model.User, p
 		})
 		if !found {
 			return "error: no such clip", "", nil
+		}
+		if n := len([]rune(strings.TrimSpace(in.Prompt))); n > shortDramaClipPromptMax {
+			return fmt.Sprintf("saved, but it is %d characters, over the %d limit: shorten it and save again", n, shortDramaClipPromptMax), fmt.Sprintf("修改第 %d 集第 %d 段的 prompt", episode, in.Clip), nil
 		}
 		return "saved", fmt.Sprintf("修改第 %d 集第 %d 段的 prompt", episode, in.Clip), nil
 	case "propose_action":
@@ -578,3 +606,6 @@ func shortDramaClipTarget(target string) (int, int) {
 	}
 	return 1, 0
 }
+
+// shortDramaClipPromptMax 是一段影片 prompt 的上限：后台影片模型多半限 8,000 字，生成时还会加上「用第几段声音」的标记。
+const shortDramaClipPromptMax = 7600
