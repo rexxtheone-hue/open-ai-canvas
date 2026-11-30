@@ -211,7 +211,7 @@ func shortDramaChatTools() []map[string]interface{} {
 			"episode": map[string]any{"type": "integer", "description": "episode number, 1 when left out"},
 			"clip":    map[string]any{"type": "integer"},
 		}, []string{"clip"}),
-		tool("update_clip_prompt", "Replace a clip's prompt text (free). Keep the prompt's fixed structure and every reference line; change only what the user asked. A video prompt is at most 7,600 characters (the voices added at generation need the rest).", map[string]any{
+		tool("update_clip_prompt", "Replace a clip's prompt text (free). Keep the prompt's fixed structure and every reference line; change only what the user asked. A video prompt is at most 11,500 characters (the voices added at generation need the rest).", map[string]any{
 			"episode": map[string]any{"type": "integer", "description": "episode number, 1 when left out"},
 			"clip":    map[string]any{"type": "integer"},
 			"prompt":  map[string]any{"type": "string"},
@@ -607,5 +607,5 @@ func shortDramaClipTarget(target string) (int, int) {
 	return 1, 0
 }
 
-// shortDramaClipPromptMax 是一段影片 prompt 的上限：后台影片模型多半限 8,000 字，生成时还会加上「用第几段声音」的标记。
-const shortDramaClipPromptMax = 7600
+// shortDramaClipPromptMax 是一段影片 prompt 的上限：Seedance 2.5 后台设 12,000 字（官方没有硬上限），生成时还会加上「用第几段声音」的标记。
+const shortDramaClipPromptMax = 11500
