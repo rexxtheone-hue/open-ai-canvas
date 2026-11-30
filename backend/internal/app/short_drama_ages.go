@@ -240,12 +240,16 @@ func (s *Service) ensureShortDramaAges(user *model.User, item *model.ShortDramaP
 
 var shortDramaFaceOpening = regexp.MustCompile(`(?i)\b(face close up of )(an?) `)
 
+// 计划没写年龄时 prompt 会写「person of unclear age」；年龄读到了就拿掉，免得和插进去的年龄矛盾。
+var shortDramaUnclearAge = regexp.MustCompile(`(?i) of (an )?unclear age`)
+
 // shortDramaFaceWithAge 把年龄放进脸的 prompt（「face close up of an 8-year-old Chinese Malaysian boy」）。
 func shortDramaFaceWithAge(prompt, age string) string {
 	age = strings.TrimSpace(age)
 	if age == "" || prompt == "" || strings.Contains(strings.ToLower(prompt), strings.ToLower(age)) {
 		return prompt
 	}
+	prompt = shortDramaUnclearAge.ReplaceAllString(prompt, "")
 	article := "a"
 	lower := strings.ToLower(age)
 	if strings.ContainsRune("aeiou8", rune(lower[0])) || strings.HasPrefix(lower, "11-") || strings.HasPrefix(lower, "18-") {

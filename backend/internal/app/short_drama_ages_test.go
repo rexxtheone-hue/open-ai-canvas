@@ -11,6 +11,10 @@ func TestShortDramaFaceWithAge(t *testing.T) {
 	if got != "front-view shot, face close up of a 75-year-old elderly Malay Malaysian man" {
 		t.Fatalf("got %q", got)
 	}
+	got = shortDramaFaceWithAge("face close up of a Malaysian Chinese person of unclear age, with model facial features", "15-year-old")
+	if got != "face close up of a 15-year-old Malaysian Chinese person, with model facial features" {
+		t.Fatalf("got %q", got)
+	}
 	if shortDramaFaceWithAge("face close up of a man", "") != "face close up of a man" {
 		t.Fatal("no age must leave the prompt alone")
 	}
