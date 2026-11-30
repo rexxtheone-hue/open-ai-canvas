@@ -44,16 +44,18 @@ type ShortDramaOverview struct {
 }
 
 type ShortDramaAnalysis struct {
-	Status     string             `json:"status"`
-	Steps      []ShortDramaStep   `json:"steps"`
-	Overview   ShortDramaOverview `json:"overview"`
-	Folder     string             `json:"folder,omitempty"`
-	Note       string             `json:"note,omitempty"`
-	Error      string             `json:"error,omitempty"`
-	Model      string             `json:"model,omitempty"`
-	StartedAt  time.Time          `json:"startedAt"`
-	FinishedAt *time.Time         `json:"finishedAt,omitempty"`
-	Rounds     int                `json:"rounds"`
+	Status   string             `json:"status"`
+	Steps    []ShortDramaStep   `json:"steps"`
+	Overview ShortDramaOverview `json:"overview"`
+	Folder   string             `json:"folder,omitempty"`
+	// ScriptTxt 是分析整理好的这一集 script.txt；沙盒换新时连同 plan.json 一起写回去（检查和排分镜都要用）。
+	ScriptTxt  string     `json:"scriptTxt,omitempty"`
+	Note       string     `json:"note,omitempty"`
+	Error      string     `json:"error,omitempty"`
+	Model      string     `json:"model,omitempty"`
+	StartedAt  time.Time  `json:"startedAt"`
+	FinishedAt *time.Time `json:"finishedAt,omitempty"`
+	Rounds     int        `json:"rounds"`
 }
 
 type ShortDramaState struct {
@@ -457,9 +459,11 @@ func (s *Service) runShortDramaAnalysis(ctx context.Context, user *model.User, p
 		s.failShortDramaAnalysis(projectID, user.ID, "读不到分析结果 plan.json")
 		return
 	}
+	scriptTxt, _ := s.ReadSandboxFile(ctx, user, folder+"/script.txt", 4<<20)
 	s.updateShortDramaAnalysis(projectID, user.ID, func(state *ShortDramaState, item *model.ShortDramaProject) {
 		now := time.Now().UTC()
 		state.Plan = json.RawMessage(raw)
+		state.Analysis.ScriptTxt = string(scriptTxt)
 		state.Analysis.Status = "completed"
 		state.Analysis.FinishedAt = &now
 		for i := range state.Analysis.Steps {

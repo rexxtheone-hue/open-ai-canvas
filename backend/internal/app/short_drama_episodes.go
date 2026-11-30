@@ -299,7 +299,13 @@ func (s *Service) ensureShortDramaFolder(ctx context.Context, user *model.User, 
 	files := []struct {
 		name string
 		data []byte
-	}{{"script.user.txt", []byte(script)}, {"plan.json", plan}}
+	}{{"script.user.txt", []byte(script)}, {"script.full.txt", []byte(item.ScriptText)}, {"plan.json", plan}}
+	if view := episodeView(readShortDramaState(item), n); view.Analysis != nil && view.Analysis.ScriptTxt != "" {
+		files = append(files, struct {
+			name string
+			data []byte
+		}{"script.txt", []byte(view.Analysis.ScriptTxt)})
+	}
 	if _, err := s.SandboxExec(ctx, user, SandboxExecInput{Command: fmt.Sprintf("mkdir -p %s/args && rm -f %s/script.user.txt.b64 %s/plan.json.b64", folder, folder, folder), TimeoutSeconds: 30}); err != nil {
 		return err
 	}
