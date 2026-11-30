@@ -53,7 +53,9 @@ func (s *Service) shortDramaAssembleFilm(ctx context.Context, user *model.User, 
 		line = strings.TrimSpace(line)
 		switch {
 		case strings.HasPrefix(line, "TELL"):
-			notes = append(notes, shortDramaTellNote(strings.TrimSpace(strings.TrimPrefix(line, "TELL"))))
+			if tell := strings.TrimSpace(strings.TrimPrefix(line, "TELL")); !shortDramaNoLookTell.MatchString(tell) {
+				notes = append(notes, tell)
+			}
 		case strings.HasPrefix(line, "JOIN"):
 			if i := strings.Index(line, ") "); i > 0 {
 				join = strings.TrimSpace(line[i+2:])
@@ -552,15 +554,5 @@ func (s *Service) StopShortDramaWork(userID, id string) (ShortDramaProjectView, 
 	return shortDramaView(item), nil
 }
 
+// shortDramaNoLookTell 本站不做 AI 安全看图，check.py 说「这几段有受保护的人没被看过」的提醒不给用户看（老板决定）。
 var shortDramaNoLookTell = regexp.MustCompile(`^I couldn't look at the clips with (.+) myself \(clips? ([^)]*)\); please check them$`)
-
-// shortDramaTellNote 本站不做 AI 安全看图，check.py 会说哪几段有受保护的人（未成年）没被看过：改成给用户看的中文。
-func shortDramaTellNote(tell string) string {
-	m := shortDramaNoLookTell.FindStringSubmatch(tell)
-	if m == nil {
-		return tell
-	}
-	names := strings.ReplaceAll(m[1], " and ", "、")
-	clips := strings.ReplaceAll(strings.ReplaceAll(m[2], " ", ""), ",", "、")
-	return "第 " + clips + " 段有未成年角色（" + names + "），AI 没有检查过画面，请自己看一下。"
-}

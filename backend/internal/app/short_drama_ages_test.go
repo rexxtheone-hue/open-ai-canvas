@@ -206,12 +206,11 @@ func TestShortDramaChildrenKeepNoVoice(t *testing.T) {
 	}
 }
 
-func TestShortDramaTellNote(t *testing.T) {
-	got := shortDramaTellNote("I couldn't look at the clips with Adam and Ah Kiat at 15 and Ah Kiat at 8 myself (clip 1, 2, 3, 4, 11, 12); please check them")
-	if got != "第 1、2、3、4、11、12 段有未成年角色（Adam、Ah Kiat at 15、Ah Kiat at 8），AI 没有检查过画面，请自己看一下。" {
-		t.Fatalf("got %q", got)
+func TestShortDramaNoLookTellIsSkipped(t *testing.T) {
+	if !shortDramaNoLookTell.MatchString("I couldn't look at the clips with Adam and Ah Kiat at 8 myself (clip 1, 2, 11); please check them") {
+		t.Fatal("the no-look reminder must be recognised so it is left out")
 	}
-	if shortDramaTellNote("clip 3 was left out") != "clip 3 was left out" {
-		t.Fatal("other notes stay as they are")
+	if shortDramaNoLookTell.MatchString("clip 3 was left out") {
+		t.Fatal("other notes stay")
 	}
 }
