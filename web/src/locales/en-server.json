@@ -6322,5 +6322,6 @@
   "；范围：{0}-{1}": "; range: {0}-{1}",
   "；请在任务中心查看任务详情，不会自动重试收费生成": "; see the task details in the task center; paid generation will not be retried automatically",
   "；请按本回合 model_list 返回的能力参数修正后重试": "; correct the request using the capability parameters returned by this turn's model_list and try again",
-  "；默认值：": "; default value: "
+  "；默认值：": "; default value: ",
+  "这个年龄和「{0}」共用同一个声音，请在那张卡片设计": "This age shares the voice of \"{0}\"; design it on that card"
 }

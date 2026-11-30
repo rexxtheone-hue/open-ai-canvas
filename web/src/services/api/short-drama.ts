@@ -62,6 +62,7 @@ export type ShortDramaCastEntity = {
     ageOf?: string;
     depicts?: string[];
     waiting?: string;
+    voiceFrom?: string;
 };
 
 export type ShortDramaVoice = {

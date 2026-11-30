@@ -20,7 +20,7 @@ import (
 // 再念一段 5–7 秒的台词当参考音频；生成片段时把说话的人的声音附上，提示词里写明用第几段音频。
 
 const (
-	shortDramaVoiceCandidates = 3
+	shortDramaVoiceCandidates = 1
 	shortDramaMPSHost         = "https://mps.intl.tencentcloudapi.com"
 	shortDramaMPSRegion       = "ap-singapore"
 	shortDramaVoiceProtocol   = "tencent-vod-elevenlabs" // 同一组腾讯云密钥（渠道「腾讯云 ElevenLabs」）
@@ -161,9 +161,48 @@ func shortDramaVoiceText(lines []string, minChars, maxChars int) string {
 	return text
 }
 
-// StartShortDramaVoices 为一个角色设计 3 个声音候选（背景进行，做好后存成可以试听的素材）。
+// shortDramaVoiceBand 声音只在青春期变：12 岁以下是小孩的声音，13 到 17 岁在变声，18 岁以上成年后就不再变（老了只是沙哑一点）。
+// 回传 0 小孩、1 青少年、2 成年；读不到年龄回 -1。
+func shortDramaVoiceBand(age string) int {
+	years := shortDramaAgeYears(age)
+	switch {
+	case years <= 0:
+		return -1
+	case years <= 12:
+		return 0
+	case years <= 17:
+		return 1
+	}
+	return 2
+}
+
+// shortDramaVoiceOwner 同一个人往上一个年龄找，同一个声音阶段的就共用那张卡的声音（阿杰 18 岁用 38 岁的，Pak Hamid 75 岁用六十多岁的）。
+func shortDramaVoiceOwner(entities []ShortDramaCastEntity, entity *ShortDramaCastEntity) *ShortDramaCastEntity {
+	owner := entity
+	band := shortDramaVoiceBand(entity.Age)
+	if band < 0 {
+		return owner
+	}
+	for steps := 0; owner.AgeOf != "" && steps < 10; steps++ {
+		prev := shortDramaEntityAt(entities, "character", owner.AgeOf)
+		if prev == nil || shortDramaVoiceBand(prev.Age) != band {
+			break
+		}
+		owner = prev
+	}
+	return owner
+}
+
+// StartShortDramaVoices 为一个角色设计一个声音（背景进行，做好后存成可以试听的素材）。
 func (s *Service) StartShortDramaVoices(ctx context.Context, user *model.User, item *model.ShortDramaProject, entityID string) error {
 	state := readShortDramaState(item)
+	if state.Cast != nil {
+		if entity := shortDramaEntityAt(state.Cast.Entities, "character", entityID); entity != nil {
+			if owner := shortDramaVoiceOwner(state.Cast.Entities, entity); owner != entity {
+				return BadAuthRequest("这个年龄和「" + owner.Name + "」共用同一个声音，请在那张卡片设计")
+			}
+		}
+	}
 	card, lines := shortDramaCharacterVoiceInfo(state, entityID)
 	if card == "" {
 		return BadAuthRequest("这个角色没有声音卡")

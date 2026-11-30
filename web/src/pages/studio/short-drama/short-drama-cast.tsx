@@ -89,6 +89,41 @@ function statusOf(entity: ShortDramaCastEntity): { label: string; tone: "ok" | "
     return { label: "还没有图", tone: "idle" };
 }
 
+function ageYears(age?: string) {
+    const lower = (age || "").toLowerCase();
+    const number = lower.match(/\d+/);
+    if (number) return Number(number[0]);
+    const tens = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"].findIndex((word) => lower.startsWith(word));
+    return tens >= 0 ? (tens + 2) * 10 + 4 : 0;
+}
+
+function ageLabel(age?: string) {
+    const lower = (age || "").toLowerCase();
+    const number = lower.match(/\d+/);
+    if (number) return `${number[0]} 岁`;
+    const tens = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"].findIndex((word) => lower.startsWith(word));
+    return tens >= 0 ? `${(tens + 2) * 10} 多岁` : "";
+}
+
+/** 同一个人的不同年龄放在一组：最先出场的那张卡（没有 ageOf 的）在前，其余按年龄由大到小。 */
+function ageFamilies(items: ShortDramaCastEntity[], all: ShortDramaCastEntity[]) {
+    const rootOf = (entity: ShortDramaCastEntity) => {
+        let current = entity;
+        for (let steps = 0; current.ageOf && steps < 10; steps++) {
+            const prev = all.find((other) => other.kind === "character" && other.id === current.ageOf);
+            if (!prev) break;
+            current = prev;
+        }
+        return current.id;
+    };
+    const families = new Map<string, ShortDramaCastEntity[]>();
+    for (const entity of items) {
+        const root = rootOf(entity);
+        families.set(root, [...(families.get(root) || []), entity]);
+    }
+    return [...families.entries()].map(([root, members]) => members.sort((a, b) => (a.id === root ? -1 : b.id === root ? 1 : ageYears(b.age) - ageYears(a.age))));
+}
+
 function roleLabel(role?: string) {
     const map: Record<string, string> = { underdog: "被看轻的主角", protector: "守护者", pure_heart: "纯真的主角", oppressor: "压迫者", impostor: "伪装者", witness: "旁观者", ally: "盟友", functional: "功能角色" };
     return role ? map[role] || role : "";
@@ -121,11 +156,31 @@ function Lightbox({ url, onClose }: { url: string; onClose: () => void }) {
     );
 }
 
-/** 角色声音：照声音卡设计 3 个候选，挑一个，做成参考音频；整部剧共用，后面几集不用再做。 */
-function VoicePanel({ entity, act, acting }: { entity: ShortDramaCastEntity; act: (action: ShortDramaCastAction) => void; acting: boolean }) {
+/** 角色声音：照声音卡设计一个声音，选定后做成参考音频；整部剧共用，后面几集不用再做。同一个人成年后的各个年龄共用一个声音。 */
+function VoicePanel({ entity, owner, act, acting }: { entity: ShortDramaCastEntity; owner?: ShortDramaCastEntity; act: (action: ShortDramaCastAction) => void; acting: boolean }) {
     const voice = entity.voice;
     const candidates = voice?.candidates || [];
     const designing = candidates.some((candidate) => candidate.status === "designing");
+    if (owner) {
+        const ready = owner.voice?.sampleStatus === "ready";
+        return (
+            <div className="sd-voice">
+                <div className="sd-voice-head">
+                    <strong>声音</strong>
+                    <span className="sd-voice-note">成年后声音不会变，和「{owner.name}」共用同一个声音</span>
+                    <span className="sd-agent-spacer" />
+                    {ready ? (
+                        <span className="sd-status is-ok">
+                            <Check aria-hidden />
+                            已锁定
+                        </span>
+                    ) : (
+                        <span className="sd-voice-note">在「{owner.name}」那张卡片设计</span>
+                    )}
+                </div>
+            </div>
+        );
+    }
     return (
         <div className="sd-voice">
             <div className="sd-voice-head">
@@ -134,7 +189,7 @@ function VoicePanel({ entity, act, acting }: { entity: ShortDramaCastEntity; act
                 <span className="sd-agent-spacer" />
                 <button type="button" className="sd-btn is-small is-dark" disabled={acting || designing} onClick={() => act({ entity: entity.id, action: "voices" })}>
                     {designing ? <Loader2 className="sd-spin" aria-hidden /> : <Sparkles aria-hidden />}
-                    {candidates.length ? "重新设计 3 个" : "设计 3 个声音"}
+                    {candidates.length ? "重新设计" : "设计声音"}
                 </button>
             </div>
             {voice?.sampleStatus === "ready" && voice.sampleUrl ? (
@@ -150,9 +205,8 @@ function VoicePanel({ entity, act, acting }: { entity: ShortDramaCastEntity; act
             {voice?.error ? <p className="sd-ep-notice">{translateKnownText(voice.error)}</p> : null}
             {candidates.length ? (
                 <ul className="sd-voice-list">
-                    {candidates.map((candidate, index) => (
+                    {(candidates.filter((candidate) => voice?.picked && candidate.voiceId === voice.picked).length ? candidates.filter((candidate) => candidate.voiceId === voice?.picked) : candidates.slice(-1)).map((candidate, index) => (
                         <li key={`${candidate.voiceId || candidate.task || index}`} className={voice?.picked && voice.picked === candidate.voiceId ? "is-picked" : undefined}>
-                            <span className="sd-voice-num">{index + 1}</span>
                             {candidate.status === "ready" && candidate.previewUrl ? (
                                 <audio controls preload="none" src={candidate.previewUrl} />
                             ) : candidate.status === "designing" ? (
@@ -184,7 +238,7 @@ function VoicePanel({ entity, act, acting }: { entity: ShortDramaCastEntity; act
     );
 }
 
-function EntityCard({ entity, episodes, act, acting, onEditInChat }: { entity: ShortDramaCastEntity; episodes: string; act: (action: ShortDramaCastAction) => void; acting: boolean; onEditInChat: (target: ShortDramaChatTarget) => void }) {
+function EntityCard({ entity, episodes, voiceOwner, act, acting, onEditInChat }: { entity: ShortDramaCastEntity; episodes: string; voiceOwner?: ShortDramaCastEntity; act: (action: ShortDramaCastAction) => void; acting: boolean; onEditInChat: (target: ShortDramaChatTarget) => void }) {
     const [more, setMore] = useState(false);
     const [history, setHistory] = useState(false);
     const [zoom, setZoom] = useState<string | null>(null);
@@ -312,7 +366,7 @@ function EntityCard({ entity, episodes, act, acting, onEditInChat }: { entity: S
                     ))}
                 </div>
             ) : null}
-            {isCharacter && !entity.words ? <VoicePanel entity={entity} act={act} acting={acting} /> : null}
+            {isCharacter && !entity.words ? <VoicePanel entity={entity} owner={voiceOwner} act={act} acting={acting} /> : null}
             <div className="sd-entity-foot">
                 {entity.words ? (
                     <span className="sd-foot-note">剧本里只出现一下，拍片时用文字描述</span>
@@ -565,9 +619,29 @@ export function ShortDramaCastStep({ project, onChange, onContinue, onEditInChat
                             </span>
                         </h2>
                         <ul>
-                            {items.map((entity) => (
-                                <EntityCard key={entity.id} entity={entity} episodes={episodesLabel(entity, episodeRefs)} act={(action) => void act(action)} acting={acting} onEditInChat={onEditInChat} />
-                            ))}
+                            {(group.kind === "character" ? ageFamilies(items, cast.entities) : items.map((entity) => [entity])).map((family) => {
+                                const card = (entity: ShortDramaCastEntity) => (
+                                    <EntityCard
+                                        key={entity.id}
+                                        entity={entity}
+                                        episodes={episodesLabel(entity, episodeRefs)}
+                                        voiceOwner={entity.voiceFrom ? cast.entities.find((other) => other.kind === "character" && other.id === entity.voiceFrom) : undefined}
+                                        act={(action) => void act(action)}
+                                        acting={acting}
+                                        onEditInChat={onEditInChat}
+                                    />
+                                );
+                                if (family.length === 1) return card(family[0]);
+                                return (
+                                    <li key={`family-${family[0].id}`} className="sd-age-family">
+                                        <div className="sd-age-family-head">
+                                            <strong>{family[0].name}</strong>
+                                            <span>同一个人 · {family.map((entity) => ageLabel(entity.age) || entity.name).join(" / ")}</span>
+                                        </div>
+                                        <ul>{family.map(card)}</ul>
+                                    </li>
+                                );
+                            })}
                         </ul>
                     </section>
                 );

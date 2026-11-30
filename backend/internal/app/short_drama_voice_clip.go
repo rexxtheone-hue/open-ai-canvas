@@ -60,10 +60,8 @@ func withShortDramaVoices(params map[string]any, state ShortDramaState, clipN in
 	for _, who := range speakers {
 		card := cards[who]
 		var voice *ShortDramaVoice
-		for i := range state.Cast.Entities {
-			if state.Cast.Entities[i].ID == who && state.Cast.Entities[i].Kind == "character" {
-				voice = state.Cast.Entities[i].Voice
-			}
+		if speaker := shortDramaEntityAt(state.Cast.Entities, "character", who); speaker != nil {
+			voice = shortDramaVoiceOwner(state.Cast.Entities, speaker).Voice
 		}
 		if card == "" || voice == nil || voice.Sample == "" || voice.SampleStatus != "ready" || !strings.Contains(prompt, card) {
 			continue

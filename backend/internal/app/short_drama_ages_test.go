@@ -112,3 +112,20 @@ func TestChatCacheLastUserMessage(t *testing.T) {
 		t.Fatal("a non-Claude model must be left alone")
 	}
 }
+
+func TestShortDramaVoiceOwnerSharesAdultVoice(t *testing.T) {
+	entities := []ShortDramaCastEntity{
+		{ID: "kiat", Kind: "character", Age: "38-year-old", Voice: &ShortDramaVoice{Sample: "s38", SampleStatus: "ready"}},
+		{ID: "kiat_18", Kind: "character", Age: "18-year-old", AgeOf: "kiat"},
+		{ID: "kiat_15", Kind: "character", Age: "15-year-old", AgeOf: "kiat_18"},
+		{ID: "kiat_8", Kind: "character", Age: "8-year-old", AgeOf: "kiat_15"},
+		{ID: "hamid", Kind: "character", Age: "sixty-something"},
+		{ID: "hamid_old", Kind: "character", Age: "75-year-old", AgeOf: "hamid"},
+	}
+	want := map[string]string{"kiat": "kiat", "kiat_18": "kiat", "kiat_15": "kiat_15", "kiat_8": "kiat_8", "hamid": "hamid", "hamid_old": "hamid"}
+	for i := range entities {
+		if got := shortDramaVoiceOwner(entities, &entities[i]).ID; got != want[entities[i].ID] {
+			t.Fatalf("%s voice from %s, want %s", entities[i].ID, got, want[entities[i].ID])
+		}
+	}
+}

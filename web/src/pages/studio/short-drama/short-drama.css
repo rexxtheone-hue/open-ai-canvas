@@ -2165,6 +2165,49 @@
     gap: 12px;
 }
 
+.sd-age-family {
+    padding: 14px;
+    border-radius: 28px;
+    border: 1px solid rgba(214, 225, 255, 0.1);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.sd-age-family-head {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding: 0 4px;
+}
+
+.sd-age-family-head strong {
+    font-size: 15px;
+    line-height: 22px;
+    font-weight: 600;
+}
+
+.sd-age-family-head span {
+    font-size: 13px;
+    color: rgba(214, 225, 255, 0.5);
+}
+
+.sd-cast-group .sd-age-family > ul {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.sd-age-family .sd-tile.is-add {
+    display: none;
+}
+
+@media (max-width: 1100px) {
+    .sd-cast-group .sd-age-family > ul {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
 .sd-entity-card {
     padding: 18px;
     border-radius: 24px;
