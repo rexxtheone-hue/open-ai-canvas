@@ -17,6 +17,8 @@ type canonicalAgentRequest struct {
 	ToolChoice     interface{}              `json:"toolChoice"`
 	SystemPrompt   string                   `json:"systemPrompt"`
 	PromptCacheKey string                   `json:"promptCacheKey,omitempty"`
+	// Effort 是 Claude 原生接口的思考程度（low / medium / high）；空的照模型预设。只在 claude-api 生效。
+	Effort string `json:"effort,omitempty"`
 }
 
 func expandCanonicalAgentRequest(source *canonicalAgentRequest, config providerConfig, declarative bool) (*agentToolRequests, error) {
@@ -109,6 +111,7 @@ func expandCanonicalAgentRequest(source *canonicalAgentRequest, config providerC
 		result.Responses = responses
 		result.Claude = claudeAgentBody(canonicalAgentChatBody(&request, true))
 		result.Claude["model"] = config.Model
+		claudeAgentEffort(result.Claude, source.Effort)
 		result.Gemini = canonicalAgentGeminiBody(&request)
 		return result, nil
 	}
@@ -121,6 +124,7 @@ func expandCanonicalAgentRequest(source *canonicalAgentRequest, config providerC
 		result.Responses = responses
 	case string(model.ChannelInterfaceClaudeAPI):
 		result.Claude = claudeAgentBody(canonicalAgentChatBody(&request, true))
+		claudeAgentEffort(result.Claude, source.Effort)
 	default:
 		result.ChatCompletion = canonicalAgentChatBody(&request, false)
 		chatCacheLastUserMessage(result.ChatCompletion, config.Model)
@@ -666,4 +670,14 @@ func dedupeCanonicalAgentTools(tools []map[string]interface{}) []map[string]inte
 		result = append(result, tool)
 	}
 	return result
+}
+
+// claudeAgentEffort 在 Claude 原生请求上设思考程度：adaptive 思考加 output_config.effort（RunningHub 的 /v1/messages 认得）。
+// 实测 Sonnet 5.5 设 low 就不思考，快约三分之一。
+func claudeAgentEffort(body map[string]interface{}, effort string) {
+	switch effort = strings.ToLower(strings.TrimSpace(effort)); effort {
+	case "low", "medium", "high":
+		body["thinking"] = map[string]interface{}{"type": "adaptive"}
+		body["output_config"] = map[string]interface{}{"effort": effort}
+	}
 }

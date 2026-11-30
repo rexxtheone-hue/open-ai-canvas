@@ -102,7 +102,7 @@ func (s *Service) shortDramaHaikuText(ctx context.Context, user *model.User, ope
 	})
 	callCtx = withProtocolRegistry(callCtx, s.protocolRegistry())
 	stream := true
-	canonical := &canonicalAgentRequest{Messages: []map[string]interface{}{{"role": "user", "content": input}}, ToolChoice: "auto", SystemPrompt: system}
+	canonical := &canonicalAgentRequest{Messages: []map[string]interface{}{{"role": "user", "content": input}}, ToolChoice: "auto", SystemPrompt: system, Effort: shortDramaEffort}
 	result, err := runAgentToolTask(callCtx, canvasGenerationInput{Mode: "text", Config: config, Metadata: map[string]interface{}{}, AgentRequests: &agentToolRequests{Canonical: canonical}, TextOptions: canvasTextOptions{Stream: &stream, MaxOutputTokens: 4000}})
 	if err != nil {
 		return "", err

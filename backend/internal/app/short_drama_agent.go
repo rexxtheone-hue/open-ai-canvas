@@ -21,9 +21,12 @@ const (
 	shortDramaAgentMaxRounds = 140
 	// shortDramaAgentTextOnlyRounds 连续这么多轮只回文字（不用工具）就停下。
 	shortDramaAgentTextOnlyRounds = 5
-	shortDramaAgentToolOutMax     = 12000
-	shortDramaAnalysisTimeout     = 40 * time.Minute
-	shortDramaAgentCallTimeout    = 6 * time.Minute
+	// shortDramaEffort 是 Short Drama 每一步的思考程度（Claude 原生接口才生效）：品质靠 check.py 和服务器检查把关，
+	// low 让 Sonnet 不再一轮先想两万 token。
+	shortDramaEffort           = "low"
+	shortDramaAgentToolOutMax  = 12000
+	shortDramaAnalysisTimeout  = 40 * time.Minute
+	shortDramaAgentCallTimeout = 6 * time.Minute
 	// shortDramaLightModel：剧本分析、加一集、准备角色、Edit in chat 和剪辑都用 Haiku 5.5；片段规划用预设的 Sonnet。
 	shortDramaLightModel = "haiku-5.5"
 	// 每次 agent 跑（一次分析、一次剪辑）AI 费用的上限，US$3（micros）；到了就停，不再花。
@@ -756,7 +759,7 @@ func (s *Service) shortDramaAgentLoop(ctx context.Context, user *model.User, pro
 			Operation: run.Operation, Model: channelModel.ModelKey, ProxyURL: channel.ProxyURL, CostSink: spent,
 		})
 		callCtx = withProtocolRegistry(callCtx, s.protocolRegistry())
-		canonical := &canonicalAgentRequest{Messages: messages, Tools: shortDramaAgentTools(), ToolChoice: "auto", SystemPrompt: run.System, PromptCacheKey: strings.ReplaceAll(run.Operation, "_", "-")}
+		canonical := &canonicalAgentRequest{Messages: messages, Tools: shortDramaAgentTools(), ToolChoice: "auto", SystemPrompt: run.System, PromptCacheKey: strings.ReplaceAll(run.Operation, "_", "-"), Effort: shortDramaEffort}
 		result, err := runAgentToolTask(callCtx, canvasGenerationInput{
 			Mode: "text", Config: config, Metadata: map[string]interface{}{},
 			AgentRequests: &agentToolRequests{Canonical: canonical},

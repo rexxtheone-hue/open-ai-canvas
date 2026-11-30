@@ -214,3 +214,21 @@ func TestShortDramaNoLookTellIsSkipped(t *testing.T) {
 		t.Fatal("other notes stay")
 	}
 }
+
+func TestClaudeAgentEffort(t *testing.T) {
+	source := &canonicalAgentRequest{Messages: []map[string]interface{}{{"role": "user", "content": "hi"}}, ToolChoice: "auto", SystemPrompt: "s", Effort: "low"}
+	out, err := expandCanonicalAgentRequest(source, providerConfig{Model: "anthropic/claude-sonnet-5.5", InterfaceType: "claude-api"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	thinking, _ := out.Claude["thinking"].(map[string]interface{})
+	config, _ := out.Claude["output_config"].(map[string]interface{})
+	if thinking["type"] != "adaptive" || config["effort"] != "low" {
+		t.Fatalf("effort not applied: %v", out.Claude)
+	}
+	source.Effort = ""
+	out, _ = expandCanonicalAgentRequest(source, providerConfig{Model: "anthropic/claude-sonnet-5.5", InterfaceType: "claude-api"}, false)
+	if _, ok := out.Claude["output_config"]; ok {
+		t.Fatal("no effort means the model's default")
+	}
+}

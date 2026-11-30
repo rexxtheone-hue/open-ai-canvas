@@ -155,7 +155,7 @@ func (s *Service) shortDramaOverviewFromScript(ctx context.Context, user *model.
 	callCtx = withProtocolRegistry(callCtx, s.protocolRegistry())
 	system := `Read the screenplay and answer with one JSON object only, no other text: {"teaser": "two sentences for a viewer, no spoilers of the ending", "genre": "...", "tone": "...", "tropes": ["...", "..."], "setting": "...", "time_period": "..."}. Write every value ` + language + `. genre, tone, setting and time_period are a few words each; tropes are 2 to 4 short genre tropes.`
 	stream := true
-	canonical := &canonicalAgentRequest{Messages: []map[string]interface{}{{"role": "user", "content": script}}, ToolChoice: "auto", SystemPrompt: system}
+	canonical := &canonicalAgentRequest{Messages: []map[string]interface{}{{"role": "user", "content": script}}, ToolChoice: "auto", SystemPrompt: system, Effort: shortDramaEffort}
 	result, err := runAgentToolTask(callCtx, canvasGenerationInput{Mode: "text", Config: config, Metadata: map[string]interface{}{}, AgentRequests: &agentToolRequests{Canonical: canonical}, TextOptions: canvasTextOptions{Stream: &stream, MaxOutputTokens: 1000}})
 	if err != nil {
 		return ShortDramaOverview{}, err

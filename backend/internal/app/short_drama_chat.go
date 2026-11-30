@@ -289,7 +289,7 @@ func (s *Service) runShortDramaChat(user *model.User, projectID, screen string) 
 		if round == 9 {
 			tools = nil
 		}
-		canonical := &canonicalAgentRequest{Messages: messages, Tools: tools, ToolChoice: "auto", SystemPrompt: shortDramaChatSystem(user, item, screen), PromptCacheKey: "short-drama-chat"}
+		canonical := &canonicalAgentRequest{Messages: messages, Tools: tools, ToolChoice: "auto", SystemPrompt: shortDramaChatSystem(user, item, screen), PromptCacheKey: "short-drama-chat", Effort: shortDramaEffort}
 		result, err := runAgentToolTask(callCtx, canvasGenerationInput{Mode: "text", Config: config, Metadata: map[string]interface{}{}, AgentRequests: &agentToolRequests{Canonical: canonical}, TextOptions: canvasTextOptions{Stream: &stream, MaxOutputTokens: 12000}})
 		callCancel()
 		if err != nil {
