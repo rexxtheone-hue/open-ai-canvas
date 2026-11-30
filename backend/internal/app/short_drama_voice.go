@@ -9,8 +9,10 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
+	"unicode"
 
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/protocol"
@@ -283,14 +285,22 @@ func (s *Service) StartShortDramaVoices(ctx context.Context, user *model.User, i
 	if card == "" {
 		return BadAuthRequest("这个角色没有声音卡")
 	}
-	preview := shortDramaVoiceText(lines, 110, 400)
-	if preview == "" {
+	if len(lines) == 0 {
 		return BadAuthRequest("这个角色没有台词，用不到声音")
 	}
 	if _, _, err := s.shortDramaMPSKeys(); err != nil {
 		return err
 	}
-	prompt := card + ". A natural, native speaker of the language of these lines, with the accent of their setting: " + firstRunes(lines[0], 120)
+	age, setting := "", ""
+	if state.Cast != nil {
+		if entity := shortDramaEntityAt(state.Cast.Entities, "character", entityID); entity != nil {
+			age = entity.Age
+		}
+	}
+	if state.Analysis != nil {
+		setting = state.Analysis.Overview.Setting
+	}
+	prompt, preview := shortDramaVoiceDesign(age, shortDramaCharacterSex(state, entityID), card, shortDramaVoiceLanguage(lines), setting)
 	candidates := make([]ShortDramaVoiceCandidate, 0, shortDramaVoiceCandidates)
 	for i := 0; i < shortDramaVoiceCandidates; i++ {
 		res, err := s.shortDramaMPS(ctx, "DesignVoiceAsync", map[string]any{
@@ -344,6 +354,7 @@ func (s *Service) waitShortDramaVoices(user model.User, projectID, entityID stri
 		}
 		pending := false
 		updates := map[int]ShortDramaVoiceCandidate{}
+		samples := map[string][2]any{}
 		for i, candidate := range voice.Candidates {
 			if candidate.Status != "designing" || candidate.Task == "" {
 				continue
@@ -360,6 +371,11 @@ func (s *Service) waitShortDramaVoices(user model.User, projectID, entityID stri
 				if url := planString(res["AudioUrl"]); url != "" {
 					if resource, err := s.ImportResourceURL(user.ID, url, "", 0, 0, 0); err == nil {
 						next.Preview = resource.ID
+					}
+					if sample, seconds, err := s.shortDramaCutVoiceSample(ctx, &user, url); err == nil {
+						samples[next.VoiceID] = [2]any{sample, seconds}
+					} else {
+						slog.Warn("short drama voice cut failed", "project", projectID, "entity", entityID, "error", err)
 					}
 				}
 				updates[i] = next
@@ -383,6 +399,11 @@ func (s *Service) waitShortDramaVoices(user model.User, projectID, entityID stri
 					for i, next := range updates {
 						if i < len(entity.Voice.Candidates) && entity.Voice.Candidates[i].Task == next.Task {
 							entity.Voice.Candidates[i] = next
+							// 设计好就直接剪成 7 秒当参考声音，不用再选、再念一次。
+							if sample, ok := samples[next.VoiceID]; ok {
+								entity.Voice.Picked, entity.Voice.SampleStatus, entity.Voice.Error = next.VoiceID, "ready", ""
+								entity.Voice.Sample, entity.Voice.SampleSeconds = sample[0].(string), sample[1].(float64)
+							}
 						}
 					}
 				}
@@ -481,4 +502,178 @@ func (s *Service) PickShortDramaVoice(ctx context.Context, user *model.User, ite
 		}
 	}(*user)
 	return nil
+}
+
+var (
+	shortDramaSpeakerTag = regexp.MustCompile(`^\s*[^：:\s]{1,16}(?:（[^）]*）|\([^)]*\))?\s*[：:]\s*`)
+	shortDramaStageNote  = regexp.MustCompile(`（[^）]*）|\([^)]*\)|\[[^\]]*\]`)
+	shortDramaNarrator   = regexp.MustCompile(`(?i)^\s*(旁白|画外音|narrator|narration|v\.?o\.?)`)
+)
+
+// shortDramaVoiceLanguage 看这个角色的台词说哪种语言：拿掉「阿杰：」这种名字、括号里的舞台指示和旁白之后，
+// 中文字多就是 zh，否则看马来文常用字分 ms 或 en。台词只用来判断语言，试听念的是固定的默认文字。
+func shortDramaVoiceLanguage(lines []string) string {
+	hanChars, latinChars, malay := 0, 0, 0
+	for _, line := range lines {
+		if shortDramaNarrator.MatchString(line) {
+			continue
+		}
+		text := shortDramaSpeakerTag.ReplaceAllString(line, "")
+		text = strings.TrimSpace(shortDramaStageNote.ReplaceAllString(text, ""))
+		for _, r := range text {
+			switch {
+			case unicode.Is(unicode.Han, r):
+				hanChars++
+			case unicode.IsLetter(r) && r < 0x250:
+				latinChars++
+			}
+		}
+		for _, word := range strings.FieldsFunc(strings.ToLower(text), func(r rune) bool { return !unicode.IsLetter(r) }) {
+			if shortDramaMalayWords[word] {
+				malay++
+			}
+		}
+	}
+	switch {
+	case hanChars == 0 && latinChars == 0:
+		return "en"
+	case hanChars*3 >= latinChars:
+		return "zh"
+	case malay >= 2:
+		return "ms"
+	}
+	return "en"
+}
+
+var shortDramaMalayWords = map[string]bool{"saya": true, "aku": true, "kamu": true, "awak": true, "dia": true, "kita": true, "kami": true, "tak": true, "tidak": true, "ni": true, "ini": true, "itu": true, "tu": true, "nak": true, "dah": true, "sudah": true, "boleh": true, "balik": true, "abang": true, "kakak": true, "adik": true, "atuk": true, "nenek": true, "mak": true, "ayah": true, "terima": true, "kasih": true, "apa": true, "kenapa": true, "nanti": true, "selalu": true, "cakap": true, "dengan": true, "untuk": true, "yang": true, "dan": true, "kan": true, "lah": true}
+
+// 设计声音用的默认试听文字：语气平稳、日常、没有人名和数字，ElevenLabs 要求至少 100 个字。小孩用小孩会说的内容。
+var shortDramaVoiceScripts = map[string][2]string{
+	"zh": {
+		"今天早上下了一点雨，空气很清新。我先去巷口买了早餐，顺便跟隔壁的阿姨聊了几句。她说最近家里很热闹，孩子们都回来了。我听了也很开心，觉得日子虽然平凡，但是只要大家都平平安安的，就已经很好了。等一下我还要去市场买菜，晚上一起吃饭吧。",
+		"今天放学以后，我和朋友去河边玩，我们看到好多小鱼在水里游来游去。我想抓一条回家给妈妈看，可是它们游得太快了！后来天快黑了，我们就赶快跑回家。妈妈问我去哪里了，我说我们在河边看小鱼。我还跟妈妈说，明天放学以后我还要再去一次，这次我要带一个小桶。",
+	},
+	"ms": {
+		"Pagi tadi hujan sedikit, jadi udara terasa sejuk dan segar. Saya singgah di kedai hujung jalan untuk beli sarapan, dan sempat berbual dengan jiran sebelah. Katanya rumah dia meriah sekarang sebab anak-anak semua dah balik. Saya pun rasa gembira dengar cerita dia. Nanti petang kita makan sama-sama, ya?",
+		"Hari ini lepas sekolah, saya pergi main dekat sungai dengan kawan-kawan. Kami nampak banyak ikan kecil berenang ke sana sini. Saya nak tangkap satu untuk tunjuk dekat mak, tapi ikan tu laju sangat! Bila hari dah nak gelap, kami cepat-cepat lari balik rumah.",
+	},
+	"en": {
+		"It rained a little this morning, so the air feels cool and fresh. I stopped by the shop at the end of the road for breakfast and had a quick chat with the neighbour next door. She said the house is lively again because the children are all home. I was happy to hear it. Let's have dinner together tonight, all right?",
+		"After school today, I went to play by the river with my friends. We saw lots of little fish swimming everywhere. I wanted to catch one to show my mum, but they were way too fast! When it started getting dark, we ran all the way home, and I told my mum I want to go again tomorrow.",
+	},
+}
+
+var shortDramaVoiceLanguageNames = map[string]string{"zh": "Mandarin Chinese", "ms": "Malay", "en": "English"}
+
+// shortDramaVoiceDesign 设计声音的描述和试听文字：年龄和性别在最前面，再接声音卡，最后是语言和口音。
+func shortDramaVoiceDesign(age, sex, card, language, setting string) (string, string) {
+	scripts := shortDramaVoiceScripts[language]
+	if scripts[0] == "" {
+		language, scripts = "en", shortDramaVoiceScripts["en"]
+	}
+	text := scripts[0]
+	if years := shortDramaAgeYears(age); years > 0 && years <= 12 {
+		text = scripts[1]
+	}
+	accent := "a natural native speaker of " + shortDramaVoiceLanguageNames[language]
+	if setting = strings.TrimSpace(setting); setting != "" {
+		accent += ", with the everyday accent of " + firstRunes(setting, 80)
+	}
+	parts := []string{}
+	if who := shortDramaVoiceWho(age, sex); who != "" {
+		parts = append(parts, who)
+	}
+	if card = strings.TrimSpace(card); card != "" {
+		card = strings.TrimSuffix(card, ".")
+		parts = append(parts, strings.ToUpper(card[:1])+card[1:]+".")
+	}
+	parts = append(parts, strings.ToUpper(accent[:1])+accent[1:]+". Calm, clear, natural speech; no music, no background noise.")
+	return strings.Join(parts, " "), text
+}
+
+// shortDramaCharacterSex 计划里这个角色的性别（profile.sex：man / woman）。
+func shortDramaCharacterSex(state ShortDramaState, id string) string {
+	for _, n := range shortDramaEpisodeNumbers(state) {
+		var plan struct {
+			Characters []struct {
+				ID      string `json:"id"`
+				Profile struct {
+					Sex string `json:"sex"`
+				} `json:"profile"`
+			} `json:"characters"`
+		}
+		if json.Unmarshal(episodeView(state, n).Plan, &plan) != nil {
+			continue
+		}
+		for _, c := range plan.Characters {
+			if c.ID == id && c.Profile.Sex != "" {
+				return strings.ToLower(c.Profile.Sex)
+			}
+		}
+	}
+	return ""
+}
+
+// shortDramaVoiceWho 声音描述的开头写明几岁、男女；小孩要写清楚还没变声，不然会做成年轻大人的声音。
+func shortDramaVoiceWho(age, sex string) string {
+	years := shortDramaAgeYears(age)
+	female := strings.HasPrefix(sex, "woman") || strings.HasPrefix(sex, "female") || strings.HasPrefix(sex, "girl")
+	switch {
+	case years > 0 && years <= 12:
+		child := "boy"
+		if female {
+			child = "girl"
+		}
+		return fmt.Sprintf("The voice of a real %d-year-old %s: a small child's high, light voice that has not broken yet, never an adult voice.", years, child)
+	case years >= 13 && years <= 17:
+		if female {
+			return fmt.Sprintf("The voice of a %d-year-old teenage girl, young and light.", years)
+		}
+		return fmt.Sprintf("The voice of a %d-year-old teenage boy whose voice is breaking, younger and lighter than a man's.", years)
+	case years >= 18:
+		person := "man"
+		if female {
+			person = "woman"
+		}
+		return fmt.Sprintf("The voice of %s %s %s.", articleFor(age), strings.TrimSpace(age), person)
+	}
+	return ""
+}
+
+// shortDramaCutVoiceSample 把设计好的试听剪成大约 7 秒（在 4.5 到 7.5 秒之间最后一个停顿处切，找不到就在 7 秒切），存成参考声音。
+func (s *Service) shortDramaCutVoiceSample(ctx context.Context, user *model.User, url string) (string, float64, error) {
+	name := fmt.Sprintf("voice-%d", time.Now().UnixNano())
+	dir := "~/short-drama/voices"
+	command := fmt.Sprintf(`mkdir -p %[1]s && cd %[1]s && curl -sfL -o %[2]s.src %[3]s && `+
+		`END=$(ffmpeg -hide_banner -i %[2]s.src -af silencedetect=noise=-35dB:d=0.2 -f null - 2>&1 | python3 -c "import sys,re; s=[float(x) for x in re.findall(r'silence_start: ([0-9.]+)', sys.stdin.read())]; c=[x for x in s if 4.5<=x<=7.5]; print(round(max(c)+0.1,2) if c else 7.0)") && `+
+		`FADE=$(python3 -c "print(max(0.0, $END-0.12))") && `+
+		`ffmpeg -hide_banner -loglevel error -y -i %[2]s.src -t $END -af "afade=t=out:st=$FADE:d=0.12" -ac 1 -ar 44100 -b:a 128k %[2]s.mp3 && rm -f %[2]s.src && echo "CUT_OK $END"`,
+		shellPath(dir), name, shellQuote(url))
+	out, err := s.SandboxExec(ctx, user, SandboxExecInput{Command: command, TimeoutSeconds: 90})
+	if err != nil {
+		return "", 0, err
+	}
+	var seconds float64
+	if i := strings.Index(out.Stdout, "CUT_OK "); i < 0 || func() bool { _, e := fmt.Sscanf(out.Stdout[i+7:], "%g", &seconds); return e != nil }() {
+		return "", 0, fmt.Errorf("声音剪不开：%s", firstRunes(out.Stderr+out.Stdout, 200))
+	}
+	data, err := s.ReadSandboxFile(ctx, user, dir+"/"+name+".mp3", 10<<20)
+	if err != nil {
+		return "", 0, err
+	}
+	size := int64(len(data))
+	day, err := s.reserveUserUploadQuota(user.ID, size)
+	if err != nil {
+		return "", 0, err
+	}
+	resource, stored, err := s.storeResource(user.ID, "audio", name+".mp3", "audio/mpeg", size, 0, 0, int64(seconds*1000), bytes.NewReader(data), nil, false)
+	if err != nil || !stored {
+		s.releaseUserUploadQuota(user.ID, day, size)
+	} else {
+		s.commitUserUploadQuota(user.ID, size)
+	}
+	if err != nil {
+		return "", 0, err
+	}
+	return resource.ID, seconds, nil
 }

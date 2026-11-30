@@ -151,3 +151,36 @@ func TestShortDramaNeedsVoiceOnlyAcrossClips(t *testing.T) {
 		t.Fatal("without a clip outline every speaking character keeps its voice")
 	}
 }
+
+func TestShortDramaVoiceDesignDefaults(t *testing.T) {
+	kiat := []string{"阿杰：（轻声）Pak Hamid……", "旁白：我家和他家，只隔一道围篱。", "阿杰：妈，今年真的很忙……明年吧。"}
+	adam := []string{"Adam：Abang ni Ah Kiat, kan?", "Adam：Atuk selalu cakap… tin ni tak boleh balik kosong."}
+	if got := shortDramaVoiceLanguage(kiat); got != "zh" {
+		t.Fatalf("kiat language %s", got)
+	}
+	if got := shortDramaVoiceLanguage(adam); got != "ms" {
+		t.Fatalf("adam language %s", got)
+	}
+	if got := shortDramaVoiceLanguage([]string{"Tom: I'll be home before dinner, I promise."}); got != "en" {
+		t.Fatalf("english language %s", got)
+	}
+	for _, scripts := range shortDramaVoiceScripts {
+		for _, text := range scripts {
+			if len([]rune(text)) < 100 {
+				t.Fatalf("default script under 100 characters: %s", text)
+			}
+		}
+	}
+	prompt, text := shortDramaVoiceDesign("10-year-old", "man", "a young voice, bright, clear", "ms", "a kampung in Malaysia")
+	if !strings.Contains(prompt, "real 10-year-old boy") || !strings.Contains(prompt, "has not broken") || !strings.HasPrefix(text, "Hari ini lepas sekolah") {
+		t.Fatalf("child voice design wrong:\n%s\n%s", prompt, text)
+	}
+	t.Log(prompt)
+	prompt, text = shortDramaVoiceDesign("38-year-old", "man", "a man's voice, warm, low, a little hoarse, tender", "zh", "a kampung in Malaysia")
+	if !strings.Contains(prompt, "a 38-year-old man") || !strings.HasPrefix(text, "今天早上") {
+		t.Fatalf("adult voice design wrong:\n%s\n%s", prompt, text)
+	}
+	t.Log(prompt)
+	prompt, _ = shortDramaVoiceDesign("sixty-something", "man", "a man's voice, gentle, slow", "ms", "")
+	t.Log(prompt)
+}
