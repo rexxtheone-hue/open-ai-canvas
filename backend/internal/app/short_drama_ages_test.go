@@ -1,6 +1,9 @@
 package app
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestShortDramaFaceWithAge(t *testing.T) {
 	got := shortDramaFaceWithAge("front-view shot, face close up of a Chinese Malaysian boy, with natural facial features", "8-year-old")
@@ -64,9 +67,22 @@ func TestShortDramaFaceRequestWaits(t *testing.T) {
 		t.Fatalf("must wait for Pak Hamid's face, got %v %q", params, waiting)
 	}
 	entities[0].Face.Media = "res1"
+	entities[0].Age = "sixty-something"
 	params, grid, _ := shortDramaFaceRequest(entities, &entities[1])
 	if params == nil || !grid || params["model"] != shortDramaAgeFaceModel {
 		t.Fatalf("want a reference face request, got %v", params)
+	}
+	text, _ := params["prompt"].(string)
+	for _, want := range []string{"as a sixty-something person", "as a 75-year-old, about 11 years older than in the reference", "much greyer or white", "must not look like a copy"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("prompt misses %q:\n%s", want, text)
+		}
+	}
+	if got := shortDramaAgeNow("8-year-old", "15-year-old"); got != "as an 8-year-old, about 7 years younger than in the reference" {
+		t.Fatalf("got %q", got)
+	}
+	if !strings.Contains(shortDramaAgeChanges("8-year-old", "15-year-old"), "real child") {
+		t.Fatal("an 8-year-old must be told to look like a child")
 	}
 }
 

@@ -285,7 +285,7 @@ func shortDramaFaceRequest(entities []ShortDramaCastEntity, entity *ShortDramaCa
 		return nil, false, prev.Name
 	}
 	age := firstNonEmptyString(entity.Age, "different-age")
-	text := "A 2x2 grid of four separate portraits of the same person, four equal panels in two rows and two columns divided by thin plain white gutters, no text and no labels. Each panel follows the description below; the four differ only slightly in expression, head angle and light, like four takes of one photo shoot. The attached reference image is this same person at another age; it is the single source of truth for who this is: the same facial structure, brows, eyes, nose, lips, skin tone and origin, so anyone can tell it is the same person. Show this person as " + age + " now: hair, skin, lines, weight and posture change the way they naturally do over the years. Where the description and the reference disagree about facial structure, the reference wins; age, hair, skin, expression, clothes and framing follow the description.\n\nEach panel: " + prompt
+	text := "A 2x2 grid of four separate portraits of the same person, four equal panels in two rows and two columns divided by thin plain white gutters, no text and no labels. Each panel follows the description below; the four differ only slightly in expression, head angle and light, like four takes of one photo shoot.\n\nThe attached reference image shows this person " + shortDramaAgeWas(prev.Age) + ". Keep only who they are from it: the bone structure, the shape of the brows, eyes, nose and lips, the skin tone and origin, so family would know them at once. Everything that age changes must change: show this person " + shortDramaAgeNow(age, prev.Age) + ". " + shortDramaAgeChanges(entity.Age, prev.Age) + " The result must not look like a copy of the reference photo; someone comparing the two should see at a glance that years have passed.\n\nEach panel: " + prompt
 	return map[string]any{
 		"model": shortDramaAgeFaceModel, "prompt": text, "aspect_ratio": "3:4", "resolution": "2k",
 		"medias": []any{map[string]any{"role": "image_references", "value": prev.Face.Media}},
@@ -357,4 +357,66 @@ func (s *Service) shortDramaCropGrid(ctx context.Context, user *model.User, reso
 		ids = append(ids, resource.ID)
 	}
 	return ids, nil
+}
+
+var shortDramaAgeNumber = regexp.MustCompile(`\d+`)
+
+// shortDramaAgeYears 从「75-year-old」「sixty-something」读出大约几岁，读不到回 0。
+func shortDramaAgeYears(age string) int {
+	lower := strings.ToLower(age)
+	if m := shortDramaAgeNumber.FindString(lower); m != "" {
+		n := 0
+		fmt.Sscanf(m, "%d", &n)
+		return n
+	}
+	for word, n := range map[string]int{"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90} {
+		if strings.HasPrefix(lower, word) {
+			return n + 4
+		}
+	}
+	return 0
+}
+
+func shortDramaAgeWas(prev string) string {
+	if strings.TrimSpace(prev) == "" {
+		return "at another age"
+	}
+	return "as " + articleFor(prev) + " " + strings.TrimSpace(prev) + " person"
+}
+
+func shortDramaAgeNow(age, prev string) string {
+	now, was := shortDramaAgeYears(age), shortDramaAgeYears(prev)
+	switch {
+	case now > 0 && was > 0 && now > was:
+		return fmt.Sprintf("as %s %s, about %d years older than in the reference", articleFor(age), age, now-was)
+	case now > 0 && was > 0 && now < was:
+		return fmt.Sprintf("as %s %s, about %d years younger than in the reference", articleFor(age), age, was-now)
+	}
+	return "as " + articleFor(age) + " " + age
+}
+
+// shortDramaAgeChanges 说清楚这段年纪该变的地方，免得模型照抄参考图。
+func shortDramaAgeChanges(age, prev string) string {
+	now, was := shortDramaAgeYears(age), shortDramaAgeYears(prev)
+	if now == 0 || was == 0 || now == was {
+		return "Hair, skin, lines, weight and posture change the way they naturally do over the years."
+	}
+	if now > was {
+		return "Age them visibly: hair and any beard much greyer or white and thinner, deeper wrinkles at the eyes, mouth and forehead, looser skin at the jaw and neck, thinner lips, age spots, a slightly more tired posture."
+	}
+	if now <= 12 {
+		return "Make them a real child: a small rounded face with soft full cheeks, a small nose, smooth skin with no lines or stubble, a child's slim neck and narrow shoulders, child-sized head-to-body proportions."
+	}
+	if now < 20 {
+		return "Make them a teenager: a softer, less defined jaw, smooth young skin with no lines or stubble, fuller cheeks, a slimmer youthful build."
+	}
+	return "Make them visibly younger: smooth firm skin with no deep lines, darker fuller hair, a firmer jaw and fuller cheeks."
+}
+
+func articleFor(age string) string {
+	lower := strings.ToLower(strings.TrimSpace(age))
+	if lower != "" && (strings.ContainsRune("aeiou8", rune(lower[0])) || strings.HasPrefix(lower, "11-") || strings.HasPrefix(lower, "18-")) {
+		return "an"
+	}
+	return "a"
 }
