@@ -76,16 +76,19 @@ const shortDramaAgesSystem = `You read a short drama script and its cast list, a
 
 For each character id: the age the script states for that exact person, or for that age of them (one person can be cast several times at different ages; the script may say "8 岁的阿杰", "阿杰（38岁）", "60 多岁", "晚年约 75 岁", "umur 10 tahun" or "LEO (8)"). Write it as a short English phrase that goes right before the person's noun in a picture prompt: "8-year-old", "38-year-old", "sixty-something", "75-year-old" (write "75-year-old" for "about 75"). Also give years as a number (60 for sixty-something). Use only ages the script states; null for both when it states none.
 
+For each character id that is the same person as another character id at a different age or time (the boy and the man he grows into, the old woman and her younger self): the id of that person's main card, the one for the age the story mostly shows (usually the present-day one). Leave the main card itself out, and leave out people who are only one card.
+
 For each prop and location id: the character ids whose faces can be seen in it (a photo, a portrait, a poster showing them). Use the id of the person at the age they have in that picture (a photo of the boy at 8 names the 8-year-old's id). An empty list otherwise.
 
-Answer: {"characters": {"<id>": {"age": "8-year-old", "years": 8}}, "depicts": {"<id>": ["<character id>"]}}`
+Answer: {"characters": {"<id>": {"age": "8-year-old", "years": 8}}, "same_person": {"<id>": "<main card id>"}, "depicts": {"<id>": ["<character id>"]}}`
 
 type shortDramaAgesAnswer struct {
 	Characters map[string]struct {
 		Age   *string  `json:"age"`
 		Years *float64 `json:"years"`
 	} `json:"characters"`
-	Depicts map[string][]string `json:"depicts"`
+	SamePerson map[string]string   `json:"same_person"`
+	Depicts    map[string][]string `json:"depicts"`
 }
 
 func (s *Service) readShortDramaAges(ctx context.Context, user *model.User, script string, people []shortDramaPlanPerson) (shortDramaAgesAnswer, error) {
@@ -141,10 +144,15 @@ func applyShortDramaAges(entities []ShortDramaCastEntity, people []shortDramaPla
 			}
 		}
 	}
+	// 计划里没写 younger_self_of（手册没有这个字段，模型不一定写）就用读年龄时回答的同一个人。
 	root := map[string]string{}
 	for _, p := range people {
-		if p.IsPerson && p.SameAs != "" && p.SameAs != p.ID {
-			root[p.ID] = p.SameAs
+		same := p.SameAs
+		if same == "" {
+			same = strings.TrimSpace(answer.SamePerson[p.ID])
+		}
+		if p.IsPerson && same != "" && same != p.ID {
+			root[p.ID] = same
 		}
 	}
 	family := map[string][]string{}

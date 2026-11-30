@@ -25,10 +25,11 @@ func TestApplyShortDramaAgesChains(t *testing.T) {
 		{ID: "photo", Kind: "prop"},
 	}
 	people := []shortDramaPlanPerson{
-		{ID: "ahkiat", IsPerson: true}, {ID: "ahkiat_8", SameAs: "ahkiat", IsPerson: true}, {ID: "ahkiat_15", SameAs: "ahkiat", IsPerson: true},
-		{ID: "ahkiat_18", SameAs: "ahkiat", IsPerson: true}, {ID: "hamid", IsPerson: true}, {ID: "hamid_old", SameAs: "hamid", IsPerson: true},
+		{ID: "ahkiat", IsPerson: true}, {ID: "ahkiat_8", SameAs: "ahkiat", IsPerson: true}, {ID: "ahkiat_15", IsPerson: true},
+		{ID: "ahkiat_18", IsPerson: true}, {ID: "hamid", IsPerson: true}, {ID: "hamid_old", IsPerson: true},
 	}
 	var answer shortDramaAgesAnswer
+	answer.SamePerson = map[string]string{"ahkiat_15": "ahkiat", "ahkiat_18": "ahkiat", "hamid_old": "hamid"}
 	answer.Characters = map[string]struct {
 		Age   *string  `json:"age"`
 		Years *float64 `json:"years"`
