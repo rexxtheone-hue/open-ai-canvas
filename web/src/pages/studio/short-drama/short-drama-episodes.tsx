@@ -856,8 +856,12 @@ function EpisodeView({
                 <section className="sd-card sd-cast-prep">
                     <div>
                         <strong>{translateKnownText(episode.error || "") || "出错了"}</strong>
-                        <span>请回到上一步，再按一次「继续到剧集」。</span>
+                        <span>修好之后可以直接重新排分镜。</span>
                     </div>
+                    <button type="button" className="sd-btn is-small is-accent" disabled={acting} onClick={() => void act({ action: "replan" })}>
+                        <RefreshCw aria-hidden />
+                        重新排分镜
+                    </button>
                 </section>
             </main>
         );
