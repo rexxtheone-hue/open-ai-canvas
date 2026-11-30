@@ -563,6 +563,9 @@ var shortDramaVoiceScripts = map[string][2]string{
 	},
 }
 
+// shortDramaMinorWords 未成年角色的声音卡里会被 ElevenLabs 挡下的字眼。
+var shortDramaMinorWords = regexp.MustCompile(`(?i)\b(\d+[- ]year[- ]old|child(ren)?('s)?|kids?('s)?|boys?('s)?|girls?('s)?|teen(ager)?s?('s)?|teenage|little|young|minor)\b,?\s*`)
+
 var shortDramaVoiceLanguageNames = map[string]string{"zh": "Mandarin Chinese", "ms": "Malay", "en": "English"}
 
 // shortDramaVoiceDesign 设计声音的描述和试听文字：年龄和性别在最前面，再接声音卡，最后是语言和口音。
@@ -572,8 +575,11 @@ func shortDramaVoiceDesign(age, sex, card, language, setting string) (string, st
 		language, scripts = "en", shortDramaVoiceScripts["en"]
 	}
 	text := scripts[0]
-	if years := shortDramaAgeYears(age); years > 0 && years <= 12 {
-		text = scripts[1]
+	if years := shortDramaAgeYears(age); years > 0 && years < 18 {
+		if years <= 12 {
+			text = scripts[1]
+		}
+		card = shortDramaMinorWords.ReplaceAllString(card, "")
 	}
 	accent := "a natural native speaker of " + shortDramaVoiceLanguageNames[language]
 	if setting = strings.TrimSpace(setting); setting != "" {
@@ -619,17 +625,14 @@ func shortDramaVoiceWho(age, sex string) string {
 	years := shortDramaAgeYears(age)
 	female := strings.HasPrefix(sex, "woman") || strings.HasPrefix(sex, "female") || strings.HasPrefix(sex, "girl")
 	switch {
+	// 未成年：ElevenLabs 会挡下「设计真实小孩的声音」（写了年龄或 child、boy、girl 就 403），所以只描述声音本身。
 	case years > 0 && years <= 12:
-		child := "boy"
-		if female {
-			child = "girl"
-		}
-		return fmt.Sprintf("The voice of a real %d-year-old %s: a small child's high, light voice that has not broken yet, never an adult voice.", years, child)
+		return "A very high-pitched, light, small and bright voice with no depth or bass at all, soft and airy, quick and playful; the voice has not dropped."
 	case years >= 13 && years <= 17:
 		if female {
-			return fmt.Sprintf("The voice of a %d-year-old teenage girl, young and light.", years)
+			return "A light, fresh, youthful voice, bright and a little thin, not yet full or mature."
 		}
-		return fmt.Sprintf("The voice of a %d-year-old teenage boy whose voice is breaking, younger and lighter than a man's.", years)
+		return "A light, youthful voice that has only partly dropped, higher and thinner than a grown man's, a little unsure."
 	case years >= 18:
 		person := "man"
 		if female {

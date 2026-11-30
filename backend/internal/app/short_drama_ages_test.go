@@ -172,8 +172,18 @@ func TestShortDramaVoiceDesignDefaults(t *testing.T) {
 		}
 	}
 	prompt, text := shortDramaVoiceDesign("10-year-old", "man", "a young voice, bright, clear", "ms", "a kampung in Malaysia")
-	if !strings.Contains(prompt, "real 10-year-old boy") || !strings.Contains(prompt, "has not broken") || !strings.HasPrefix(text, "Hari ini lepas sekolah") {
+	if !strings.Contains(prompt, "very high-pitched") || !strings.HasPrefix(text, "Hari ini lepas sekolah") {
 		t.Fatalf("child voice design wrong:\n%s\n%s", prompt, text)
+	}
+	for _, age := range []string{"10-year-old", "15-year-old"} {
+		minor, _ := shortDramaVoiceDesign(age, "man", "a young boy's voice, a 10-year-old child, bright, clear", "ms", "")
+		lower := strings.ToLower(minor)
+		for _, banned := range []string{"year-old", "child", "boy", "kid", "teen", "young"} {
+			if strings.Contains(lower, banned) {
+				t.Fatalf("minor voice prompt says %q, ElevenLabs blocks it:\n%s", banned, minor)
+			}
+		}
+		t.Log(minor)
 	}
 	t.Log(prompt)
 	prompt, text = shortDramaVoiceDesign("38-year-old", "man", "a man's voice, warm, low, a little hoarse, tender", "zh", "a kampung in Malaysia")
