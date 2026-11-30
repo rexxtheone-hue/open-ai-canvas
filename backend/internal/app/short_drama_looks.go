@@ -20,10 +20,10 @@ Your task is ONLY the safety looks of step 2 for the pictures already made, in t
 
 1. Vision test: cd %[1]s && python3 "$HF_WORKFLOWS/short-drama/scripts/check.py" vision-test plan.json. It prints VISION TEST <file>. Open that file with sandbox_exec image_paths, read the 8 characters off the picture (never guess), and run check.py vision-test plan.json --code "XXXX XXXX". If it already has a result, go on.
 2. Run: cd %[1]s && python3 "$HF_WORKFLOWS/short-drama/scripts/check.py" stage plan.json pictures --jobs jobs.json (background true, then wait_background). It downloads the pictures and prints, for each picture that needs a look, SHEET looks/<tag>.jpg, the safety questions and ANSWERS looks/<tag>.answers.json.
-3. Open the sheets with foreground sandbox_exec calls that pass them in image_paths, two to a call. Look honestly. Fill every answers file exactly as the manual part below says (code read off the sheet, one line of what you saw, every answer "yes", "no" or "not sure" with seen_at or checked, and the observations for protected people). One sandbox call may write them all with quoted heredocs.
+3. Look at the sheets in two steps, always. First a sandbox_exec call whose command is only "true" and whose image_paths are two sheets; do nothing else in that call. The pictures come back in its result. Then, in the next call, write the answers files of exactly those two sheets from what you saw. Never write a code or an answer for a sheet you have not been shown yet. Look honestly. Fill every answers file exactly as the manual part below says (code read off the sheet, one line of what you saw, every answer "yes", "no" or "not sure" with seen_at or checked, and the observations for protected people). One sandbox call may write them all with quoted heredocs.
 4. Run the stage command of step 2 once more. Repeat 3 and 4 while it prints WAITING. When it no longer does, report_progress step "check" and call finish.
 
-Report progress as you go: report_progress step "staging" once the vision test passes, and again each time you have filled the answers files of the sheets you opened. An image you pass in image_paths comes back with that call's result: read a code only from a picture you have already been shown, never from one you are asking for in the same call.
+Report progress as you go: report_progress step "staging" once the vision test passes, and again each time you have filled the answers files of the sheets you opened. An image you pass in image_paths comes back with that call's result, never before: that is why opening and answering are two calls. Answer "not sure" only about what you saw in a picture, never because you have not opened it yet.
 
 ---
 
@@ -112,7 +112,6 @@ func (s *Service) runShortDramaLooks(ctx context.Context, user *model.User, proj
 	finished, failMessage := s.shortDramaAgentLoop(ctx, user, projectID, shortDramaAgentRun{
 		Operation:    "short_drama_looks",
 		Episode:      n,
-		Prefer:       shortDramaLightModel,
 		System:       fmt.Sprintf(shortDramaLooksPrompt, folder, shortDramaLooksSection(manual.Content)),
 		First:        "Start. Do the safety looks.",
 		Nudge:        "Nobody reads text here. Continue with the tools, and call finish once the stage no longer prints WAITING.",
