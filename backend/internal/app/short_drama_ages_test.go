@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestShortDramaFaceWithAge(t *testing.T) {
@@ -230,5 +231,19 @@ func TestClaudeAgentEffort(t *testing.T) {
 	out, _ = expandCanonicalAgentRequest(source, providerConfig{Model: "anthropic/claude-sonnet-5.5", InterfaceType: "claude-api"}, false)
 	if _, ok := out.Claude["output_config"]; ok {
 		t.Fatal("no effort means the model's default")
+	}
+}
+
+func TestElevenLabsVoicesToDelete(t *testing.T) {
+	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	voices := []any{
+		map[string]any{"VoiceId": "old-design", "Category": "design", "CreatedAt": "2026-12-01T17:00:00.123+08:00"},
+		map[string]any{"VoiceId": "new-design", "Category": "design", "CreatedAt": "2026-12-01T19:30:00+08:00"},
+		map[string]any{"VoiceId": "system", "Category": "system", "CreatedAt": "2025-01-01T00:00:00Z"},
+		map[string]any{"VoiceId": "bad-date", "Category": "design", "CreatedAt": "yesterday"},
+	}
+	got := elevenLabsVoicesToDelete(voices, now)
+	if len(got) != 1 || got[0] != "old-design" {
+		t.Fatalf("got %v", got)
 	}
 }

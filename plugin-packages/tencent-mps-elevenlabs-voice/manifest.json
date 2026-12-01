@@ -1,0 +1,264 @@
+{
+  "apiVersion": "yingce.plugin/v2",
+  "id": "tencent-mps-elevenlabs-voice",
+  "name": "ElevenLabs 声音设计",
+  "version": "1.0.0",
+  "author": "Rexx",
+  "description": "媒体处理 MPS 的 ElevenLabs 声音设计（DesignVoiceAsync，引擎 tts-l1）：用文字描述设计新声音，回传试听音档。TC3 鉴权，DescribeDesignTask 异步查询。",
+  "documentation": "# ElevenLabs 声音设计\n\n媒体处理（MPS）的 `DesignVoiceAsync`，引擎 `tts-l1`（ElevenLabs）。用一段文字描述设计一个新声音，回传一段试听音档。\n异步：创建后用 `DescribeDesignTask` 查询。\n\n- 提示词：声音的描述（性别、年龄、音色、口音、说话方式）。ElevenLabs 不做小孩的声音：描述或试听文字像小孩会被安全规则拒绝。\n- 试听文字：`providerOptions.text`，至少 100 个字符；不给就用一段默认的英文。\n- 每个设计出来的声音占一个槽位（每账号 10 个免费），宿主会定期删掉设计超过 2 小时的声音，要固定声音请用回传的试听音档当参考音频。\n\n鉴权是 API 密钥（SecretId + SecretKey，TC3-HMAC-SHA256，服务名 mps，地域 ap-singapore）。结果是临时链接，宿主会立即下载保存。\n",
+  "permissions": [
+    "generation.run",
+    "media.read"
+  ],
+  "configuration": {
+    "fields": [
+      {
+        "name": "apiKey",
+        "type": "secret",
+        "label": "SecretId",
+        "required": true,
+        "description": "API 密钥 SecretId。"
+      },
+      {
+        "name": "secretKey",
+        "type": "secret",
+        "label": "SecretKey",
+        "required": true,
+        "description": "API 密钥 SecretKey。"
+      }
+    ]
+  },
+  "contributes": {
+    "providers": [
+      {
+        "id": "tencent-mps-elevenlabs-voice",
+        "label": "ElevenLabs 声音设计",
+        "capabilities": [
+          "audio"
+        ],
+        "scopes": [
+          "admin.system-channel",
+          "user.custom-channel",
+          "canvas",
+          "creation",
+          "agent"
+        ],
+        "baseUrl": "https://mps.intl.tencentcloudapi.com",
+        "requiresPublicMediaUrls": false,
+        "auth": {
+          "type": "tc3",
+          "field": "apiKey",
+          "secretField": "secretKey",
+          "service": "mps",
+          "region": "ap-singapore"
+        },
+        "parameters": [
+          {
+            "name": "model",
+            "type": "string",
+            "required": true,
+            "mapping": "ExtParam",
+            "description": "voice_design"
+          },
+          {
+            "name": "prompt",
+            "type": "string",
+            "required": true,
+            "mapping": "Prompt",
+            "description": "声音的描述：性别、年龄、音色、口音、说话方式。例如：a Malay man in his sixties, warm and low, gentle and slow."
+          },
+          {
+            "name": "providerOptions",
+            "type": "object",
+            "required": false,
+            "mapping": "Text",
+            "description": "text：试听要念的文字（至少 100 个字符）；不给就用一段默认的英文。"
+          }
+        ],
+        "validations": [
+          {
+            "assert": {
+              "$gt": [
+                {
+                  "$len": {
+                    "$trim": {
+                      "$coalesce": [
+                        {
+                          "$ref": "request.prompt"
+                        },
+                        ""
+                      ]
+                    }
+                  }
+                },
+                0
+              ]
+            },
+            "message": "请描述要设计的声音"
+          }
+        ],
+        "create": {
+          "method": "POST",
+          "path": "/",
+          "originPath": true,
+          "contentType": "application/json",
+          "headers": {
+            "X-TC-Action": "DesignVoiceAsync",
+            "X-TC-Version": "2019-06-12",
+            "X-TC-Region": "ap-singapore"
+          },
+          "body": {
+            "Prompt": {
+              "$trim": {
+                "$ref": "request.prompt"
+              }
+            },
+            "Text": {
+              "$coalesce": [
+                {
+                  "$omitEmpty": {
+                    "$trim": {
+                      "$coalesce": [
+                        {
+                          "$ref": "request.providerOptions.tencent-mps-elevenlabs-voice.text"
+                        },
+                        ""
+                      ]
+                    }
+                  }
+                },
+                "It rained a little this morning, so the air feels cool and fresh. I stopped by the shop at the end of the road for breakfast and had a quick chat with the neighbour next door. She said the house is lively again because the children are all home. I was happy to hear it. Let's have dinner together tonight, all right?"
+              ]
+            },
+            "ExtParam": "{\"engine\":\"tts-l1\"}"
+          }
+        },
+        "poll": {
+          "method": "POST",
+          "path": "/",
+          "originPath": true,
+          "contentType": "application/json",
+          "headers": {
+            "X-TC-Action": "DescribeDesignTask",
+            "X-TC-Version": "2019-06-12",
+            "X-TC-Region": "ap-singapore"
+          },
+          "body": {
+            "TaskId": {
+              "$ref": "taskId"
+            }
+          }
+        },
+        "response": {
+          "taskId": {
+            "$coalesce": [
+              {
+                "$ref": "response.Response.TaskId"
+              },
+              {
+                "$ref": "taskId"
+              }
+            ]
+          },
+          "status": {
+            "$switch": {
+              "cases": [
+                {
+                  "when": {
+                    "$eq": [
+                      {
+                        "$lower": {
+                          "$trim": {
+                            "$coalesce": [
+                              {
+                                "$ref": "response.Response.Status"
+                              },
+                              ""
+                            ]
+                          }
+                        }
+                      },
+                      "success"
+                    ]
+                  },
+                  "then": "succeeded"
+                },
+                {
+                  "when": {
+                    "$in": [
+                      {
+                        "$lower": {
+                          "$trim": {
+                            "$coalesce": [
+                              {
+                                "$ref": "response.Response.Status"
+                              },
+                              ""
+                            ]
+                          }
+                        }
+                      },
+                      [
+                        "fail",
+                        "failed"
+                      ]
+                    ]
+                  },
+                  "then": "failed"
+                },
+                {
+                  "when": {
+                    "$in": [
+                      {
+                        "$lower": {
+                          "$trim": {
+                            "$coalesce": [
+                              {
+                                "$ref": "response.Response.Status"
+                              },
+                              ""
+                            ]
+                          }
+                        }
+                      },
+                      [
+                        "processing",
+                        "running",
+                        "waiting"
+                      ]
+                    ]
+                  },
+                  "then": "running"
+                }
+              ],
+              "default": "pending"
+            }
+          },
+          "message": {
+            "$coalesce": [
+              {
+                "$ref": "response.Response.Error.Message"
+              },
+              {
+                "$ref": "response.Response.Msg"
+              }
+            ]
+          },
+          "audios": {
+            "$omitEmpty": {
+              "$ref": "response.Response.AudioUrl"
+            }
+          },
+          "errorPaths": [
+            "Response.Error.Code"
+          ],
+          "messagePaths": [
+            "Response.Error.Message",
+            "Response.Msg"
+          ],
+          "resultEphemeral": true
+        }
+      }
+    ]
+  }
+}
