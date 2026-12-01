@@ -11,7 +11,7 @@ import (
 	"gorm.io/gorm"
 )
 
-const CurrentSchemaVersion int64 = 88
+const CurrentSchemaVersion int64 = 89
 
 const baselineSchemaChecksum = "sha256:open-ai-canvas-schema-v1-20260830"
 const schemaMigrationAppliedAtIndexChecksum = "sha256:schema-migrations-applied-at-index-v2-20260830"
@@ -298,6 +298,12 @@ var schemaMigrations = []migration{
 	}},
 	{version: 88, name: "short_drama_studio", checksum: "sha256:short-drama-studio-v88-20261128", apply: func(tx *gorm.DB) error {
 		return tx.AutoMigrate(&model.ShortDramaProject{})
+	}},
+	{version: 89, name: "channel_model_admin_only", checksum: "sha256:channel-model-admin-only-v89-20261202", apply: func(tx *gorm.DB) error {
+		if tx.Migrator().HasColumn(&model.ChannelModel{}, "AdminOnly") {
+			return nil
+		}
+		return tx.Migrator().AddColumn(&model.ChannelModel{}, "AdminOnly")
 	}},
 }
 
