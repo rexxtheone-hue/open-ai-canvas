@@ -66,6 +66,18 @@ func (s *Service) InvalidateTenantCache() {
 	})
 }
 
+type viewerAdminContextKey struct{}
+
+// WithViewer 记下发起请求的用户是不是平台管理员，模型目录据此决定是否列出 AdminOnly 模型。
+func WithViewer(ctx context.Context, user *model.User) context.Context {
+	return context.WithValue(ctx, viewerAdminContextKey{}, user != nil && user.Role == model.UserRoleAdmin)
+}
+
+func ViewerIsAdmin(ctx context.Context) bool {
+	admin, _ := ctx.Value(viewerAdminContextKey{}).(bool)
+	return admin
+}
+
 func WithTenant(ctx context.Context, tenant model.Tenant) context.Context {
 	return context.WithValue(ctx, tenantContextKey{}, tenant)
 }

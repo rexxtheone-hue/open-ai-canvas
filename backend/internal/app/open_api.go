@@ -282,7 +282,7 @@ func openAPIModelFromCatalog(channel PublicChannelCatalog, m PublicChannelModel)
 
 // openAPICatalog 列出开放接口的模型；withProcessing 为 true 时也包含只做视频处理（抠像、配音效等）的模型。
 func (s *Service) openAPICatalog(ctx context.Context, withProcessing bool) ([]OpenAPIModel, error) {
-	catalog, err := s.ModelCatalogForTenant(TenantFromContext(ctx).ID, nil)
+	catalog, err := s.ModelCatalogForTenant(TenantFromContext(ctx).ID, nil, ViewerIsAdmin(ctx))
 	if err != nil {
 		return nil, err
 	}

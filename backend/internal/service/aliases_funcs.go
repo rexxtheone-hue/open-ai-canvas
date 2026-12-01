@@ -5,6 +5,7 @@ import "yingce/backend/internal/app"
 var (
 	WithTenant                                 = app.WithTenant
 	TenantFromContext                          = app.TenantFromContext
+	WithViewer                                 = app.WithViewer
 	UserBelongsToTenant                        = app.UserBelongsToTenant
 	ErrPlaybackNotReady                        = app.ErrPlaybackNotReady
 	ErrNotBuiltinSkill                         = app.ErrNotBuiltinSkill

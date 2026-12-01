@@ -240,6 +240,7 @@ func withAPIToken(svc *service.Service, next func(*gin.Context, *model.User)) gi
 			failService(c, err)
 			return
 		}
+		c.Request = c.Request.WithContext(service.WithViewer(c.Request.Context(), user))
 		next(c, user)
 	}
 }

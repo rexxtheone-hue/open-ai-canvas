@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 
+	"yingce/backend/internal/model"
 	"yingce/backend/internal/service"
 
 	"github.com/gin-gonic/gin"
@@ -27,7 +28,7 @@ func RegisterModelCatalogRoutes(r *gin.RouterGroup, svc *service.Service) {
 		ok(c, gin.H{"quote": quote})
 	})
 	r.GET("/model-catalog", func(c *gin.Context) {
-		catalog, err := svc.ModelCatalogForTenant(requestTenant(c).ID, nil)
+		catalog, err := svc.ModelCatalogForTenant(requestTenant(c).ID, nil, viewerIsAdmin(c, svc))
 		if err != nil {
 			failService(c, err)
 			return
@@ -41,7 +42,7 @@ func RegisterModelCatalogRoutes(r *gin.RouterGroup, svc *service.Service) {
 			fail(c, http.StatusBadRequest, errors.New("模型能力请求格式错误"))
 			return
 		}
-		catalog, err := svc.ModelCatalogForTenant(requestTenant(c).ID, &intent)
+		catalog, err := svc.ModelCatalogForTenant(requestTenant(c).ID, &intent, viewerIsAdmin(c, svc))
 		if err != nil {
 			failService(c, err)
 			return
@@ -49,4 +50,9 @@ func RegisterModelCatalogRoutes(r *gin.RouterGroup, svc *service.Service) {
 		ok(c, catalog)
 	})
 
+}
+
+func viewerIsAdmin(c *gin.Context, svc *service.Service) bool {
+	user, err := currentUser(c, svc)
+	return err == nil && user.Role == model.UserRoleAdmin
 }

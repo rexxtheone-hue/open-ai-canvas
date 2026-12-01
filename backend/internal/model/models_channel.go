@@ -75,6 +75,8 @@ type ChannelModel struct {
 	// "self" 表示本模型。RouteOnly 的模型不在前台目录出现、也不能直接下单，只能被路由调用。
 	RouteRules []ChannelModelRouteRule `json:"routeRules" gorm:"serializer:json;type:text;not null;default:'[]'"`
 	RouteOnly  bool                    `json:"routeOnly" gorm:"not null;default:false"`
+	// AdminOnly 的模型只有平台管理员在目录里看得到、能下单，用于上线前测试新线路。
+	AdminOnly bool `json:"adminOnly" gorm:"not null;default:false"`
 }
 
 // ChannelModelRouteRule 指定一组分辨率由哪些渠道模型依次执行。

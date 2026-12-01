@@ -83,6 +83,9 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 	}
 
 	if !workflowProviderTask {
+		if err := s.requireAdminOnlyModelAccess(userID, normalizedInput); err != nil {
+			return nil, err
+		}
 		routed, normalizedInput, err = s.resolveTaskModelSelection(normalizedInput, logicalModelID, taskType, req.Operation, frontendEnabled)
 		if err != nil {
 			return nil, err
@@ -447,6 +450,25 @@ func (s *Service) requireCustomChannelsForTaskInput(input map[string]any) error 
 		return nil
 	}
 	return s.RequireFeature(FeatureCustomChannels)
+}
+
+// requireAdminOnlyModelAccess 挡住非管理员对 AdminOnly 系统模型下单。
+func (s *Service) requireAdminOnlyModelAccess(userID string, input map[string]any) error {
+	config, _ := input["config"].(map[string]any)
+	channelID := strings.TrimSpace(stringValue(config["channelId"]))
+	modelKey := strings.TrimPrefix(strings.TrimSpace(stringValue(config["model"])), "models/")
+	if channelID == "" || modelKey == "" {
+		return nil
+	}
+	channelModel, err := s.repo.ChannelModelByKey(channelID, modelKey)
+	if err != nil || !channelModel.AdminOnly {
+		return nil
+	}
+	user, err := s.repo.User(userID)
+	if err != nil || user.Role != model.UserRoleAdmin {
+		return InvalidModelSelection("指定的模型已停用")
+	}
+	return nil
 }
 
 // resolveSystemChannelModelSelection 是系统渠道任务的 admission 边界。

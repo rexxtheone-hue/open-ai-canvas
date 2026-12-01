@@ -439,7 +439,7 @@ func RegisterMCPRoutes(r *gin.Engine, api *gin.RouterGroup, svc *service.Service
 		}
 		token, _ := c.Get(apiTokenContextKey)
 		apiToken, _ := token.(*model.APIToken)
-		ctx := context.WithValue(c.Request.Context(), mcpUserKey{}, user)
+		ctx := context.WithValue(service.WithViewer(c.Request.Context(), user), mcpUserKey{}, user)
 		ctx = context.WithValue(ctx, mcpAppKey{}, svc.OpenAPIAppName(apiToken, c.GetHeader("User-Agent"), "mcp"))
 		ctx = context.WithValue(ctx, mcpBaseKey{}, requestBaseURL(c))
 		streamable.ServeHTTP(c.Writer, c.Request.WithContext(ctx))

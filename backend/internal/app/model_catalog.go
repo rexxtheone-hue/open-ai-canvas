@@ -103,9 +103,13 @@ type PublicChannelModelPriceTier struct {
 // ModelCatalog 的创作端目录始终来自系统渠道模型，不反查逻辑模型或路由。
 // 系统渠道目录只负责安全发布可解释的读模型；任务创建仍会用持久化能力与价格档再次强校验。
 func (s *Service) ModelCatalog(intent *ModelRequestIntent) (*ModelCatalogResponse, error) {
+	return s.modelCatalog(intent, false)
+}
+
+func (s *Service) modelCatalog(intent *ModelRequestIntent, admin bool) (*ModelCatalogResponse, error) {
 	// 两个集合都初始化成非 nil 空切片：空目录要发 []，不能因为“没有模型”而丢掉字段。
 	response := &ModelCatalogResponse{Models: []PublicLogicalModel{}, Channels: []PublicChannelCatalog{}}
-	channels, err := s.publicSystemChannelCatalog(intent)
+	channels, err := s.publicSystemChannelCatalog(intent, admin)
 	if err != nil {
 		return nil, err
 	}
@@ -123,7 +127,7 @@ func (s *Service) ModelCatalog(intent *ModelRequestIntent) (*ModelCatalogRespons
 
 // publicSystemChannelCatalog 组装普通用户可见的系统渠道读模型，不暴露密钥、Base URL 等执行凭证。
 // 这是读展示路径：单个损坏模型被隔离并记录诊断；仓储查询失败仍整体返回错误，避免伪装成空目录。
-func (s *Service) publicSystemChannelCatalog(intent *ModelRequestIntent) ([]PublicChannelCatalog, error) {
+func (s *Service) publicSystemChannelCatalog(intent *ModelRequestIntent, admin bool) ([]PublicChannelCatalog, error) {
 	channels, err := s.repo.SystemChannels(true)
 	if err != nil {
 		return nil, err
@@ -143,7 +147,7 @@ func (s *Service) publicSystemChannelCatalog(intent *ModelRequestIntent) ([]Publ
 		publicModels := make([]PublicChannelModel, 0, len(channelModels))
 		for _, cm := range channelModels {
 			// 只作后台线路的模型（例如被 Seedance 2.5 路由调用的 Vega）不在前台出现。
-			if !cm.Enabled || cm.RouteOnly {
+			if !cm.Enabled || cm.RouteOnly || cm.AdminOnly && !admin {
 				continue
 			}
 

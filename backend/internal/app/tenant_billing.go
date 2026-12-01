@@ -204,8 +204,9 @@ func PrepareAgencyTenant(tenant *model.Tenant, now time.Time) {
 }
 
 // ModelCatalogForTenant 是按网址租户展示的模型目录：代理商网址隐藏被代理商关掉的模型，并显示零售价。
-func (s *Service) ModelCatalogForTenant(tenantID string, intent *ModelRequestIntent) (*ModelCatalogResponse, error) {
-	response, err := s.ModelCatalog(intent)
+// admin 为 true 时包含只给管理员看的模型。
+func (s *Service) ModelCatalogForTenant(tenantID string, intent *ModelRequestIntent, admin bool) (*ModelCatalogResponse, error) {
+	response, err := s.modelCatalog(intent, admin)
 	if err != nil {
 		return nil, err
 	}

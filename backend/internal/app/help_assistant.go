@@ -362,7 +362,7 @@ func formatCredits(micro int64) string {
 }
 
 func (s *Service) helpAssistantModelPrices(tenantID, capability, keyword string) (string, error) {
-	catalog, err := s.ModelCatalogForTenant(tenantID, nil)
+	catalog, err := s.ModelCatalogForTenant(tenantID, nil, false)
 	if err != nil {
 		return "", err
 	}

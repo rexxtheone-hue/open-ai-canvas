@@ -278,7 +278,7 @@ func TestTenantRetailMultiplierFixedPriceAndHiddenModel(t *testing.T) {
 	if _, err := f.reserve(testAgencyUser, "hidden"); err == nil || !strings.Contains(err.Error(), "暂时不可用") {
 		t.Fatalf("hidden model must be rejected, got %v", err)
 	}
-	catalog, err := f.svc.ModelCatalogForTenant(testAgencyID, nil)
+	catalog, err := f.svc.ModelCatalogForTenant(testAgencyID, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
