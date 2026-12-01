@@ -11,6 +11,8 @@ type WorkflowVoice struct {
 	Language   string `json:"language,omitempty"`
 	Scene      string `json:"scene,omitempty"`
 	PreviewURL string `json:"preview_url,omitempty"`
+	// Model 是这个声音能用的模型（空的是 seed_audio）；elevenlabs_tts 的声音只能给 ElevenLabs 文字转语音用。
+	Model string `json:"model,omitempty"`
 }
 
 type workflowPresetVoice struct{ ID, Name, Gender, Language, Scene string }
@@ -113,7 +115,8 @@ func (s *Service) WorkflowVoices(userID string) ([]WorkflowVoice, error) {
 		if voice.Gender != "" {
 			gender = voice.Gender
 		}
-		voices = append(voices, WorkflowVoice{ID: voice.ID, Type: "preset", Name: voice.Name, Gender: gender, Language: voice.Language, Scene: voice.Scene})
+		voices = append(voices, WorkflowVoice{ID: voice.ID, Type: "preset", Name: voice.Name, Gender: gender, Language: voice.Language, Scene: voice.Scene, Model: "seed_audio"})
 	}
+	voices = append(voices, elevenLabsVoices...)
 	return voices, nil
 }

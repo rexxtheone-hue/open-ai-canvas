@@ -1,0 +1,264 @@
+{
+  "apiVersion": "yingce.plugin/v2",
+  "id": "tencent-mps-elevenlabs-tts",
+  "name": "ElevenLabs 文字转语音",
+  "version": "1.0.0",
+  "author": "Rexx",
+  "description": "媒体处理 MPS 的 ElevenLabs 文字转语音（TextToSpeechAsync，引擎 tts-l1）：148 个内建声音、多语言。TC3 鉴权，DescribeTextToSpeechAsyncTask 异步查询。",
+  "documentation": "# ElevenLabs 文字转语音\n\n媒体处理（MPS）的 `TextToSpeechAsync`，引擎 `tts-l1`（ElevenLabs multilingual）。异步：创建后用 `DescribeTextToSpeechAsyncTask` 查询。\n\n- 提示词：要念的文字，多语言（中文、英文、马来文等都可以）。\n- 声音：`extra.audioVoice`（ElevenLabs 的 148 个内建声音之一，见 list_voices），不给用 Roger。\n- 计费：上游按字符（汉字、字母、空格、标点各 1 个）；本站按输出秒数。\n\n鉴权是 API 密钥（SecretId + SecretKey，TC3-HMAC-SHA256，服务名 mps，地域 ap-singapore）。结果是临时链接，宿主会立即下载保存。\n",
+  "permissions": [
+    "generation.run",
+    "media.read"
+  ],
+  "configuration": {
+    "fields": [
+      {
+        "name": "apiKey",
+        "type": "secret",
+        "label": "SecretId",
+        "required": true,
+        "description": "API 密钥 SecretId。"
+      },
+      {
+        "name": "secretKey",
+        "type": "secret",
+        "label": "SecretKey",
+        "required": true,
+        "description": "API 密钥 SecretKey。"
+      }
+    ]
+  },
+  "contributes": {
+    "providers": [
+      {
+        "id": "tencent-mps-elevenlabs-tts",
+        "label": "ElevenLabs 文字转语音",
+        "capabilities": [
+          "audio"
+        ],
+        "scopes": [
+          "admin.system-channel",
+          "user.custom-channel",
+          "canvas",
+          "creation",
+          "agent"
+        ],
+        "baseUrl": "https://mps.intl.tencentcloudapi.com",
+        "requiresPublicMediaUrls": false,
+        "auth": {
+          "type": "tc3",
+          "field": "apiKey",
+          "secretField": "secretKey",
+          "service": "mps",
+          "region": "ap-singapore"
+        },
+        "parameters": [
+          {
+            "name": "model",
+            "type": "string",
+            "required": true,
+            "mapping": "ExtParam",
+            "description": "eleven_tts"
+          },
+          {
+            "name": "prompt",
+            "type": "string",
+            "required": true,
+            "mapping": "Text",
+            "description": "要念的文字（支援多语言，包括中文、英文、马来文）。"
+          },
+          {
+            "name": "voice",
+            "type": "string",
+            "required": false,
+            "mapping": "VoiceId",
+            "description": "ElevenLabs 声音 ID（list_voices 里 model 为 elevenlabs_tts 的）；不给用 Roger。"
+          }
+        ],
+        "validations": [
+          {
+            "assert": {
+              "$gt": [
+                {
+                  "$len": {
+                    "$trim": {
+                      "$coalesce": [
+                        {
+                          "$ref": "request.prompt"
+                        },
+                        ""
+                      ]
+                    }
+                  }
+                },
+                0
+              ]
+            },
+            "message": "请输入要念的文字"
+          }
+        ],
+        "create": {
+          "method": "POST",
+          "path": "/",
+          "originPath": true,
+          "contentType": "application/json",
+          "headers": {
+            "X-TC-Action": "TextToSpeechAsync",
+            "X-TC-Version": "2019-06-12",
+            "X-TC-Region": "ap-singapore"
+          },
+          "body": {
+            "Text": {
+              "$trim": {
+                "$ref": "request.prompt"
+              }
+            },
+            "VoiceId": {
+              "$coalesce": [
+                {
+                  "$omitEmpty": {
+                    "$trim": {
+                      "$coalesce": [
+                        {
+                          "$ref": "request.extra.audioVoice"
+                        },
+                        ""
+                      ]
+                    }
+                  }
+                },
+                "CwhRBWXzGAHq8TQ4Fs17"
+              ]
+            },
+            "ExtParam": "{\"engine\":\"tts-l1\"}"
+          }
+        },
+        "poll": {
+          "method": "POST",
+          "path": "/",
+          "originPath": true,
+          "contentType": "application/json",
+          "headers": {
+            "X-TC-Action": "DescribeTextToSpeechAsyncTask",
+            "X-TC-Version": "2019-06-12",
+            "X-TC-Region": "ap-singapore"
+          },
+          "body": {
+            "TaskId": {
+              "$ref": "taskId"
+            }
+          }
+        },
+        "response": {
+          "taskId": {
+            "$coalesce": [
+              {
+                "$ref": "response.Response.TaskId"
+              },
+              {
+                "$ref": "taskId"
+              }
+            ]
+          },
+          "status": {
+            "$switch": {
+              "cases": [
+                {
+                  "when": {
+                    "$eq": [
+                      {
+                        "$lower": {
+                          "$trim": {
+                            "$coalesce": [
+                              {
+                                "$ref": "response.Response.Status"
+                              },
+                              ""
+                            ]
+                          }
+                        }
+                      },
+                      "success"
+                    ]
+                  },
+                  "then": "succeeded"
+                },
+                {
+                  "when": {
+                    "$in": [
+                      {
+                        "$lower": {
+                          "$trim": {
+                            "$coalesce": [
+                              {
+                                "$ref": "response.Response.Status"
+                              },
+                              ""
+                            ]
+                          }
+                        }
+                      },
+                      [
+                        "fail",
+                        "failed"
+                      ]
+                    ]
+                  },
+                  "then": "failed"
+                },
+                {
+                  "when": {
+                    "$in": [
+                      {
+                        "$lower": {
+                          "$trim": {
+                            "$coalesce": [
+                              {
+                                "$ref": "response.Response.Status"
+                              },
+                              ""
+                            ]
+                          }
+                        }
+                      },
+                      [
+                        "processing",
+                        "running",
+                        "waiting"
+                      ]
+                    ]
+                  },
+                  "then": "running"
+                }
+              ],
+              "default": "pending"
+            }
+          },
+          "message": {
+            "$coalesce": [
+              {
+                "$ref": "response.Response.Error.Message"
+              },
+              {
+                "$ref": "response.Response.Msg"
+              }
+            ]
+          },
+          "audios": {
+            "$omitEmpty": {
+              "$ref": "response.Response.AudioUrl"
+            }
+          },
+          "errorPaths": [
+            "Response.Error.Code"
+          ],
+          "messagePaths": [
+            "Response.Error.Message",
+            "Response.Msg"
+          ],
+          "resultEphemeral": true
+        }
+      }
+    ]
+  }
+}

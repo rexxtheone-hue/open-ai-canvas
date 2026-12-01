@@ -1,4 +1,5 @@
 import { doubaoAudioVoiceOptions, doubaoDefaultAudioVoice, isRetiredDoubaoVoice } from "@/lib/doubao-audio-voices";
+import { elevenLabsAudioVoiceOptions, elevenLabsDefaultAudioVoice } from "@/lib/elevenlabs-audio-voices";
 import { SEED_AUDIO_PROTOCOLS } from "@/lib/model-selection";
 import { resolveModelRequestConfig } from "@/stores/use-config-store";
 import type { AiConfig } from "@/stores/use-config-store";
@@ -88,7 +89,13 @@ export function isDoubaoAudioConfig(config: AiConfig) {
     return SEED_AUDIO_PROTOCOLS.has(resolveModelRequestConfig(config, config.model || config.audioModel).interfaceType || "");
 }
 
+/** ElevenLabs 文字转语音（腾讯云 MPS）：148 个内建声音，多语言。 */
+export function isElevenLabsAudioConfig(config: AiConfig) {
+    return resolveModelRequestConfig(config, config.model || config.audioModel).interfaceType === "tencent-mps-elevenlabs-tts";
+}
+
 export function audioVoiceOptionsForConfig(config: AiConfig) {
+    if (isElevenLabsAudioConfig(config)) return elevenLabsAudioVoiceOptions;
     return isDoubaoAudioConfig(config) ? doubaoAudioVoiceOptions : openAIAudioVoiceOptions;
 }
 
@@ -99,6 +106,9 @@ export function audioFormatOptionsForConfig(config: AiConfig) {
 export function normalizeAudioVoiceForConfig(config: AiConfig, value: string) {
     const options = audioVoiceOptionsForConfig(config);
     const normalized = String(value || "").trim();
+    if (isElevenLabsAudioConfig(config)) {
+        return options.some((item) => item.value === normalized) ? normalized : elevenLabsDefaultAudioVoice;
+    }
     if (isDoubaoAudioConfig(config)) {
         if (!normalized || normalized === "alloy" || isRetiredDoubaoVoice(normalized)) return "";
         return normalized;
