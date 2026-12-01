@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { App } from "antd";
 
-import { actShortDramaCast, type ShortDramaCastAction, type ShortDramaCastEntity, type ShortDramaGen, type ShortDramaPlan, type ShortDramaProject } from "@/services/api/short-drama";
+import { actShortDramaCast, startShortDramaCast, type ShortDramaCastAction, type ShortDramaCastEntity, type ShortDramaGen, type ShortDramaPlan, type ShortDramaProject } from "@/services/api/short-drama";
 import { translateKnownText } from "@/lib/i18n/runtime";
 import { ArrowRight, Check, ChevronDown, Download, Film, Filter, Loader2, Maximize2, PenLine, Plus, RefreshCw, RotateCcw, Search, Sparkles, X } from "../studio-icons";
 import type { ShortDramaChatTarget } from "./short-drama-agent";
@@ -445,6 +445,17 @@ export function ShortDramaCastStep({ project, onChange, onContinue, onEditInChat
         }
     };
 
+    const retryCast = async () => {
+        setActing(true);
+        try {
+            onChange(await startShortDramaCast(project.id));
+        } catch (cause) {
+            message.error(cause instanceof Error ? cause.message : "操作失败");
+        } finally {
+            setActing(false);
+        }
+    };
+
     const generateAll = () =>
         modal.confirm({
             title: "全部生成",
@@ -479,8 +490,12 @@ export function ShortDramaCastStep({ project, onChange, onContinue, onEditInChat
                 <section className="sd-card sd-cast-prep">
                     <div>
                         <strong>{translateKnownText(cast.error || "") || "出错了"}</strong>
-                        <span>请回到上一步，再按一次「继续到角色与场景」。</span>
+                        <span>这一步不扣积分，可以直接重新准备。</span>
                     </div>
+                    <button type="button" className="sd-btn is-accent" disabled={acting} onClick={retryCast}>
+                        {acting ? <Loader2 className="sd-spin" aria-hidden /> : <RotateCcw aria-hidden />}
+                        重新准备
+                    </button>
                 </section>
             </main>
         );

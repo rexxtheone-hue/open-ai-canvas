@@ -1,5 +1,5 @@
 import type { LucideIcon } from "./studio-icons";
-import { AudioFill, AudioLines, Camera, CharacterFill, Clapperboard, Copy, Earth, Expand, FastForward, Film, Flame, Globe, Grid3x3, Image as ImageIcon, ImageFill, ImagePlay, Layers, Lightbulb, ListVideo, MicVocal, MonitorUp, MountainSnow, Music, Palette, PenLine, PersonStanding, Replace, Rotate3d, ScanFace, Speaker, SunMedium, Type, UserPen, UserPlus, UserRound, VideoFill, Volume2, Wallpaper, ZoomIn } from "./studio-icons";
+import { AudioFill, AudioLines, Camera, CharacterFill, Clapperboard, Copy, Earth, Expand, FastForward, Film, Flame, Globe, Grid3x3, Image as ImageIcon, ImageFill, ImagePlay, Layers, Lightbulb, ListVideo, MicVocal, MonitorUp, MountainSnow, Music, Palette, PenLine, PersonStanding, Replace, Rotate3d, ScanFace, Scissors, Speaker, SunMedium, Type, UserPen, UserPlus, UserRound, VideoFill, Volume2, Wallpaper, ZoomIn } from "./studio-icons";
 
 import type { VideoMode } from "@/lib/video-modes";
 import type { StudioKind } from "@/services/api/studio";
@@ -49,6 +49,7 @@ export const STUDIO_TOOLS: StudioToolDefinition[] = [
     { id: "motion-sync", label: "动作同步", description: "让角色模仿参考视频里的动作", icon: PersonStanding, path: "/studio/tools/motion-sync", tabs: ["video", "character"], kind: "video", specialty: true, gradient: ["#00c6ff", "#0072ff"] , merged: true },
     { id: "lip-sync", label: "对口型", description: "让人像或人物视频按声音说话", icon: MicVocal, path: "/studio/tools/lip-sync", tabs: ["video", "character"], kind: "video", specialty: true, gradient: ["#ee0979", "#ff6a00"] },
     { id: "video-upscale", label: "视频高清", description: "把视频提升到更高清晰度", icon: MonitorUp, path: "/studio/tools/video-upscale", tabs: ["video"], kind: "video", specialty: true, gradient: ["#8e2de2", "#4a00e0"] },
+    { id: "video-matting", label: "视频抠像", description: "抠出视频里的人物，输出透明背景视频", icon: Scissors, path: "/studio/tools/video-matting", tabs: ["video"], kind: "video", specialty: true, gradient: ["#11998e", "#38ef7d"] },
     { id: "video-background", label: "视频换背景", description: "人物不变，替换视频背景", icon: Wallpaper, path: "/studio/tools/video-background", tabs: ["video"], kind: "video", specialty: true, gradient: ["#0cebeb", "#29ffc6"] , merged: true },
     { id: "video-relight", label: "视频重新打光", description: "给视频换一种光线氛围", icon: Lightbulb, path: "/studio/tools/video-relight", tabs: ["video"], kind: "video", specialty: true, gradient: ["#f2994a", "#f2c94c"] , merged: true },
     { id: "vfx", label: "视频特效", description: "火焰、传送门等特效加进视频", icon: Flame, path: "/studio/tools/vfx", tabs: ["video"], kind: "video", specialty: true, gradient: ["#ff512f", "#dd2476"] , merged: true },

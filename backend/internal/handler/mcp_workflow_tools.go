@@ -23,7 +23,7 @@ func mcpBaseURL(ctx context.Context) string {
 
 const refSchema = `{"type":"object","properties":{"ref":{"type":"string","minLength":1,"maxLength":1200,"description":"` + "`sandbox:<path>`" + ` for a whole UTF-8 file under /home/user in the sandbox, or ` + "`sandbox:<path>#<JSON Pointer>`" + ` for one value of a JSON file, e.g. ` + "`sandbox:~/film/plan.json#/clips/3/prompt`" + `."}},"required":["ref"],"additionalProperties":false}`
 
-const mediasSchema = `{"description":"Reference media inputs.","type":"array","items":{"type":"object","properties":{"value":{"type":"string","description":"media_id from media_upload/media_import_url or job_id from a prior generation. Do not pass https:// URLs here."},"role":{"type":"string","description":"image_references, video_references or audio_references (start_image / end_image for frames)."}},"required":["value","role"]}}`
+const mediasSchema = `{"description":"Reference media inputs.","type":"array","items":{"type":"object","properties":{"value":{"type":"string","description":"media_id from media_upload/media_import_url or job_id from a prior generation. Do not pass https:// URLs here."},"role":{"type":"string","description":"image_references, video_references or audio_references (start_image / end_image for frames). Avoid video_references that show realistic people, including videos generated here: Seedance rejects them as a real person. For the same character pass its image as image_references; to continue a previous clip pass that clip's last frame as start_image."}},"required":["value","role"]}}`
 
 func batchSchema(kind string) string {
 	extra := ""

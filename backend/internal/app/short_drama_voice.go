@@ -635,11 +635,12 @@ func shortDramaVoiceWho(age, sex string) string {
 	// 未成年：ElevenLabs 会挡下「设计真实小孩的声音」（写了年龄或 child、boy、girl 就 403），所以只描述声音本身。
 	case years > 0 && years <= 12:
 		return "A very high-pitched, light, small and bright voice with no depth or bass at all, soft and airy, quick and playful; the voice has not dropped."
+	// 青少年也一样：写「还没变完声」「不成熟」等于在说未成年，只写音色（比成年人轻、亮、薄一点）。
 	case years >= 13 && years <= 17:
 		if female {
-			return "A light, fresh, youthful voice, bright and a little thin, not yet full or mature."
+			return "A light, bright and clear voice, slightly thin and airy, lively and fresh, with a casual everyday tone."
 		}
-		return "A light, youthful voice that has only partly dropped, higher and thinner than a grown man's, a little unsure."
+		return "A light, clear tenor voice, higher and lighter than a deep male voice, slightly breathy, casual and relaxed."
 	case years >= 18:
 		person := "man"
 		if female {

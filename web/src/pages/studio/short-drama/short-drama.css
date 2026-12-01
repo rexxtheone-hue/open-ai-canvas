@@ -1259,6 +1259,11 @@
     color: var(--sd-muted);
 }
 
+.sd-cast-prep > .sd-btn {
+    margin-left: auto;
+    flex: none;
+}
+
 
 /* 共用小元件 */
 .sd-btn.is-small {

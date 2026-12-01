@@ -229,6 +229,14 @@ func protocolResultError(message, taskID string) error {
 	if message == "" {
 		message = "上游返回失败状态"
 	}
+	// Seedance 的「input video 'content[8]' may contain real person」：写实的人（连我们自己生成的视频也算）当参考视频会被挡。
+	if lower := strings.ToLower(message); strings.Contains(lower, "may contain real person") {
+		if strings.Contains(lower, "input video") {
+			message = "参考视频疑似有真人，这个模型不接受。请改用图片当参考：人物用角色图，要接续上一段就用它的最后一帧当首帧。"
+		} else {
+			message = "参考素材疑似有真人，这个模型不接受。请换成非真人的素材，或改用其他模型。"
+		}
+	}
 	if taskID == "" {
 		return errors.New(message)
 	}

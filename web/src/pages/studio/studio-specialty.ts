@@ -373,6 +373,7 @@ const shotPlanOption: StudioSpecialtyOption = {
     ],
 };
 const keepSoundOption: StudioSpecialtyOption = { key: "keep", label: "保留原声", type: "toggle", choices: [], default: "off" };
+const mattingPersonOption: StudioSpecialtyOption = { key: "person", label: "主体是人物", type: "toggle", choices: [], default: "on" };
 const worldPathOption: StudioSpecialtyOption = { key: "path", label: "镜头路径", choices: WORLD_PATH_CHOICES };
 const musicLengthOption: StudioSpecialtyOption = {
     key: "length",
@@ -602,6 +603,14 @@ export const STUDIO_SPECIALTY_SPECS: Record<string, StudioSpecialtySpec> = {
             const languages = multiValues(languageOption, options.language);
             return languages.length > 1 ? languages.map((language) => dubbingInstruction(language.prompt, options, text)) : undefined;
         },
+    },
+    "video-matting": {
+        kind: "video",
+        operation: "video_matting",
+        slots: [{ key: "source", label: "原视频", accept: "video", required: true, hint: "要抠出人物的视频", constraint: "MP4 / MOV，1GB 以内，时长不限" }],
+        options: [mattingPersonOption],
+        prompt: { label: "补充说明", placeholder: "可选", required: false },
+        instruction: (text, options) => withNote(options.person === "off" ? "抠出视频里的主体，去掉背景，输出带透明通道的视频，时长不变。" : "抠出视频里的人物，去掉背景，输出带透明通道的视频，时长不变。", text),
     },
     "add-sound-effect": {
         kind: "video",
