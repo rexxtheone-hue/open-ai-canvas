@@ -7,6 +7,7 @@ import { studioCanvasHandoffPath } from "@/lib/canvas/studio-canvas-handoff";
 
 import { CachedResourceImage } from "@/components/cached-resource-image";
 import { generationErrorMessage } from "@/lib/generation-error";
+import { generationStageText } from "@/lib/generation-task-display";
 import { playbackVariantUrl, resolveResourceUrl, resourceIdFromStorageKey } from "@/services/api/resources";
 import { downloadBrowserMedia } from "@/services/browser-download";
 import { recoverGenerationTaskMedia, retryGenerationTask } from "@/services/api/task-center";
@@ -478,7 +479,7 @@ function StudioWorkCard({ work, mediaIndex = 0, selected, busy, onSelect, onPrev
             {active ? (
                 <div className="studio-work-state" role="status">
                     <Loader2 className="animate-spin" aria-hidden />
-                    <p>{work.status === "succeeded" ? "正在保存作品" : work.status === "queued" ? "排队中" : work.stage || "生成中"}</p>
+                    <p>{work.status === "succeeded" ? "正在保存作品" : work.status === "queued" ? "排队中" : generationStageText(work.stage) || work.stage || "生成中"}</p>
                     <div className="studio-progress" aria-hidden>
                         <i style={{ width: `${Math.max(5, Math.min(100, work.progress || 5))}%` }} />
                     </div>

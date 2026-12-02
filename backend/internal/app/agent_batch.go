@@ -35,6 +35,7 @@ var workflowModelKeys = map[string]string{
 	"lyria_3_pro":             "fal-ai/lyria3/pro",
 	"elevenlabs_tts":          "elevenlabs_tts",
 	"elevenlabs_voice_design": "elevenlabs_voice_design",
+	"elevenlabs_music":        "compose_v2.5",
 }
 
 func workflowModel(name string) string {

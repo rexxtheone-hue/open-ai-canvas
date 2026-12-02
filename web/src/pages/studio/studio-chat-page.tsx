@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { App, Popover } from "antd";
 import { requireUser } from "@/stores/use-auth-gate-store";
+import { generationStageText } from "@/lib/generation-task-display";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUp, AudioLines, BookOpen, Check, ChevronDown, Clapperboard, ImageIcon, Library, Loader2, MessageSquarePlus, Paperclip, Pencil, Plus, Sparkles, Trash2, UserRound, X } from "./studio-icons";
 import { useSkillRuntimeCatalog } from "@/components/skills/skill-runtime-picker";
@@ -738,7 +739,7 @@ function ResultTile({ work, asset }: { work?: StudioWork; asset?: StudioChatAsse
     const media = work?.media[0];
     const label = asset ? `#${asset.index}` : "";
     if (!work || work.status === "queued" || work.status === "running") {
-        return <div className="studio-chat-result is-pending"><Loader2 className="studio-spin" aria-hidden /><span>{work?.stage || "生成中"}</span><b>{label}</b></div>;
+        return <div className="studio-chat-result is-pending"><Loader2 className="studio-spin" aria-hidden /><span>{generationStageText(work?.stage) || work?.stage || "生成中"}</span><b>{label}</b></div>;
     }
     if (work.status !== "succeeded" || !media) {
         return <div className="studio-chat-result is-failed" role="alert"><span>{work.error || "生成失败"}</span><b>{label}</b></div>;

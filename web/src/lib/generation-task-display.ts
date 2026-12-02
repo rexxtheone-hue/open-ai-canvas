@@ -49,9 +49,9 @@ export function generationTaskStatusLabel(task: GenerationTaskDisplayTarget) {
     return statusLabel[task.status];
 }
 
-export function generationTaskStageLabel(task: GenerationTaskDisplayTarget) {
-    if (isGenerationTaskSubmissionUncertain(task)) return "为避免重复扣费，未自动重试";
-    switch (task.stage) {
+/** 后端的阶段文字有几种同义写法；统一成用户看到的几种说法，未知的返回空字符串。 */
+export function generationStageText(stage?: string) {
+    switch (stage) {
         case "queued":
         case "等待队列调度":
         case "后端接管任务":
@@ -67,8 +67,13 @@ export function generationTaskStageLabel(task: GenerationTaskDisplayTarget) {
         case "等待上游任务同步":
             return "正在同步创作进度";
         default:
-            return task.stage || generationTaskStatusLabel(task);
+            return "";
     }
+}
+
+export function generationTaskStageLabel(task: GenerationTaskDisplayTarget) {
+    if (isGenerationTaskSubmissionUncertain(task)) return "为避免重复扣费，未自动重试";
+    return generationStageText(task.stage) || task.stage || generationTaskStatusLabel(task);
 }
 
 export function generationTaskShowsProgress(task: GenerationTaskDisplayTarget) {

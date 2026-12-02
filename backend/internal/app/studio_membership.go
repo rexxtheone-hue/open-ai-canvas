@@ -185,7 +185,14 @@ func effectiveActiveTaskLimit(base int, plan *model.StudioPlan) int {
 	return base
 }
 
+const adminActiveTaskLimit = 20
+
 func (s *Service) activeTaskLimitForUser(userID string, base int) int {
+	if base < adminActiveTaskLimit {
+		if user, err := s.repo.User(userID); err == nil && user != nil && user.Role == model.UserRoleAdmin {
+			base = adminActiveTaskLimit
+		}
+	}
 	_, plan, err := s.activeStudioPlan(userID, time.Now())
 	if err != nil {
 		return base
