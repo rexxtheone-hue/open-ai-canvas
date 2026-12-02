@@ -313,6 +313,7 @@ func paramNumber(value any) float64 {
 
 // SubmitWorkflowBatch 逐项提交；一项失败不影响其他项，返回每项的 job_id 或错误。
 func (s *Service) SubmitWorkflowBatch(ctx context.Context, user *model.User, kind string, items []WorkflowBatchItem) []WorkflowJob {
+	ctx = WithViewer(ctx, user)
 	jobs := make([]WorkflowJob, 0, len(items))
 	for _, item := range items {
 		job := WorkflowJob{Index: item.Index}

@@ -643,6 +643,7 @@ func joinInts(values []int) string {
 
 // QuoteOpenAPIGeneration 返回提交前的预计积分（单次，不含 count 倍数）。
 func (s *Service) QuoteOpenAPIGeneration(ctx context.Context, user *model.User, req OpenAPIGenerationRequest) (map[string]any, error) {
+	ctx = WithViewer(ctx, user)
 	taskReq, m, err := s.openAPITaskRequest(ctx, user.ID, req)
 	if err != nil {
 		return nil, err
@@ -668,6 +669,8 @@ func clampCount(count int) int {
 
 // CreateOpenAPIGenerations 按 count 逐条提交任务（与 Studio 一致：一条任务一张图或一条视频）。
 func (s *Service) CreateOpenAPIGenerations(ctx context.Context, user *model.User, req OpenAPIGenerationRequest) ([]OpenAPIGeneration, error) {
+	// 排队补送、Short Drama 等背景路径没有请求 context，这里按用户本人认定能用哪些模型。
+	ctx = WithViewer(ctx, user)
 	if req.Count > openAPIMaxCount {
 		return nil, BadAuthRequest("一次最多生成 4 个")
 	}
