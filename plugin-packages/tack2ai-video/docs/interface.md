@@ -47,7 +47,7 @@
   "apiVersion": "yingce.plugin/v2",
   "id": "tack2ai-video",
   "name": "tack2ai 视频（TD 协议）",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "Rexx",
   "description": "源点动力 tack2ai 网关的 TD 公共视频协议插件（POST /v1/videos + X-TD-Contract: td.video.v1，异步轮询，结果从 /v1/videos/{id}/content 下载），适配 seedance-2.5 OR-s、seedance-2.5 stable 等 Seedance 2.5 模型。",
   "permissions": [
@@ -398,13 +398,41 @@
               ]
             },
             "resolution": {
-              "$lower": {
-                "$coalesce": [
+              "$switch": {
+                "cases": [
                   {
-                    "$ref": "request.resolution"
-                  },
-                  "720p"
-                ]
+                    "when": {
+                      "$in": [
+                        {
+                          "$lower": {
+                            "$coalesce": [
+                              {
+                                "$ref": "request.resolution"
+                              },
+                              "720p"
+                            ]
+                          }
+                        },
+                        [
+                          "4k",
+                          "2160p",
+                          "2160"
+                        ]
+                      ]
+                    },
+                    "then": "4k"
+                  }
+                ],
+                "default": {
+                  "$lower": {
+                    "$coalesce": [
+                      {
+                        "$ref": "request.resolution"
+                      },
+                      "720p"
+                    ]
+                  }
+                }
               }
             }
           }

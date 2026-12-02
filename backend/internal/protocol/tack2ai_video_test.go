@@ -53,7 +53,7 @@ func TestTack2aiVideoTextToVideo(t *testing.T) {
 func TestTack2aiVideoModes(t *testing.T) {
 	adapter := loadTack2aiVideoAdapter(t)
 	create, err := adapter.BuildCreate(context.Background(), RequestContext{Request: GenerationRequest{
-		Model: "seedance-2.5 stable", Prompt: "p", Duration: 25, Resolution: "720p",
+		Model: "seedance-2.5 stable", Prompt: "p", Duration: 25, Resolution: "2160p",
 		Images: []MediaReference{{URL: "https://cdn.example/start.jpg", Role: "first_frame"}},
 	}})
 	if err != nil {
@@ -61,7 +61,7 @@ func TestTack2aiVideoModes(t *testing.T) {
 	}
 	body := create.Body.(map[string]any)
 	media, _ := body["input"].(map[string]any)["media"].([]any)
-	if body["mode"] != "image_to_video" || len(media) != 1 || media[0].(map[string]any)["type"] != "reference_image" || media[0].(map[string]any)["url"] != "https://cdn.example/start.jpg" {
+	if body["mode"] != "image_to_video" || body["resolution"] != "4k" || len(media) != 1 || media[0].(map[string]any)["type"] != "reference_image" || media[0].(map[string]any)["url"] != "https://cdn.example/start.jpg" {
 		t.Fatalf("image body = %#v", body)
 	}
 
@@ -93,7 +93,7 @@ func TestTack2aiVideoModes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if create.Body.(map[string]any)["mode"] != "multi_ref" {
+	if create.Body.(map[string]any)["mode"] != "multi_ref" || create.Body.(map[string]any)["resolution"] != "720p" {
 		t.Fatalf("single reference image must be multi_ref: %#v", create.Body)
 	}
 
