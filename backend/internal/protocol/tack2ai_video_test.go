@@ -1,0 +1,134 @@
+package protocol
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func loadTack2aiVideoAdapter(t *testing.T) Adapter {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "plugin-packages", "tack2ai-video.yingce-plugin"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pkg, err := ParsePluginPackage(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	adapters, err := LoadInstalledProviders(pkg.ManifestRaw, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, adapter := range adapters {
+		if adapter.Metadata().ID == "tack2ai-video" {
+			return adapter
+		}
+	}
+	t.Fatal("tack2ai-video provider adapter not found")
+	return nil
+}
+
+func TestTack2aiVideoTextToVideo(t *testing.T) {
+	adapter := loadTack2aiVideoAdapter(t)
+	create, err := adapter.BuildCreate(context.Background(), RequestContext{BaseURL: "https://ai.tack2ai.cn", Request: GenerationRequest{
+		Model: "seedance-2.5 OR-s", Prompt: "a cat", Duration: 12, AspectRatio: "9:16", Resolution: "1080P",
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if create.Method != "POST" || create.Path != "/v1/videos" || create.Headers["X-TD-Contract"] != "td.video.v1" {
+		t.Fatalf("create spec = %#v", create)
+	}
+	body := create.Body.(map[string]any)
+	if body["model"] != "seedance-2.5 OR-s" || body["prompt"] != "a cat" || body["mode"] != "text_to_video" || body["duration"] != 12 || body["ratio"] != "9:16" || body["resolution"] != "1080p" {
+		t.Fatalf("body = %#v", body)
+	}
+	if _, exists := body["input"]; exists {
+		t.Fatalf("text-to-video must not send input: %#v", body)
+	}
+}
+
+func TestTack2aiVideoModes(t *testing.T) {
+	adapter := loadTack2aiVideoAdapter(t)
+	create, err := adapter.BuildCreate(context.Background(), RequestContext{Request: GenerationRequest{
+		Model: "seedance-2.5 stable", Prompt: "p", Duration: 25, Resolution: "720p",
+		Images: []MediaReference{{URL: "https://cdn.example/start.jpg", Role: "first_frame"}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := create.Body.(map[string]any)
+	media, _ := body["input"].(map[string]any)["media"].([]any)
+	if body["mode"] != "image_to_video" || len(media) != 1 || media[0].(map[string]any)["type"] != "reference_image" || media[0].(map[string]any)["url"] != "https://cdn.example/start.jpg" {
+		t.Fatalf("image body = %#v", body)
+	}
+
+	create, err = adapter.BuildCreate(context.Background(), RequestContext{Request: GenerationRequest{
+		Model: "seedance-2.5 OR-s", Prompt: "p", Duration: 8,
+		Images: []MediaReference{{URL: "https://cdn.example/ref.jpg", Role: "reference_image"}},
+		Videos: []MediaReference{{URL: "https://cdn.example/m.mp4"}},
+		Audios: []MediaReference{{URL: "https://cdn.example/v.mp3"}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body = create.Body.(map[string]any)
+	media, _ = body["input"].(map[string]any)["media"].([]any)
+	if body["mode"] != "multi_ref" || len(media) != 3 {
+		t.Fatalf("multi_ref body = %#v", body)
+	}
+	want := []string{"reference_image", "reference_video", "reference_audio"}
+	for index, kind := range want {
+		if media[index].(map[string]any)["type"] != kind {
+			t.Fatalf("media = %#v", media)
+		}
+	}
+
+	create, err = adapter.BuildCreate(context.Background(), RequestContext{Request: GenerationRequest{
+		Model: "seedance-2.5 OR-s", Prompt: "p", Duration: 8,
+		Images: []MediaReference{{URL: "https://cdn.example/ref.jpg", Role: "reference_image"}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if create.Body.(map[string]any)["mode"] != "multi_ref" {
+		t.Fatalf("single reference image must be multi_ref: %#v", create.Body)
+	}
+
+	if _, err := adapter.BuildCreate(context.Background(), RequestContext{Request: GenerationRequest{
+		Model: "seedance-2.5 OR-s", Prompt: "p",
+		Images: []MediaReference{{URL: "https://cdn.example/a.jpg", Role: "first_frame"}, {URL: "https://cdn.example/b.jpg", Role: "last_frame"}},
+	}}); err == nil {
+		t.Fatal("last frame must be rejected")
+	}
+}
+
+func TestTack2aiVideoPollAndResult(t *testing.T) {
+	adapter := loadTack2aiVideoAdapter(t)
+	created, err := adapter.ParseCreate(context.Background(), []byte(`{"id":"task_abc","object":"video","status":"queued","progress":0}`))
+	if err != nil || created.TaskID != "task_abc" || created.Status != StatusPending {
+		t.Fatalf("create = %#v err=%v", created, err)
+	}
+	poll, err := adapter.BuildPoll(context.Background(), PollContext{TaskID: "task_abc"})
+	if err != nil || poll.Path != "/v1/videos/task_abc" {
+		t.Fatalf("poll = %#v err=%v", poll, err)
+	}
+	running, err := adapter.ParsePoll(context.Background(), PollContext{TaskID: "task_abc"}, []byte(`{"id":"task_abc","status":"in_progress","progress":40}`))
+	if err != nil || running.Status != StatusProcessing {
+		t.Fatalf("running = %#v err=%v", running, err)
+	}
+	done, err := adapter.ParsePoll(context.Background(), PollContext{TaskID: "task_abc"}, []byte(`{"id":"task_abc","status":"completed","progress":100}`))
+	if err != nil || done.Status != StatusSucceeded {
+		t.Fatalf("done = %#v err=%v", done, err)
+	}
+	result, err := adapter.(ResultAdapter).BuildResult(context.Background(), PollContext{TaskID: "task_abc"})
+	if err != nil || result.Path != "/v1/videos/task_abc/content" {
+		t.Fatalf("result = %#v err=%v", result, err)
+	}
+	failed, err := adapter.ParsePoll(context.Background(), PollContext{TaskID: "task_abc"}, []byte(`{"id":"task_abc","status":"failed","error":{"code":"content_policy","message":"blocked"}}`))
+	if err == nil && failed.Status != StatusFailed {
+		t.Fatalf("failed = %#v err=%v", failed, err)
+	}
+}

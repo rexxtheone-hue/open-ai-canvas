@@ -1,0 +1,12 @@
+# tack2ai 视频
+
+调用源点动力 tack2ai 网关 TD 公共视频协议的插件：`POST /v1/videos`（请求头 `X-TD-Contract: td.video.v1`），轮询 `GET /v1/videos/{id}`，完成后从 `GET /v1/videos/{id}/content` 下载视频（可能 302 到临时对象存储地址）。
+
+- 渠道 Base URL 填 `https://ai.tack2ai.cn`，API Key 填控制台「API 令牌」页的令牌（`sk-` 开头）。
+- 渠道模型的「上游模型 ID」必须与 `GET /v1/models` 返回的 id 完全一致（区分大小写与空格），例如 `seedance-2.5 OR-s`、`seedance-2.5 stable`。
+- 模式：不带素材走 `text_to_video`；只有一张首帧图走 `image_to_video`；其余（参考图、参考视频、参考音频）走 `multi_ref`。不支持尾帧。
+- 时长 4–30 秒；比例 16:9 / 1:1 / 21:9 / 3:4 / 4:3 / 9:16；清晰度 480p / 720p / 1080p / 4k。
+- 素材必须是公网网址；参考视频、参考音频单段 2–30 秒，累计不超过 30 秒。
+- 提交不是幂等的：每次提交都会新建任务并计费。
+
+完整接口见 [docs/interface.md](docs/interface.md)。
