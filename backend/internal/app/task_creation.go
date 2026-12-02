@@ -657,7 +657,7 @@ func (s *Service) resolveSystemChannelModelSelection(input map[string]any, taskT
 	nextConfig["providerModelKey"] = firstNonEmpty(priceTier.ProviderModelKey, channelModel.ProviderModelKey, channelModel.ModelKey)
 	nextConfig["interfaceType"] = string(channelModel.Protocol)
 	nextConfig["apiFormat"] = channelAPIFormatForProtocol(channel.APIFormat, channelModel.Protocol)
-	if targets := channelRouteTargets(channelModel, metadataString(nextConfig, "vquality")); len(targets) > 0 {
+	if targets := channelRouteTargets(channelModel, metadataString(nextConfig, "vquality"), int(billingQuantity("video", nextConfig["videoSeconds"]))); len(targets) > 0 {
 		values := make([]any, len(targets))
 		for index, target := range targets {
 			values[index] = target

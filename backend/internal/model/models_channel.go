@@ -79,9 +79,12 @@ type ChannelModel struct {
 	AdminOnly bool `json:"adminOnly" gorm:"not null;default:false"`
 }
 
-// ChannelModelRouteRule 指定一组分辨率由哪些渠道模型依次执行。
+// ChannelModelRouteRule 指定一组分辨率（可再限定时长区间）由哪些渠道模型依次执行。
+// MinSeconds、MaxSeconds 为 0 表示不限。
 type ChannelModelRouteRule struct {
 	Resolutions []string `json:"resolutions"`
+	MinSeconds  int      `json:"minSeconds,omitempty"`
+	MaxSeconds  int      `json:"maxSeconds,omitempty"`
 	Targets     []string `json:"targets"`
 }
 

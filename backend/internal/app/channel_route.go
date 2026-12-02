@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 
@@ -43,19 +44,25 @@ func (s *Service) normalizeChannelModelRouteRules(item *model.ChannelModel, rule
 	if len(rules) > 10 {
 		return nil, BadAuthRequest("路由规则最多 10 条")
 	}
-	seen := map[string]bool{}
+	seen := map[string][][2]int{}
 	normalized := make([]model.ChannelModelRouteRule, 0, len(rules))
 	for _, rule := range rules {
-		next := model.ChannelModelRouteRule{}
+		if rule.MinSeconds < 0 || rule.MaxSeconds < 0 || rule.MaxSeconds > 0 && rule.MaxSeconds < rule.MinSeconds {
+			return nil, BadAuthRequest("路由规则的时长区间无效")
+		}
+		next := model.ChannelModelRouteRule{MinSeconds: rule.MinSeconds, MaxSeconds: rule.MaxSeconds}
+		low, high := routeSecondsRange(rule)
 		for _, resolution := range rule.Resolutions {
 			value := normalizeRouteResolution(resolution)
 			if value == "" {
 				continue
 			}
-			if seen[value] {
-				return nil, BadAuthRequest("分辨率 " + value + " 出现在多条路由规则里")
+			for _, used := range seen[value] {
+				if low <= used[1] && used[0] <= high {
+					return nil, BadAuthRequest("分辨率 " + value + " 在多条路由规则里的时长区间重叠")
+				}
 			}
-			seen[value] = true
+			seen[value] = append(seen[value], [2]int{low, high})
 			next.Resolutions = append(next.Resolutions, value)
 		}
 		if len(next.Resolutions) == 0 {
@@ -93,13 +100,24 @@ func (s *Service) normalizeChannelModelRouteRules(item *model.ChannelModel, rule
 	return normalized, nil
 }
 
-// channelRouteTargets 返回某个分辨率的执行顺序（第一个是主用），用渠道模型 ID 表示；没有规则时为空。
-func channelRouteTargets(item *model.ChannelModel, resolution string) []string {
+func routeSecondsRange(rule model.ChannelModelRouteRule) (int, int) {
+	high := rule.MaxSeconds
+	if high == 0 {
+		high = math.MaxInt
+	}
+	return rule.MinSeconds, high
+}
+
+// channelRouteTargets 返回某个分辨率和时长的执行顺序（第一个是主用），用渠道模型 ID 表示；没有规则时为空。
+func channelRouteTargets(item *model.ChannelModel, resolution string, seconds int) []string {
 	resolution = normalizeRouteResolution(resolution)
 	if item == nil || resolution == "" {
 		return nil
 	}
 	for _, rule := range item.RouteRules {
+		if low, high := routeSecondsRange(rule); seconds < low || seconds > high {
+			continue
+		}
 		for _, value := range rule.Resolutions {
 			if normalizeRouteResolution(value) != resolution {
 				continue
