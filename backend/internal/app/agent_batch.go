@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"strings"
 
@@ -345,6 +346,7 @@ func (s *Service) SubmitWorkflowBatch(ctx context.Context, user *model.User, kin
 		}
 		generations, err := s.CreateOpenAPIGenerations(ctx, user, req)
 		if isActiveTaskLimit(err) {
+			slog.Info("workflow batch job queued", "user", user.ID, "model", req.Model, "error", err)
 			job.JobID, job.Status = s.enqueueWorkflowRequest(user, req), "queued"
 			jobs = append(jobs, job)
 			continue
@@ -354,6 +356,7 @@ func (s *Service) SubmitWorkflowBatch(ctx context.Context, user *model.User, kin
 			if err != nil {
 				job.Error = err.Error()
 			}
+			slog.Warn("workflow batch job rejected", "user", user.ID, "kind", kind, "model", req.Model, "error", job.Error)
 			jobs = append(jobs, job)
 			continue
 		}
@@ -380,6 +383,7 @@ func (s *Service) WorkflowJobStatuses(ctx context.Context, user *model.User, job
 		status := WorkflowJobStatus{Index: job.Index, JobID: job.JobID}
 		realID, queued, errText, isQueued := workflowQueuedJob(user.ID, job.JobID)
 		if isQueued && errText != "" {
+			slog.Warn("workflow queued job failed", "user", user.ID, "job", job.JobID, "error", errText)
 			status.Status, status.Error, status.Terminal = "failed", errText, true
 			out = append(out, status)
 			continue
