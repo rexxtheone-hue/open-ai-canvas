@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -325,6 +326,9 @@ func newMCPServer(svc *service.Service) *mcp.Server {
 			}
 			req.App, _ = ctx.Value(mcpAppKey{}).(string)
 			generations, err := svc.CreateOpenAPIGenerations(ctx, user, req)
+			if err != nil {
+				slog.Warn("mcp generate failed", "user", user.ID, "kind", kind, "model", req.Model, "submitted", len(generations), "error", err)
+			}
 			if err != nil && len(generations) == 0 {
 				return nil, nil, err
 			}
