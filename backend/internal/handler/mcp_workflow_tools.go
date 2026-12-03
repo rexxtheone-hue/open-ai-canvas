@@ -200,6 +200,12 @@ func registerWorkflowTools(server *mcp.Server, svc *service.Service) {
 				if err != nil {
 					return toolError(err)
 				}
+				var applied []string
+				if kind == "video" {
+					if items, applied, err = svc.ApplyShortDramaRun(ctx, user, in.Requests, items); err != nil {
+						return toolError(err)
+					}
+				}
 				jobs := svc.SubmitWorkflowBatch(ctx, user, kind, items)
 				accepted := 0
 				for _, job := range jobs {
@@ -207,9 +213,42 @@ func registerWorkflowTools(server *mcp.Server, svc *service.Service) {
 						accepted++
 					}
 				}
-				return toolJSON(map[string]any{"jobs": jobs}, fmt.Sprintf("%d of %d submitted. Wait with jobs_wait.", accepted, len(jobs))), nil
+				out := map[string]any{"jobs": jobs}
+				if len(applied) > 0 {
+					out["applied"] = applied
+				}
+				return toolJSON(out, fmt.Sprintf("%d of %d submitted. Wait with jobs_wait.", accepted, len(jobs))), nil
 			})
 	}
+
+	server.AddTool(&mcp.Tool{Name: "short_drama_setup", Title: "Short drama setup",
+		Description: "For a /short-drama run only (free, makes no credits charge). action \"voices\": design one ElevenLabs voice for each character of ~/short-drama/<slug>/plan.json who speaks in two or more clips (adults and teens; children under 13 and one-clip speakers keep their voice card), cut it to a reference clip of about 7 s and save it in the run's omnimuse.json; pass character (a plan character id) and an optional note (how the voice should change, in English) to make that one again. It waits up to about 100 s: when pending is true, call it again with action \"status\" (or \"voices\") until no voice is designing. Every listen_url is for the user to hear. action \"video_model\": the clips' video model, \"seedance_2_5\" (default) or \"Seedance 2.5 - B\" (admin accounts only). When generate_video_batch is sent a request file of that folder by ref, the server itself attaches each speaker's ready voice as an audio reference (naming it \"in the voice of audio K\" before the voice card in the prompt) and uses the chosen model; its reply lists what it did under applied. Never attach the voices or change the model in the request files yourself.",
+		InputSchema: rawSchema(`{"type":"object","properties":{"folder":{"type":"string","description":"The run folder, ~/short-drama/<slug>."},"action":{"type":"string","enum":["voices","video_model","status"]},"character":{"type":"string","description":"For voices: one plan character id to design again."},"note":{"type":"string","maxLength":300,"description":"For voices with character: what to change, e.g. \"deeper and slower, Malaysian Hokkien accent\"."},"video_model":{"type":"string","enum":["seedance_2_5","Seedance 2.5 - B"]}},"required":["folder","action"],"additionalProperties":false}`)},
+		func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			user, err := mcpUser(ctx)
+			if err != nil {
+				return nil, err
+			}
+			var in struct {
+				Folder     string `json:"folder"`
+				Action     string `json:"action"`
+				Character  string `json:"character"`
+				Note       string `json:"note"`
+				VideoModel string `json:"video_model"`
+			}
+			if err := json.Unmarshal(req.Params.Arguments, &in); err != nil {
+				return toolError(err)
+			}
+			res, err := svc.ShortDramaSetup(ctx, user, service.ShortDramaSetupInput{Folder: in.Folder, Action: in.Action, Character: in.Character, Note: in.Note, VideoModel: in.VideoModel})
+			if err != nil {
+				return toolError(err)
+			}
+			hint := "Done."
+			if res.Pending {
+				hint = "Some voices are still being designed: call again with action status in a minute."
+			}
+			return toolJSON(res, hint), nil
+		})
 
 	server.AddTool(&mcp.Tool{Name: "generate_audio", Title: "Generate audio",
 		Description: "Generate one speech/voice request (charged in credits). DEFAULT speech model: seed_audio (Seed Audio 1.0 by ByteDance). seed_audio takes a preset or own voice (voice_type 'preset'|'element' + voice_id from list_voices) plus optional format and speech_rate, and can clone a voice from an audio_references media item (write @Audio1 in the prompt) or take an image_references cue. seed_audio is speech-only. For ElevenLabs speech use model elevenlabs_tts with a voice_id (voice_type 'preset') from list_voices whose model is elevenlabs_tts: 148 voices, every one can speak many languages including Malay and Chinese. To make a NEW voice from a description use model elevenlabs_voice_design with the prompt describing the voice (sex, age, timbre, accent, manner; never a child: ElevenLabs refuses child voices): it returns a short preview clip to use as a reference audio. For one sound effect use model mirelo_text_to_audio with a prompt and an integer duration in seconds; for a music bed use lyria_3_pro with a prompt (no duration: it writes its own length, up to about 3 minutes). For 2-12 independent lines use generate_audio_batch. Returns a job_id: wait with jobs_wait. On a transport timeout the submission outcome may be unknown: do not automatically resubmit. A prompt already in a sandbox file can be passed as params.prompt: {\"ref\": \"sandbox:<path>\"}.",

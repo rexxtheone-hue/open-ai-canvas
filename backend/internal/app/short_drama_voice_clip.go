@@ -47,6 +47,23 @@ func withShortDramaVoices(params map[string]any, state ShortDramaState, clipN in
 	if len(speakers) == 0 {
 		return params
 	}
+	out, _ := attachShortDramaVoices(params, speakers, cards, func(who string) (string, float64, bool) {
+		speaker := shortDramaEntityAt(state.Cast.Entities, "character", who)
+		if speaker == nil {
+			return "", 0, false
+		}
+		voice := shortDramaVoiceOwner(state.Cast.Entities, speaker).Voice
+		if voice == nil || voice.Sample == "" || voice.SampleStatus != "ready" {
+			return "", 0, false
+		}
+		return voice.Sample, voice.SampleSeconds, true
+	})
+	return out
+}
+
+// attachShortDramaVoices 把说话的人的声音样本附成参考音频，提示词里每张声音卡前写明「in the voice of audio K」。
+// 只附提示词里找得到声音卡的人，合计不超过 15 秒；回传新的参数和附上的人（按音频顺序）。
+func attachShortDramaVoices(params map[string]any, speakers []string, cards map[string]string, sample func(who string) (string, float64, bool)) (map[string]any, []string) {
 	prompt := planString(params["prompt"])
 	medias, _ := params["medias"].([]any)
 	audioIndex := 0
@@ -56,17 +73,17 @@ func withShortDramaVoices(params map[string]any, state ShortDramaState, clipN in
 		}
 	}
 	added := []any{}
+	attached := []string{}
 	total := 0.0
 	for _, who := range speakers {
 		card := cards[who]
-		var voice *ShortDramaVoice
-		if speaker := shortDramaEntityAt(state.Cast.Entities, "character", who); speaker != nil {
-			voice = shortDramaVoiceOwner(state.Cast.Entities, speaker).Voice
-		}
-		if card == "" || voice == nil || voice.Sample == "" || voice.SampleStatus != "ready" || !strings.Contains(prompt, card) {
+		if card == "" || !strings.Contains(prompt, card) {
 			continue
 		}
-		seconds := voice.SampleSeconds
+		id, seconds, ok := sample(who)
+		if !ok || id == "" {
+			continue
+		}
 		if seconds <= 0 {
 			seconds = 7
 		}
@@ -76,10 +93,11 @@ func withShortDramaVoices(params map[string]any, state ShortDramaState, clipN in
 		audioIndex++
 		total += seconds
 		prompt = strings.ReplaceAll(prompt, card, fmt.Sprintf("in the voice of audio %d, %s", audioIndex, card))
-		added = append(added, map[string]any{"value": voice.Sample, "role": "audio_references"})
+		added = append(added, map[string]any{"value": id, "role": "audio_references"})
+		attached = append(attached, who)
 	}
 	if len(added) == 0 {
-		return params
+		return params, nil
 	}
 	out := map[string]any{}
 	for key, value := range params {
@@ -87,5 +105,5 @@ func withShortDramaVoices(params map[string]any, state ShortDramaState, clipN in
 	}
 	out["prompt"] = prompt
 	out["medias"] = append(append([]any{}, medias...), added...)
-	return out
+	return out, attached
 }

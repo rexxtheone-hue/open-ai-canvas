@@ -16,3 +16,4 @@ type ShortDramaEpisodeAction = app.ShortDramaEpisodeAction
 type ShortDramaAddEpisodeInput = app.ShortDramaAddEpisodeInput
 type ShortDramaChatInput = app.ShortDramaChatInput
 type ShortDramaEditInput = app.ShortDramaEditInput
+type ShortDramaSetupInput = app.ShortDramaSetupInput
