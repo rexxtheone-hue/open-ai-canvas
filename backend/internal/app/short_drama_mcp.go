@@ -30,6 +30,7 @@ type ShortDramaRunVoice struct {
 	MediaID string  `json:"media_id,omitempty"`
 	Seconds float64 `json:"seconds,omitempty"`
 	Note    string  `json:"note,omitempty"`
+	Source  string  `json:"source,omitempty"` // designed / uploaded
 	Error   string  `json:"error,omitempty"`
 }
 
@@ -40,7 +41,8 @@ type ShortDramaRunSettings struct {
 
 type ShortDramaSetupInput struct {
 	Folder     string
-	Action     string // voices / video_model / status
+	Action     string // voices / voice_upload / video_model / status
+	MediaID    string // voice_upload: the user's own recording (media_upload id or a finished job id)
 	Character  string
 	Note       string
 	VideoModel string
@@ -52,6 +54,7 @@ type ShortDramaSetupVoice struct {
 	Status    string  `json:"status"`
 	MediaID   string  `json:"media_id,omitempty"`
 	Seconds   float64 `json:"seconds,omitempty"`
+	Source    string  `json:"source,omitempty"`
 	ListenURL string  `json:"listen_url,omitempty"`
 	Error     string  `json:"error,omitempty"`
 }
@@ -143,6 +146,17 @@ func (p *shortDramaRunPlan) needsVoice() ([]string, map[string]string) {
 		}
 	}
 	return need, skip
+}
+
+func (p *shortDramaRunPlan) speaks(id string) bool {
+	for _, clip := range p.Clips {
+		for _, line := range clip.Audio {
+			if fmt.Sprint(line.Who) == id {
+				return true
+			}
+		}
+	}
+	return len(p.lines(id)) > 0
 }
 
 func (p *shortDramaRunPlan) lines(id string) []string {
@@ -250,7 +264,7 @@ func (s *Service) ShortDramaSetup(ctx context.Context, user *model.User, input S
 			targets = []string{id}
 		} else {
 			for _, id := range need {
-				if v := settings.Voices[id]; v == nil || v.Status == "failed" {
+				if v := settings.Voices[id]; v == nil || (v.Status == "failed" && v.Source != "uploaded") {
 					targets = append(targets, id)
 				}
 			}
@@ -268,9 +282,36 @@ func (s *Service) ShortDramaSetup(ctx context.Context, user *model.User, input S
 			}
 		}
 		s.waitShortDramaRunVoices(ctx, user, folder, settings, 100*time.Second)
+	case "voice_upload":
+		id := strings.TrimSpace(input.Character)
+		if plan.character(id) == nil || !plan.speaks(id) {
+			return nil, fmt.Errorf("%s 不是 plan.json 里说话的角色", id)
+		}
+		if strings.TrimSpace(input.MediaID) == "" {
+			return nil, errors.New("voice_upload 要给 media_id：用户上传的录音")
+		}
+		resourceID, kind, err := s.workflowMediaResource(ctx, user, strings.TrimSpace(input.MediaID))
+		if err != nil {
+			return nil, err
+		}
+		if kind != "audio" && kind != "video" {
+			return nil, fmt.Errorf("%s 不是录音（%s）", input.MediaID, kind)
+		}
+		url := s.shortDramaResourceURL(user.ID, resourceID)
+		if url == "" {
+			return nil, errors.New("找不到这段录音的网址")
+		}
+		sample, seconds, err := s.shortDramaCutVoiceSample(ctx, user, url)
+		if err != nil {
+			return nil, err
+		}
+		settings.Voices[id] = &ShortDramaRunVoice{Status: "ready", MediaID: sample, Seconds: seconds, Source: "uploaded"}
+		if err := s.writeShortDramaRunSettings(ctx, user, folder, settings); err != nil {
+			return nil, err
+		}
 	case "status", "":
 	default:
-		return nil, errors.New(`action 只能是 "voices"、"video_model" 或 "status"`)
+		return nil, errors.New(`action 只能是 "voices"、"voice_upload"、"video_model" 或 "status"`)
 	}
 	return s.shortDramaSetupResult(user, folder, plan, settings, need, skip), nil
 }
@@ -296,7 +337,7 @@ func (s *Service) startShortDramaRunVoice(ctx context.Context, plan *shortDramaR
 	if err != nil {
 		return &ShortDramaRunVoice{Status: "failed", Note: note, Error: err.Error()}
 	}
-	return &ShortDramaRunVoice{Status: "designing", Task: planString(res["TaskId"]), Note: note}
+	return &ShortDramaRunVoice{Status: "designing", Task: planString(res["TaskId"]), Note: note, Source: "designed"}
 }
 
 // waitShortDramaRunVoices 等设计中的声音做好（最多 limit），剪成约 7 秒的参考音频，存进用户的素材，写回 omnimuse.json。
@@ -361,7 +402,7 @@ func (s *Service) shortDramaSetupResult(user *model.User, folder string, plan *s
 	for _, id := range ids {
 		item := ShortDramaSetupVoice{Character: id, Name: planString(plan.character(id)["name"]), Status: "not made"}
 		if v := settings.Voices[id]; v != nil {
-			item.Status, item.MediaID, item.Seconds, item.Error = v.Status, v.MediaID, v.Seconds, v.Error
+			item.Status, item.MediaID, item.Seconds, item.Error, item.Source = v.Status, v.MediaID, v.Seconds, v.Error, v.Source
 			if v.MediaID != "" {
 				item.ListenURL = s.shortDramaResourceURL(user.ID, v.MediaID)
 			}
