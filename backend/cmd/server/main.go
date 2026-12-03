@@ -249,6 +249,11 @@ func cors() (gin.HandlerFunc, error) {
 		return nil, err
 	}
 	return func(c *gin.Context) {
+		// media_upload 的上传网址由路由自己放行跨域：Claude、ChatGPT 的上传面板在它们的沙箱域名里直接 PUT。
+		if strings.HasPrefix(c.Request.URL.Path, "/api/media-upload/") {
+			c.Next()
+			return
+		}
 		origin := strings.TrimSpace(c.GetHeader("Origin"))
 		if origin != "" && !allowedOriginWithPolicy(c, origin, policy) {
 			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"code": http.StatusForbidden, "data": nil, "msg": "不允许的跨域来源"})
