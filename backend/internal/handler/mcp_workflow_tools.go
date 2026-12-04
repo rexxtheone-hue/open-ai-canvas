@@ -403,7 +403,7 @@ func registerWorkflowTools(server *mcp.Server, svc *service.Service) {
 		})
 
 	server.AddTool(&mcp.Tool{Name: "get_workflow_instructions", Title: "Load a workflow", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
-		Description: "Load 'drama-ads' when the user selected /drama-ads (micro drama ad), 'ugc-video' for /ugc-video, 'marketing-adapt-video' for /marketing-adapt-video, 'short-drama' for /short-drama (a short drama episode from a script or an idea), and 'onetake' for /onetake (a talking-presenter reel from a topic or script). Call with NO argument to list available workflows. Call with a workflow name to load that workflow's full SKILL.md plus the list of files readable via get_workflow_bundle_file.",
+		Description: "Load 'drama-ads' when the user selected /drama-ads (micro drama ad), 'ugc-video' for /ugc-video, 'marketing-adapt-video' for /marketing-adapt-video, 'short-drama' for /short-drama (a short drama episode from a script or an idea), 'onetake' for /onetake (a talking-presenter reel from a topic or script), and 'story-animation' for /story-animation (a faceless what-if short drawn in code). Call with NO argument to list available workflows. Call with a workflow name to load that workflow's full SKILL.md plus the list of files readable via get_workflow_bundle_file.",
 		InputSchema: rawSchema(`{"type":"object","properties":{"workflow":{"type":"string","minLength":1,"description":"Workflow name. Omit to list all available workflows."}}}`)},
 		func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			var in struct {
@@ -533,8 +533,8 @@ func registerWorkflowTools(server *mcp.Server, svc *service.Service) {
 	}
 
 	server.AddTool(&mcp.Tool{Name: "register_result", Title: "Save final film",
-		Description: "Save one verified final video to the user's OmniMuse history: kind short_drama for the final film of a /short-drama episode, kind onetake for the final reel of /onetake. Pass the confirmed final video media_id and, when the run has one, run_id. It links the existing video without copying files, generating or charging credits. Call it once per final video, after media_confirm. Never pass URLs, local paths, job IDs, drafts or takes. On timeout repeat the same inputs.",
-		InputSchema: rawSchema(`{"type":"object","properties":{"kind":{"type":"string","enum":["short_drama","onetake"]},"media_id":{"type":"string","minLength":1,"description":"Confirmed final video media_id."},"run_id":{"type":"string","maxLength":200},"folder_id":{"type":"string","maxLength":200}},"required":["kind","media_id"]}`)},
+		Description: "Save one verified final video to the user's OmniMuse history: kind short_drama for the final film of a /short-drama episode, kind onetake for the final reel of /onetake, kind story_animation for the final video of /story-animation. Pass the confirmed final video media_id and, when the run has one, run_id. It links the existing video without copying files, generating or charging credits. Call it once per final video, after media_confirm. Never pass URLs, local paths, job IDs, drafts or takes. On timeout repeat the same inputs.",
+		InputSchema: rawSchema(`{"type":"object","properties":{"kind":{"type":"string","enum":["short_drama","onetake","story_animation"]},"media_id":{"type":"string","minLength":1,"description":"Confirmed final video media_id."},"run_id":{"type":"string","maxLength":200},"folder_id":{"type":"string","maxLength":200}},"required":["kind","media_id"]}`)},
 		func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			user, err := mcpUser(ctx)
 			if err != nil {

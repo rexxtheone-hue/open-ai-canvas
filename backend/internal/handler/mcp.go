@@ -30,7 +30,8 @@ Micro drama ads: when the user writes /drama-ads (or /microdrama-ads), or asks f
 UGC videos: when the user writes /ugc-video, or asks for a finished UGC video (creator review, product voiceover, unboxing, try-on, tutorial or website tour), call get_workflow_instructions with workflow "ugc-video" and follow it exactly.
 Reference ad adaptation: when the user writes /marketing-adapt-video, or asks to turn a reference video ad into an original ad for their product, call get_workflow_instructions with workflow "marketing-adapt-video" and follow it exactly.
 Short dramas: when the user writes /short-drama, or asks to turn a script or story idea into a short drama episode (cast, scenes, talking clips, one film), call get_workflow_instructions with workflow "short-drama" and follow it exactly.
-Talking-presenter reels: when the user writes /onetake, or asks for a finished reel, Short or TikTok in which one AI presenter talks to camera about a topic or script, call get_workflow_instructions with workflow "onetake" and follow it exactly.`
+Talking-presenter reels: when the user writes /onetake, or asks for a finished reel, Short or TikTok in which one AI presenter talks to camera about a topic or script, call get_workflow_instructions with workflow "onetake" and follow it exactly.
+Story animations: when the user writes /story-animation, or asks for a faceless "what if..." short or a story animation drawn in code, call get_workflow_instructions with workflow "story-animation" and follow it exactly.`
 
 var mcpSchemaCache = mcp.NewSchemaCache()
 

@@ -255,6 +255,7 @@ func registerMCPSkills(server *mcp.Server) {
 var mcpWorkflowPrompts = []mcpSkill{
 	{Name: "short-drama", Title: "Short drama", Summary: "Turn a script or story idea into a short drama episode: cast, voices, scenes, talking clips, one film", Argument: "the script or story idea"},
 	{Name: "onetake", Title: "OneTake presenter reel", Summary: "A finished reel where one AI presenter talks to camera about a topic or script", Argument: "the topic or script"},
+	{Name: "story-animation", Title: "Story animation", Summary: "A faceless what-if short, about 60 seconds, every frame drawn in code, with one voiceover", Argument: "the what-if topic, and optionally a style"},
 	{Name: "drama-ads", Title: "Micro drama ad", Summary: "A short drama ad for your product", Argument: "the product and the story you want"},
 	{Name: "ugc-video", Title: "UGC video", Summary: "A finished UGC video: creator review, voiceover, unboxing, try-on, tutorial or website tour", Argument: "the product and the kind of UGC video"},
 }
