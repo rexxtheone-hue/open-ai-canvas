@@ -235,6 +235,29 @@ func registerMCPSkills(server *mcp.Server) {
 			return &mcp.GetPromptResult{Description: skill.Summary, Messages: []*mcp.PromptMessage{{Role: "user", Content: &mcp.TextContent{Text: mcpSkillPlaybook(skill, brief)}}}}, nil
 		})
 	}
+	for _, wf := range mcpWorkflowPrompts {
+		wf := wf
+		server.AddPrompt(&mcp.Prompt{
+			Name: wf.Name, Title: "OmniMuse: " + wf.Title, Description: wf.Summary,
+			Arguments: []*mcp.PromptArgument{{Name: "brief", Description: wf.Argument}},
+		}, func(_ context.Context, req *mcp.GetPromptRequest) (*mcp.GetPromptResult, error) {
+			text := fmt.Sprintf("Run the OmniMuse /%s workflow. First call get_workflow_instructions with workflow %q and follow it exactly.", wf.Name, wf.Name)
+			if req != nil && req.Params != nil {
+				if brief := strings.TrimSpace(req.Params.Arguments["brief"]); brief != "" {
+					text += "\n\nMy request: " + brief
+				}
+			}
+			return &mcp.GetPromptResult{Description: wf.Summary, Messages: []*mcp.PromptMessage{{Role: "user", Content: &mcp.TextContent{Text: text}}}}, nil
+		})
+	}
+}
+
+var mcpWorkflowPrompts = []mcpSkill{
+	{Name: "short-drama", Title: "Short drama", Summary: "Turn a script or story idea into a short drama episode: cast, voices, scenes, talking clips, one film", Argument: "the script or story idea"},
+	{Name: "onetake", Title: "OneTake presenter reel", Summary: "A finished reel where one AI presenter talks to camera about a topic or script", Argument: "the topic or script"},
+	{Name: "drama-ads", Title: "Micro drama ad", Summary: "A short drama ad for your product", Argument: "the product and the story you want"},
+	{Name: "ugc-video", Title: "UGC video", Summary: "A finished UGC video: creator review, voiceover, unboxing, try-on, tutorial or website tour", Argument: "the product and the kind of UGC video"},
+	{Name: "marketing-adapt-video", Title: "Adapt a reference ad", Summary: "Turn a reference video ad into an original ad for your product", Argument: "the reference ad and your product"},
 }
 
 func firstNonEmptyString(values ...string) string {

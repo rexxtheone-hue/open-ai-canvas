@@ -96,7 +96,7 @@ func TestMCPSkillsAreServedAsToolsAndPrompts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(prompts.Prompts) != len(mcpSkills)+1 {
+	if len(prompts.Prompts) != len(mcpSkills)+len(mcpWorkflowPrompts)+1 {
 		t.Fatalf("prompts = %d, want every workflow plus help", len(prompts.Prompts))
 	}
 	prompt, err := session.GetPrompt(ctx, &mcp.GetPromptParams{Name: "static-ads", Arguments: map[string]string{"brief": "Durian cake, RM39 promo"}})
