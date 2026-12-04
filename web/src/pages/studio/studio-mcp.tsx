@@ -77,8 +77,12 @@ function ExternalButton({ href, children }: { href: string; children: ReactNode 
     );
 }
 
-/** 和后端 mcpskills/ 里的工作流一一对应；提示词让 AI 先取手册、先报价再生成。 */
+/** 和后端 mcpskills/ 及服务器工作流一一对应；提示词让 AI 先取手册、先报价再生成。 */
 const WORKFLOWS = [
+    { name: "short-drama", title: "短剧", text: "把剧本或故事点子拍成一集短剧：角色、声音、场景、说话片段，最后合成一部片", ask: "把我的剧本拍成一集短剧" },
+    { name: "onetake", title: "口播短片", text: "一位 AI 主持人对着镜头讲你的主题或稿子，剪成带标题和画面的成片", ask: "用我的稿子做一条口播短片" },
+    { name: "story-animation", title: "故事动画", text: "不露脸的「如果……会怎样」短片，画面全部用程序画，只有配音要花积分", ask: "做一支故事动画：如果马来西亚所有提款机停摆三天" },
+    { name: "ugc-video", title: "UGC 带货成片", text: "达人测评、开箱、试穿、教程或网站导览的完整成片", ask: "为我的产品做一条 UGC 带货视频" },
     { name: "product-photoshoot", title: "产品图一套", text: "把一张产品照做成棚拍、生活场景、模特、横幅等一整套图", ask: "把我的产品照做成一套电商和广告用的图" },
     { name: "ugc-ad", title: "达人带货视频", text: "真人口吻的测评、开箱、教程、试穿视频，嘴型对上台词", ask: "为我的产品做一条达人口播带货视频" },
     { name: "static-ads", title: "广告图套装", text: "按不同卖点各做一张带标题的广告图，方便测试", ask: "为我的产品做一组 Facebook 广告图，每张一个卖点" },
@@ -108,6 +112,7 @@ export default function StudioMcpPage() {
     const origin = window.location.origin;
     const mcpUrl = `${origin}/mcp`;
     const brand = useAppearanceStore((state) => state.appearance.brandName) || "OmniMuse";
+    const menuPrefix = `/${brand.toLowerCase().replace(/\s+/g, "-")}-`;
     const { hash } = useLocation();
     const navigate = useNavigate();
     const current = (STUDIO_MCP_APPS.find((app) => `#${app.id}` === hash)?.id || "claude") as StudioMcpAppId;
@@ -130,6 +135,7 @@ export default function StudioMcpPage() {
                 </Step>
                 <Step index={3} title="开始创作">
                     <p>新开一个对话，直接说你要什么。试试：「用 {brand} 为我的产品做一条 15 秒的竖屏广告视频。」</p>
+                    <p>要用现成工作流，在输入框打「{menuPrefix.slice(0, 5)}」就会列出全部，例如 {menuPrefix}short-drama。</p>
                 </Step>
                 <p className="studio-mcp-note">在用 Claude Code？在终端运行这一行，然后输入 /mcp 登录：</p>
                 <CopyLine value={`claude mcp add --transport http omnimuse ${mcpUrl}`} />
@@ -226,7 +232,7 @@ export default function StudioMcpPage() {
 
                 <section className="studio-mcp-section">
                     <h2>现成工作流</h2>
-                    <p className="studio-mcp-section-lead">连接后，在对话里输入「/工作流名」或点下面的按钮，AI 会按写好的步骤先问资料、报价，确认后再生成。输入 /help 查看全部。</p>
+                    <p className="studio-mcp-section-lead">连接后点下面的按钮，或在对话里输入指令，AI 会按写好的步骤先问资料、报价，确认后再生成。在 Claude 里，指令名字前面会加上「{menuPrefix.slice(1)}」：打「{menuPrefix.slice(0, 5)}」就能看到全部。</p>
                     <div className="studio-mcp-prompts studio-mcp-workflows">
                         {WORKFLOWS.map((workflow) => {
                             const text = workflowPrompt(workflow, mcpUrl, brand);
@@ -234,7 +240,7 @@ export default function StudioMcpPage() {
                                 <article key={workflow.name} className="studio-mcp-prompt">
                                     <div className="studio-mcp-prompt-heading">
                                         <h3>{workflow.title}</h3>
-                                        <code>/{workflow.name}</code>
+                                        <code>{menuPrefix}{workflow.name}</code>
                                     </div>
                                     <p>{workflow.text}</p>
                                     <div className="studio-mcp-prompt-actions">
