@@ -385,6 +385,7 @@ func (s *Service) waitShortDramaVoices(user model.User, projectID, entityID stri
 						slog.Warn("short drama voice cut failed", "project", projectID, "entity", entityID, "error", err)
 					}
 				}
+				s.deleteElevenLabsVoice(ctx, next.VoiceID)
 				updates[i] = next
 			case status == "fail" || (err != nil && status != "processing"):
 				message := "设计失败"
@@ -422,32 +423,23 @@ func (s *Service) waitShortDramaVoices(user model.User, projectID, entityID stri
 	}
 }
 
-// PickShortDramaVoice 选定一个声音，用它念一段 5–7 秒的台词当参考音频。
+// PickShortDramaVoice 选定一个候选声音，把它的试听剪成约 7 秒当参考音频。
+// 设计出来的声音下载完试听就删掉了（不占槽位），所以不能再用它念台词，只用试听。
 func (s *Service) PickShortDramaVoice(ctx context.Context, user *model.User, item *model.ShortDramaProject, entityID, voiceID string) error {
 	state := readShortDramaState(item)
-	_, lines := shortDramaCharacterVoiceInfo(state, entityID)
-	text := shortDramaVoiceText(lines, 60, 110)
-	if text == "" {
-		return BadAuthRequest("这个角色没有台词")
-	}
-	found := false
+	preview := ""
 	for _, entity := range state.Cast.Entities {
 		if entity.ID == entityID && entity.Voice != nil {
 			for _, candidate := range entity.Voice.Candidates {
 				if candidate.VoiceID == voiceID && candidate.Status == "ready" {
-					found = true
+					preview = candidate.Preview
 				}
 			}
 		}
 	}
-	if !found {
+	if preview == "" {
 		return BadAuthRequest("没有这个声音")
 	}
-	res, err := s.shortDramaMPS(ctx, "TextToSpeechAsync", map[string]any{"Text": text, "VoiceId": voiceID, "ExtParam": `{"engine":"tts-l1"}`})
-	if err != nil {
-		return err
-	}
-	task := planString(res["TaskId"])
 	s.updateShortDramaCast(item.ID, user.ID, func(state *ShortDramaState, _ *model.ShortDramaProject) {
 		for i := range state.Cast.Entities {
 			if state.Cast.Entities[i].ID == entityID && state.Cast.Entities[i].Voice != nil {
@@ -459,53 +451,22 @@ func (s *Service) PickShortDramaVoice(ctx context.Context, user *model.User, ite
 	go func(user model.User) {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 		defer cancel()
-		resource, seconds, message := "", 0.0, ""
-		for ctx.Err() == nil {
-			time.Sleep(4 * time.Second)
-			out, err := s.shortDramaMPS(ctx, "DescribeTextToSpeechAsyncTask", map[string]any{"TaskId": task})
-			status := ""
-			if out != nil {
-				status = planString(out["Status"])
-			}
-			if status == "processing" || (out != nil && fmt.Sprint(out["ErrorCode"]) == "100") {
-				continue
-			}
-			if status == "success" && planString(out["AudioUrl"]) != "" {
-				if saved, err := s.ImportResourceURL(user.ID, planString(out["AudioUrl"]), "", 0, 0, 0); err == nil {
-					resource = saved.ID
-					var ext struct {
-						Duration float64 `json:"duration"`
-					}
-					_ = json.Unmarshal([]byte(planString(out["ExtInfo"])), &ext)
-					seconds = ext.Duration
-				} else {
-					message = err.Error()
-				}
-			} else if err != nil {
-				message = err.Error()
-			} else {
-				message = "声音样本没有做好"
-			}
-			break
-		}
-		if resource == "" && message == "" {
-			message = "声音样本做太久了"
-		}
+		resource, seconds, err := s.shortDramaCutVoiceSample(ctx, &user, s.shortDramaResourceURL(user.ID, preview))
 		s.updateShortDramaCast(item.ID, user.ID, func(state *ShortDramaState, _ *model.ShortDramaProject) {
 			for i := range state.Cast.Entities {
 				voice := state.Cast.Entities[i].Voice
 				if state.Cast.Entities[i].ID != entityID || voice == nil || voice.Picked != voiceID {
 					continue
 				}
-				if resource != "" {
+				if err == nil {
 					voice.SampleStatus, voice.Sample, voice.SampleSeconds = "ready", resource, seconds
 				} else {
-					voice.SampleStatus, voice.Error = "failed", message
+					voice.SampleStatus, voice.Error = "failed", err.Error()
 				}
 			}
 		})
-		if message != "" {
-			slog.Warn("short drama voice sample failed", "project", item.ID, "entity", entityID, "error", message)
+		if err != nil {
+			slog.Warn("short drama voice sample failed", "project", item.ID, "entity", entityID, "error", err)
 		}
 	}(*user)
 	return nil

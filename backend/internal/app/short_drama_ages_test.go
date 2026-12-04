@@ -237,8 +237,8 @@ func TestClaudeAgentEffort(t *testing.T) {
 func TestElevenLabsVoicesToDelete(t *testing.T) {
 	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
 	voices := []any{
-		map[string]any{"VoiceId": "old-design", "Category": "design", "CreatedAt": "2026-12-01T17:00:00.123+08:00"},
-		map[string]any{"VoiceId": "new-design", "Category": "design", "CreatedAt": "2026-12-01T19:30:00+08:00"},
+		map[string]any{"VoiceId": "old-design", "Category": "design", "CreatedAt": "2026-12-01T19:50:00.123+08:00"},
+		map[string]any{"VoiceId": "new-design", "Category": "design", "CreatedAt": "2026-12-01T19:57:00+08:00"},
 		map[string]any{"VoiceId": "system", "Category": "system", "CreatedAt": "2025-01-01T00:00:00Z"},
 		map[string]any{"VoiceId": "bad-date", "Category": "design", "CreatedAt": "yesterday"},
 	}

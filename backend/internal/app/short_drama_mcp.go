@@ -357,6 +357,7 @@ func (s *Service) waitShortDramaRunVoices(ctx context.Context, user *model.User,
 			switch {
 			case status == "success" && planString(res["AudioUrl"]) != "":
 				sample, seconds, err := s.shortDramaCutVoiceSample(ctx, user, planString(res["AudioUrl"]))
+				s.deleteElevenLabsVoice(ctx, planString(res["VoiceId"]))
 				if err != nil {
 					voice.Status, voice.Error = "failed", err.Error()
 				} else {
@@ -425,7 +426,7 @@ func runVoiceOrder(values []string, target string) int {
 }
 
 var (
-	shortDramaRunArgsRef = regexp.MustCompile(`^sandbox:((?:~|/home/user)/short-drama/[^/#]+)/args/([A-Za-z0-9_.-]+)\.json#/requests$`)
+	shortDramaRunArgsRef  = regexp.MustCompile(`^sandbox:((?:~|/home/user)/short-drama/[^/#]+)/args/([A-Za-z0-9_.-]+)\.json#/requests$`)
 	shortDramaRunClipSlot = regexp.MustCompile(`^clips\.(\d+)\.`)
 )
 

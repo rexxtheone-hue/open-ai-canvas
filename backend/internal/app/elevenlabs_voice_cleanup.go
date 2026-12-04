@@ -7,11 +7,24 @@ import (
 )
 
 // ElevenLabs（腾讯云 MPS）设计出来的声音每个占一个槽位，一个账号只有 10 个免费，超过要每个 US$1.05 买。
-// 我们用的都是设计当下的试听或剪好的参考声音，声音本身之后用不到，所以定期删掉设计超过 2 小时的。
+// 我们用的都是设计当下的试听或剪好的参考声音，声音本身之后用不到：短剧下载完试听就立刻删，
+// 这里每 5 分钟再把漏掉的（例如插件设计的）超过 5 分钟的删掉。
 const (
-	elevenLabsVoiceCleanupEvery = 30 * time.Minute
-	elevenLabsVoiceKeepFor      = 2 * time.Hour
+	elevenLabsVoiceCleanupEvery = 5 * time.Minute
+	elevenLabsVoiceKeepFor      = 5 * time.Minute
 )
+
+// deleteElevenLabsVoice 下载完试听后马上删掉设计出来的声音，不占槽位；删不掉就留给定期清理。
+func (s *Service) deleteElevenLabsVoice(ctx context.Context, voiceID string) {
+	if voiceID == "" {
+		return
+	}
+	callCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	if _, err := s.shortDramaMPS(callCtx, "DeleteVoice", map[string]any{"VoiceId": voiceID, "ExtParam": `{"engine":"tts-l1"}`}); err != nil {
+		slog.Warn("elevenlabs voice delete failed", "voice", voiceID, "error", err)
+	}
+}
 
 func (s *Service) startElevenLabsVoiceCleanup(ctx context.Context) {
 	s.runWorkerLoop(func(ctx context.Context) {
@@ -49,7 +62,7 @@ func (s *Service) cleanupElevenLabsVoices(ctx context.Context) {
 	}
 }
 
-// elevenLabsVoicesToDelete 只挑设计出来的声音（Category design），而且建立超过 2 小时；系统内建的声音不动。
+// elevenLabsVoicesToDelete 只挑设计出来的声音（Category design），而且建立超过 5 分钟；系统内建的声音不动。
 func elevenLabsVoicesToDelete(voices []any, now time.Time) []string {
 	out := []string{}
 	for _, raw := range voices {
