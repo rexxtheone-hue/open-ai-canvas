@@ -257,7 +257,6 @@ var mcpWorkflowPrompts = []mcpSkill{
 	{Name: "onetake", Title: "OneTake presenter reel", Summary: "A finished reel where one AI presenter talks to camera about a topic or script", Argument: "the topic or script"},
 	{Name: "drama-ads", Title: "Micro drama ad", Summary: "A short drama ad for your product", Argument: "the product and the story you want"},
 	{Name: "ugc-video", Title: "UGC video", Summary: "A finished UGC video: creator review, voiceover, unboxing, try-on, tutorial or website tour", Argument: "the product and the kind of UGC video"},
-	{Name: "marketing-adapt-video", Title: "Adapt a reference ad", Summary: "Turn a reference video ad into an original ad for your product", Argument: "the reference ad and your product"},
 }
 
 func firstNonEmptyString(values ...string) string {
