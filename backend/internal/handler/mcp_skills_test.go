@@ -124,19 +124,19 @@ func TestMCPSkillsAreServedAsToolsAndPrompts(t *testing.T) {
 			t.Fatalf("ugc-ad playbook must list its formulas")
 		}
 	}
-	for _, typed := range []string{"/omnimuse-onetake", "omnimuse-story-animation"} {
+	for _, typed := range []string{"/omnimuse-promo-reel", "omnimuse-story-animation"} {
 		routed, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "get_skill", Arguments: map[string]any{"name": typed}})
 		if err != nil || routed.IsError || !strings.Contains(routed.Content[0].(*mcp.TextContent).Text, "call get_workflow_instructions with workflow") {
 			t.Fatalf("get_skill %s = %+v err=%v", typed, routed, err)
 		}
 	}
-	// promo-reel 只给管理员：没有管理员身份时 get_skill 不能导去这个工作流。
-	if hidden, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "get_skill", Arguments: map[string]any{"name": "/omnimuse-promo-reel"}}); err == nil && !hidden.IsError {
-		t.Fatalf("non-admin reached promo-reel: %+v", hidden)
+	// onetake 只给管理员：没有管理员身份时 get_skill 不能导去这个工作流。
+	if hidden, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "get_skill", Arguments: map[string]any{"name": "/omnimuse-onetake"}}); err == nil && !hidden.IsError {
+		t.Fatalf("non-admin reached onetake: %+v", hidden)
 	}
 	admin := context.WithValue(ctx, mcpUserKey{}, &model.User{ID: "admin", Role: model.UserRoleAdmin})
-	if !mcpWorkflowAllowed(admin, "promo-reel") || mcpWorkflowAllowed(context.WithValue(ctx, mcpUserKey{}, &model.User{ID: "u", Role: model.UserRoleUser}), "promo-reel") {
-		t.Fatal("promo-reel must be allowed for admins only")
+	if !mcpWorkflowAllowed(admin, "onetake") || mcpWorkflowAllowed(context.WithValue(ctx, mcpUserKey{}, &model.User{ID: "u", Role: model.UserRoleUser}), "onetake") || !mcpWorkflowAllowed(context.WithValue(ctx, mcpUserKey{}, &model.User{ID: "u", Role: model.UserRoleUser}), "promo-reel") {
+		t.Fatal("onetake must be allowed for admins only, promo-reel for everyone")
 	}
 	formula, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "get_skill", Arguments: map[string]any{"name": "ugc-ad", "reference": "creator"}})
 	if err != nil || formula.IsError || !strings.Contains(formula.Content[0].(*mcp.TextContent).Text, "Creator") {
