@@ -11,10 +11,22 @@ import (
 	"strings"
 	"time"
 
+	"yingce/backend/internal/model"
 	"yingce/backend/internal/service"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
+
+// promo-reel、video-montage 是我们自己用的工作流，只给管理员。
+var mcpAdminOnlyWorkflows = map[string]bool{"promo-reel": true, "video-montage": true}
+
+func mcpWorkflowAllowed(ctx context.Context, name string) bool {
+	if !mcpAdminOnlyWorkflows[strings.TrimSpace(name)] {
+		return true
+	}
+	user, err := mcpUser(ctx)
+	return err == nil && user.Role == model.UserRoleAdmin
+}
 
 func mcpBaseURL(ctx context.Context) string {
 	base, _ := ctx.Value(mcpBaseKey{}).(string)
@@ -411,11 +423,20 @@ func registerWorkflowTools(server *mcp.Server, svc *service.Service) {
 			}
 			_ = json.Unmarshal(req.Params.Arguments, &in)
 			if strings.TrimSpace(in.Workflow) == "" {
-				list, err := svc.ListWorkflows()
+				all, err := svc.ListWorkflows()
 				if err != nil {
 					return toolError(err)
 				}
+				list := all[:0]
+				for _, wf := range all {
+					if mcpWorkflowAllowed(ctx, wf.Name) {
+						list = append(list, wf)
+					}
+				}
 				return toolJSON(map[string]any{"workflows": list}, ""), nil
+			}
+			if !mcpWorkflowAllowed(ctx, in.Workflow) {
+				return toolError(fmt.Errorf("没有这个工作流：%s", strings.TrimSpace(in.Workflow)))
 			}
 			res, err := svc.WorkflowInstructions(strings.TrimSpace(in.Workflow))
 			if err != nil {
@@ -437,6 +458,9 @@ func registerWorkflowTools(server *mcp.Server, svc *service.Service) {
 			}
 			if err := json.Unmarshal(req.Params.Arguments, &in); err != nil {
 				return toolError(err)
+			}
+			if !mcpWorkflowAllowed(ctx, in.Workflow) {
+				return toolError(fmt.Errorf("没有这个工作流：%s", strings.TrimSpace(in.Workflow)))
 			}
 			res, err := svc.WorkflowBundleFile(in.Workflow, in.Path, in.IncludeContents)
 			if err != nil {
