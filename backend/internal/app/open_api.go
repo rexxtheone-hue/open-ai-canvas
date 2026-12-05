@@ -654,7 +654,7 @@ func (s *Service) QuoteOpenAPIGeneration(ctx context.Context, user *model.User, 
 		return nil, err
 	}
 	count := clampCount(req.Count)
-	return map[string]any{"model": m.ID, "modelName": m.Name, "creditsEach": microcreditsToCredits(quote.AmountMicrocredits), "count": count, "credits": microcreditsToCredits(quote.AmountMicrocredits) * float64(count), "estimated": quote.Estimated}, nil
+	return map[string]any{"model": m.ID, "modelName": m.Name, "creditsEach": microcreditsToCredits(quote.AmountMicrocredits), "count": count, "credits": microcreditsToCredits(quote.AmountMicrocredits) * float64(count), "estimated": quote.Estimated, "billingMode": quote.BillingMode}, nil
 }
 
 func clampCount(count int) int {

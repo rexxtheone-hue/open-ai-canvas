@@ -8,6 +8,7 @@ import (
 	"math"
 	"strings"
 	"time"
+	"unicode"
 
 	"yingce/backend/internal/model"
 )
@@ -82,9 +83,6 @@ func dramaRoleRequest(style, role string, seconds float64, resolution string) (s
 
 func (s *Service) quoteWorkflowParams(ctx context.Context, user *model.User, kind string, params map[string]any) (float64, string, error) {
 	modelName := paramString(params, "model")
-	if kind == "audio" {
-		return 0, "这个音频模型本站还没有接入", nil
-	}
 	clean := map[string]any{}
 	for key, value := range params {
 		if key != "medias" {
@@ -101,10 +99,46 @@ func (s *Service) quoteWorkflowParams(ctx context.Context, user *model.User, kin
 	req.Operation = ""
 	quote, err := s.QuoteOpenAPIGeneration(ctx, user, req)
 	if err != nil {
+		if kind == "audio" {
+			return 0, "这个音频模型本站暂时报不出价", nil
+		}
 		return 0, "", fmt.Errorf("%s：%w", modelName, err)
 	}
 	each, _ := quote["creditsEach"].(float64)
+	if kind == "audio" && quote["billingMode"] == "per_second" {
+		each *= estimatedAudioSeconds(params, req.Prompt)
+	}
 	return each, "", nil
+}
+
+// estimatedAudioSeconds 是按秒计费的音频在生成前的估计长度：有 duration 用 duration，
+// 否则按稿子字数算（中文每秒 4.8 字、英文每秒 2.5 词），再按 speech_rate 调整。结算按实际长度。
+func estimatedAudioSeconds(params map[string]any, text string) float64 {
+	if seconds := paramNumber(params["duration"]); seconds > 0 {
+		return math.Ceil(seconds)
+	}
+	han, words, inWord := 0, 0, false
+	for _, r := range text {
+		switch {
+		case unicode.Is(unicode.Han, r):
+			han++
+			inWord = false
+		case unicode.IsLetter(r) || unicode.IsDigit(r):
+			if !inWord {
+				words++
+			}
+			inWord = true
+		default:
+			inWord = false
+		}
+	}
+	seconds := float64(han)/4.8 + float64(words)/2.5
+	if rate, ok := params["speech_rate"]; ok {
+		if speed := (paramNumber(rate) + 100) / 100; speed > 0 {
+			seconds /= speed
+		}
+	}
+	return math.Max(1, math.Ceil(seconds))
 }
 
 // EstimateWorkflowCost 是 estimate_image_cost / estimate_video_cost / estimate_audio_cost：一项请求的报价，不生成任何东西。

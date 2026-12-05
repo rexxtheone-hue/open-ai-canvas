@@ -534,8 +534,12 @@ func registerWorkflowTools(server *mcp.Server, svc *service.Service) {
 
 	for _, kind := range []string{"image", "video", "audio"} {
 		kind := kind
+		description := fmt.Sprintf("Estimate the credit cost of one %s generation request. Takes the same `params` object as generate_%s_batch items: `params.model` is required. Submits no job; a `get_cost` flag and a `run_id` in params are accepted and change nothing. `params` may also be {\"ref\": \"sandbox:<path>#<pointer>\"} naming one request's params in a sandbox JSON file. Returns credits (credits_each × count); a model this site cannot price yet returns unavailable.", kind, kind)
+		if kind == "audio" {
+			description += " Speech priced per second is estimated from the text in params.prompt (or params.duration when given); the final charge follows the actual audio length."
+		}
 		server.AddTool(&mcp.Tool{Name: "estimate_" + kind + "_cost", Title: "Estimate " + kind + " cost", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
-			Description: fmt.Sprintf("Estimate the credit cost of one %s generation request. Takes the same `params` object as generate_%s_batch items: `params.model` is required. Submits no job; a `get_cost` flag and a `run_id` in params are accepted and change nothing. `params` may also be {\"ref\": \"sandbox:<path>#<pointer>\"} naming one request's params in a sandbox JSON file. Returns credits (credits_each × count); a model this site cannot price yet returns unavailable.", kind, kind),
+			Description: description,
 			InputSchema: rawSchema(`{"type":"object","properties":{"params":{"type":"object","additionalProperties":{},"description":"The request's params, as the generate tool takes them."}},"required":["params"]}`)},
 			func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 				user, err := mcpUser(ctx)
