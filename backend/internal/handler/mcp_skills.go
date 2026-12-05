@@ -199,12 +199,16 @@ func registerMCPSkills(server *mcp.Server) {
 			return mcpText(mcpSkills, mcpSkillMenu()+"\n\nCall get_skill with a name to get its step-by-step playbook before starting."), nil, nil
 		})
 	mcp.AddTool(server, &mcp.Tool{Name: "get_skill", Title: "Get workflow playbook", Description: "Get the step-by-step playbook for an OmniMuse workflow. Always call this when the user writes /<name> (for example \"run /ugc-ad\") or their request matches a workflow from list_skills, then follow the playbook exactly, including showing the price before generating.", Annotations: readOnly},
-		func(_ context.Context, _ *mcp.CallToolRequest, in mcpSkillInput) (*mcp.CallToolResult, any, error) {
+		func(ctx context.Context, _ *mcp.CallToolRequest, in mcpSkillInput) (*mcp.CallToolResult, any, error) {
 			name := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(in.Name), "/")))
 			if name == "help" || name == "" {
 				return mcpText(mcpSkills, mcpSkillMenu()), nil, nil
 			}
-			if wf, ok := findMCPWorkflowPrompt(name); ok {
+			wf, ok := findMCPWorkflowPrompt(name)
+			if adminName := strings.TrimPrefix(strings.TrimPrefix(name, "omnimuse:"), "omnimuse-"); !ok && mcpAdminOnlyWorkflows[adminName] && mcpWorkflowAllowed(ctx, adminName) {
+				wf, ok = mcpSkill{Name: adminName}, true
+			}
+			if ok {
 				text := fmt.Sprintf("/%s is a workflow: call get_workflow_instructions with workflow %q now and follow it exactly.", wf.Name, wf.Name)
 				if brief := strings.TrimSpace(in.Brief); brief != "" {
 					text += "\n\nThe user's request: " + brief
