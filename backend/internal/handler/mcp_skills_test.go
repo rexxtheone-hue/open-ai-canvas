@@ -122,6 +122,12 @@ func TestMCPSkillsAreServedAsToolsAndPrompts(t *testing.T) {
 			t.Fatalf("ugc-ad playbook must list its formulas")
 		}
 	}
+	for _, typed := range []string{"/omnimuse-onetake", "omnimuse-story-animation"} {
+		routed, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "get_skill", Arguments: map[string]any{"name": typed}})
+		if err != nil || routed.IsError || !strings.Contains(routed.Content[0].(*mcp.TextContent).Text, "call get_workflow_instructions with workflow") {
+			t.Fatalf("get_skill %s = %+v err=%v", typed, routed, err)
+		}
+	}
 	formula, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "get_skill", Arguments: map[string]any{"name": "ugc-ad", "reference": "creator"}})
 	if err != nil || formula.IsError || !strings.Contains(formula.Content[0].(*mcp.TextContent).Text, "Creator") {
 		t.Fatalf("formula = %+v err=%v", formula, err)

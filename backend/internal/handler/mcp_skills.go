@@ -135,7 +135,7 @@ func parseMCPSkill(text string) (mcpSkill, error) {
 
 func findMCPSkill(name string) (mcpSkill, bool) {
 	name = strings.ToLower(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(name), "/")))
-	name = strings.TrimPrefix(name, "omnimuse:")
+	name = strings.TrimPrefix(strings.TrimPrefix(name, "omnimuse:"), "omnimuse-")
 	for _, skill := range mcpSkills {
 		if skill.Name == name {
 			return skill, true
@@ -204,6 +204,13 @@ func registerMCPSkills(server *mcp.Server) {
 			if name == "help" || name == "" {
 				return mcpText(mcpSkills, mcpSkillMenu()), nil, nil
 			}
+			if wf, ok := findMCPWorkflowPrompt(name); ok {
+				text := fmt.Sprintf("/%s is a workflow: call get_workflow_instructions with workflow %q now and follow it exactly.", wf.Name, wf.Name)
+				if brief := strings.TrimSpace(in.Brief); brief != "" {
+					text += "\n\nThe user's request: " + brief
+				}
+				return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text}}}, nil, nil
+			}
 			skill, ok := findMCPSkill(name)
 			if !ok {
 				return nil, nil, fmt.Errorf("no workflow named %q. %s", in.Name, mcpSkillMenu())
@@ -250,6 +257,20 @@ func registerMCPSkills(server *mcp.Server) {
 			return &mcp.GetPromptResult{Description: wf.Summary, Messages: []*mcp.PromptMessage{{Role: "user", Content: &mcp.TextContent{Text: text}}}}, nil
 		})
 	}
+}
+
+func findMCPWorkflowPrompt(name string) (mcpSkill, bool) {
+	name = strings.ToLower(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(name), "/")))
+	name = strings.TrimPrefix(strings.TrimPrefix(name, "omnimuse:"), "omnimuse-")
+	if name == "marketing-adapt-video" {
+		return mcpSkill{Name: name}, true
+	}
+	for _, wf := range mcpWorkflowPrompts {
+		if wf.Name == name {
+			return wf, true
+		}
+	}
+	return mcpSkill{}, false
 }
 
 var mcpWorkflowPrompts = []mcpSkill{
