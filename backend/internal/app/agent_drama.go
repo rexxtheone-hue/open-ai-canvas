@@ -89,7 +89,8 @@ func (s *Service) quoteWorkflowParams(ctx context.Context, user *model.User, kin
 			clean[key] = value
 		}
 	}
-	if _, ok := clean["prompt"].(string); !ok {
+	// 按秒计费的配音要按稿子算长度，所以音频保留稿子（含沙盒引用）；图片、视频报价用不到提示词。
+	if _, ok := clean["prompt"].(string); !ok && !(kind == "audio" && clean["prompt"] != nil) {
 		clean["prompt"] = "quote"
 	}
 	req, _, err := s.workflowRequest(ctx, user, kind, clean)
