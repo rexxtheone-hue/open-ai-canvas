@@ -403,7 +403,7 @@ func registerWorkflowTools(server *mcp.Server, svc *service.Service) {
 		})
 
 	server.AddTool(&mcp.Tool{Name: "get_workflow_instructions", Title: "Load a workflow", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
-		Description: "Load 'drama-ads' when the user selected /drama-ads (micro drama ad), 'ugc-video' for /ugc-video, 'marketing-adapt-video' for /marketing-adapt-video, 'short-drama' for /short-drama (a short drama episode from a script or an idea), 'onetake' for /onetake (a talking-presenter reel from a topic or script), and 'story-animation' for /story-animation (a faceless what-if short drawn in code). Call with NO argument to list available workflows. Call with a workflow name to load that workflow's full SKILL.md plus the list of files readable via get_workflow_bundle_file.",
+		Description: "Load 'drama-ads' when the user selected /drama-ads (micro drama ad), 'ugc-video' for /ugc-video, 'short-drama' for /short-drama (a short drama episode from a script or an idea), 'onetake' for /onetake (a talking-presenter reel from a topic or script), and 'story-animation' for /story-animation (a faceless what-if short drawn in code). Call with NO argument to list available workflows. Call with a workflow name to load that workflow's full SKILL.md plus the list of files readable via get_workflow_bundle_file.",
 		InputSchema: rawSchema(`{"type":"object","properties":{"workflow":{"type":"string","minLength":1,"description":"Workflow name. Omit to list all available workflows."}}}`)},
 		func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			var in struct {

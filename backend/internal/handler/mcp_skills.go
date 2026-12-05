@@ -262,9 +262,6 @@ func registerMCPSkills(server *mcp.Server) {
 func findMCPWorkflowPrompt(name string) (mcpSkill, bool) {
 	name = strings.ToLower(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(name), "/")))
 	name = strings.TrimPrefix(strings.TrimPrefix(name, "omnimuse:"), "omnimuse-")
-	if name == "marketing-adapt-video" {
-		return mcpSkill{Name: name}, true
-	}
 	for _, wf := range mcpWorkflowPrompts {
 		if wf.Name == name {
 			return wf, true
