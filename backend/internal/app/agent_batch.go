@@ -223,6 +223,11 @@ func (s *Service) workflowRequest(ctx context.Context, user *model.User, kind st
 		if mediaKind == "" {
 			mediaKind = resourceKind
 		}
+		if mode == "video_extension" && mediaKind == "video" {
+			if resourceID, err = s.videoExtensionTail(ctx, user, resourceID); err != nil {
+				return req, nil, err
+			}
+		}
 		frameRole := ""
 		switch role {
 		case "start_image":

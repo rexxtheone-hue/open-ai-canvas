@@ -1,10 +1,15 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log/slog"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -168,4 +173,74 @@ func (s *Service) releaseShortDramaLinks(user *model.User, item *model.ShortDram
 			slog.Info("short drama links sent", "project", projectID, "episode", n, "count", len(sent))
 		}(n, *user, item.ID)
 	}
+}
+
+// 延续接段只送上一段的最后几秒当参考影片：参考影片的秒数也计费，接画面只要看结尾的站位、光线和动作。
+const videoExtensionTailSeconds = 4
+
+var videoExtensionTails sync.Map
+
+// videoExtensionTail 把参考影片剪成最后 4 秒存成新素材；原片不长于 5 秒就照用原片。
+func (s *Service) videoExtensionTail(ctx context.Context, user *model.User, resourceID string) (string, error) {
+	key := user.ID + ":" + resourceID
+	if cached, ok := videoExtensionTails.Load(key); ok {
+		return cached.(string), nil
+	}
+	stream, err := s.OpenResourceRange(user.ID, resourceID, "")
+	if err != nil {
+		return "", err
+	}
+	defer stream.Body.Close()
+	source := stream.Resource
+	if source.DurationMs > 0 && source.DurationMs <= (videoExtensionTailSeconds+1)*1000 {
+		return resourceID, nil
+	}
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		return "", fmt.Errorf("剪接段参考影片需要 ffmpeg")
+	}
+	dir, err := os.MkdirTemp("", "drama-tail-*")
+	if err != nil {
+		return "", err
+	}
+	defer os.RemoveAll(dir)
+	in, out := filepath.Join(dir, "in.mp4"), filepath.Join(dir, "tail.mp4")
+	file, err := os.Create(in)
+	if err != nil {
+		return "", err
+	}
+	_, err = io.Copy(file, stream.Body)
+	if closeErr := file.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return "", err
+	}
+	cutCtx, cancel := context.WithTimeout(ctx, 90*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(cutCtx, "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+		"-sseof", fmt.Sprintf("-%d", videoExtensionTailSeconds), "-i", in,
+		"-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", out)
+	if output, err := cmd.CombinedOutput(); err != nil {
+		return "", fmt.Errorf("剪不出上一段的结尾：%s", firstRunes(strings.TrimSpace(string(output)), 300))
+	}
+	data, err := os.ReadFile(out)
+	if err != nil {
+		return "", err
+	}
+	size := int64(len(data))
+	day, err := s.reserveUserUploadQuota(user.ID, size)
+	if err != nil {
+		return "", err
+	}
+	tail, stored, err := s.storeResource(user.ID, "video", fmt.Sprintf("tail-%s.mp4", resourceID), "video/mp4", size, source.Width, source.Height, videoExtensionTailSeconds*1000, bytes.NewReader(data), nil, false)
+	if err != nil || !stored {
+		s.releaseUserUploadQuota(user.ID, day, size)
+	} else {
+		s.commitUserUploadQuota(user.ID, size)
+	}
+	if err != nil {
+		return "", err
+	}
+	videoExtensionTails.Store(key, tail.ID)
+	return tail.ID, nil
 }
