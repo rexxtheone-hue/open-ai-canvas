@@ -109,3 +109,38 @@ func TestTack2aiImageParsesURLAndBase64(t *testing.T) {
 		t.Fatal("错误响应必须失败")
 	}
 }
+
+func TestTack2aiImageAsyncTaskPollsAndReadsArtifacts(t *testing.T) {
+	adapter := officialPackageAdapter(t, "tack2ai-video.yingce-plugin", "tack2ai-image")
+	created, err := adapter.ParseCreate(context.Background(), []byte(`{"id":"task_abc","object":"task","model":"seedream-5.5","status":"queued"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if created.TaskID != "task_abc" || created.Status != StatusPending || created.Result != nil {
+		t.Fatalf("created = %#v", created)
+	}
+	pollAdapter := adapter.(interface {
+		BuildPoll(context.Context, PollContext) (RequestSpec, error)
+		ParsePoll(context.Context, PollContext, []byte) (PollResult, error)
+		BuildResult(context.Context, PollContext) (RequestSpec, error)
+	})
+	pc := PollContext{TaskID: "task_abc", Model: "seedream-5.5"}
+	poll, err := pollAdapter.BuildPoll(context.Background(), pc)
+	if err != nil || poll.Method != "GET" || poll.Path != "/v1/tasks/task_abc" {
+		t.Fatalf("poll = %#v err = %v", poll, err)
+	}
+	for raw, want := range map[string]Status{`{"id":"task_abc","status":"unknown"}`: StatusProcessing, `{"id":"task_abc","status":"processing"}`: StatusProcessing, `{"id":"task_abc","status":"succeeded"}`: StatusSucceeded, `{"id":"task_abc","status":"failed","fail_reason":"bad"}`: StatusFailed} {
+		state, err := pollAdapter.ParsePoll(context.Background(), pc, []byte(raw))
+		if err != nil || state.Status != want {
+			t.Fatalf("%s => %#v err=%v", raw, state, err)
+		}
+	}
+	result, err := pollAdapter.BuildResult(context.Background(), pc)
+	if err != nil || result.Path != "/v1/tasks/task_abc/artifacts" {
+		t.Fatalf("result = %#v err = %v", result, err)
+	}
+	artifacts, err := pollAdapter.ParsePoll(context.Background(), pc, []byte(`{"object":"list","artifacts":[{"id":"a1","type":"image","mime_type":"image/png","content_url":"https://ai.tack2ai.cn/v1/files/a1/content"}]}`))
+	if err != nil || artifacts.Status != StatusSucceeded || artifacts.Result == nil || len(artifacts.Result.Images) != 1 || artifacts.Result.Images[0].URL != "https://ai.tack2ai.cn/v1/files/a1/content" {
+		t.Fatalf("artifacts = %#v err = %v", artifacts, err)
+	}
+}

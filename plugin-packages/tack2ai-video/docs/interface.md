@@ -1086,73 +1086,214 @@
           }
         },
         "response": {
+          "taskId": {
+            "$coalesce": [
+              {
+                "$omitEmpty": {
+                  "$ref": "response.id"
+                }
+              },
+              {
+                "$omitEmpty": {
+                  "$ref": "response.task_id"
+                }
+              },
+              {
+                "$ref": "taskId"
+              }
+            ]
+          },
           "status": {
-            "$if": {
-              "condition": {
-                "$gt": [
-                  {
-                    "$len": {
+            "$switch": {
+              "cases": [
+                {
+                  "when": {
+                    "$or": [
+                      {
+                        "$gt": [
+                          {
+                            "$len": {
+                              "$coalesce": [
+                                {
+                                  "$ref": "response.data"
+                                },
+                                []
+                              ]
+                            }
+                          },
+                          0
+                        ]
+                      },
+                      {
+                        "$gt": [
+                          {
+                            "$len": {
+                              "$coalesce": [
+                                {
+                                  "$ref": "response.artifacts"
+                                },
+                                []
+                              ]
+                            }
+                          },
+                          0
+                        ]
+                      }
+                    ]
+                  },
+                  "then": "succeeded"
+                },
+                {
+                  "when": {
+                    "$in": [
+                      {
+                        "$lower": {
+                          "$trim": {
+                            "$toString": {
+                              "$coalesce": [
+                                {
+                                  "$ref": "response.status"
+                                },
+                                ""
+                              ]
+                            }
+                          }
+                        }
+                      },
+                      [
+                        "",
+                        "unknown"
+                      ]
+                    ]
+                  },
+                  "then": "processing"
+                }
+              ],
+              "default": {
+                "$lower": {
+                  "$trim": {
+                    "$toString": {
                       "$coalesce": [
                         {
-                          "$ref": "response.data"
+                          "$ref": "response.status"
                         },
-                        []
+                        ""
                       ]
                     }
-                  },
-                  0
-                ]
-              },
-              "then": "succeeded",
-              "else": "failed"
-            }
-          },
-          "images": {
-            "$map": {
-              "from": {
-                "$coalesce": [
-                  {
-                    "$ref": "response.data"
-                  },
-                  []
-                ]
-              },
-              "as": "item",
-              "in": {
-                "url": {
-                  "$omitEmpty": {
-                    "$ref": "item.url"
-                  }
-                },
-                "dataUrl": {
-                  "$if": {
-                    "condition": {
-                      "$ref": "item.b64_json"
-                    },
-                    "then": {
-                      "$concat": [
-                        "data:image/png;base64,",
-                        {
-                          "$ref": "item.b64_json"
-                        }
-                      ]
-                    },
-                    "else": null
                   }
                 }
               }
             }
           },
-          "resultEphemeral": true,
+          "message": {
+            "$coalesce": [
+              {
+                "$omitEmpty": {
+                  "$ref": "response.fail_reason"
+                }
+              },
+              {
+                "$omitEmpty": {
+                  "$ref": "response.error.message"
+                }
+              },
+              {
+                "$omitEmpty": {
+                  "$ref": "response.error.code"
+                }
+              },
+              {
+                "$ref": "response.message"
+              }
+            ]
+          },
+          "images": {
+            "$concatArrays": [
+              {
+                "$map": {
+                  "from": {
+                    "$coalesce": [
+                      {
+                        "$ref": "response.data"
+                      },
+                      []
+                    ]
+                  },
+                  "as": "item",
+                  "in": {
+                    "url": {
+                      "$omitEmpty": {
+                        "$ref": "item.url"
+                      }
+                    },
+                    "dataUrl": {
+                      "$if": {
+                        "condition": {
+                          "$ref": "item.b64_json"
+                        },
+                        "then": {
+                          "$concat": [
+                            "data:image/png;base64,",
+                            {
+                              "$ref": "item.b64_json"
+                            }
+                          ]
+                        },
+                        "else": null
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "$map": {
+                  "from": {
+                    "$coalesce": [
+                      {
+                        "$ref": "response.artifacts"
+                      },
+                      []
+                    ]
+                  },
+                  "as": "item",
+                  "in": {
+                    "url": {
+                      "$coalesce": [
+                        {
+                          "$omitEmpty": {
+                            "$ref": "item.content_url"
+                          }
+                        },
+                        {
+                          "$ref": "item.url"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          },
           "errorPaths": [
-            "error.code",
-            "code"
+            "error.code"
           ],
           "messagePaths": [
             "error.message",
-            "message",
-            "msg"
-          ]
+            "fail_reason",
+            "message"
+          ],
+          "resultEphemeral": true,
+          "resultJson": true
+        },
+        "poll": {
+          "method": "GET",
+          "path": "/v1/tasks/{{taskId}}",
+          "originPath": true
+        },
+        "result": {
+          "method": "GET",
+          "path": "/v1/tasks/{{taskId}}/artifacts",
+          "originPath": true
         }
       }
     ]
