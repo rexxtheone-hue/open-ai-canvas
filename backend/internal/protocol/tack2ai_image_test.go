@@ -1,0 +1,111 @@
+package protocol
+
+import (
+	"context"
+	"testing"
+)
+
+func TestTack2aiImageTextToImage(t *testing.T) {
+	adapter := officialPackageAdapter(t, "tack2ai-video.yingce-plugin", "tack2ai-image")
+	if !adapter.Metadata().RequiresPublicMediaURLs {
+		t.Fatal("tack2ai 图片参考图只收公网网址")
+	}
+	create, err := adapter.BuildCreate(context.Background(), RequestContext{Request: GenerationRequest{
+		Model: "seedream-5.5", Prompt: "a cat", AspectRatio: "9:16", Resolution: "2k",
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if create.Method != "POST" || create.Path != "/v1/images/generations" || !create.OriginPath || create.Headers["X-TD-Contract"] != "td.image.v1" {
+		t.Fatalf("create = %#v", create)
+	}
+	body := manifestTestBody(t, create)
+	if body["model"] != "seedream-5.5" || body["prompt"] != "a cat" || body["size"] != "2K" || body["aspect_ratio"] != "9:16" || body["response_format"] != "url" || body["n"] != float64(1) {
+		t.Fatalf("body = %#v", body)
+	}
+	for _, absent := range []string{"image", "thinking_level"} {
+		if _, ok := body[absent]; ok {
+			t.Fatalf("body = %#v, 不应发送 %s", body, absent)
+		}
+	}
+}
+
+func TestTack2aiImageEditsWithReferences(t *testing.T) {
+	adapter := officialPackageAdapter(t, "tack2ai-video.yingce-plugin", "tack2ai-image")
+	create, err := adapter.BuildCreate(context.Background(), RequestContext{Request: GenerationRequest{
+		Capability: CapabilityImage, Model: "banana-2.1", Prompt: "p", AspectRatio: "4:5", Resolution: "4k",
+		ImageParameters: map[string]any{"thinkingLevel": "high"},
+		Images: []MediaReference{
+			{URL: "https://cdn.example/b.png", Order: 2},
+			{URL: "https://cdn.example/a.png", Order: 1},
+		},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if create.Path != "/v1/images/edits" {
+		t.Fatalf("path = %s", create.Path)
+	}
+	body := manifestTestBody(t, create)
+	images, _ := body["image"].([]any)
+	if len(images) != 2 || images[0] != "https://cdn.example/a.png" || images[1] != "https://cdn.example/b.png" {
+		t.Fatalf("image = %#v", body["image"])
+	}
+	if body["size"] != "4K" || body["aspect_ratio"] != "4:5" || body["response_format"] != "b64_json" || body["thinking_level"] != "high" {
+		t.Fatalf("body = %#v", body)
+	}
+}
+
+func TestTack2aiImageDefaultsAndLimits(t *testing.T) {
+	adapter := officialPackageAdapter(t, "tack2ai-video.yingce-plugin", "tack2ai-image")
+	create, err := adapter.BuildCreate(context.Background(), RequestContext{Request: GenerationRequest{Model: "seedream-5-pro", Prompt: "p"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := manifestTestBody(t, create)
+	if body["size"] != "1K" {
+		t.Fatalf("size = %#v", body["size"])
+	}
+	if _, ok := body["aspect_ratio"]; ok {
+		t.Fatalf("空比例不应发送 aspect_ratio: %#v", body)
+	}
+
+	rejects := []GenerationRequest{
+		{Model: "seedream-5.5", Prompt: "p", Resolution: "4k"},
+		{Model: "seedream-5-pro", Prompt: "p", AspectRatio: "4:5"},
+		{Model: "seedream-5.5", Prompt: "p", Images: make([]MediaReference, 9)},
+		{Model: "banana-2.1", Prompt: "p", Images: make([]MediaReference, 15)},
+	}
+	for i := range rejects[2].Images {
+		rejects[2].Images[i] = MediaReference{URL: "https://cdn.example/x.png"}
+	}
+	for i := range rejects[3].Images {
+		rejects[3].Images[i] = MediaReference{URL: "https://cdn.example/x.png"}
+	}
+	for _, request := range rejects {
+		if _, err := adapter.BuildCreate(context.Background(), RequestContext{Request: request}); err == nil {
+			t.Fatalf("应拒绝 %s res=%s ratio=%s images=%d", request.Model, request.Resolution, request.AspectRatio, len(request.Images))
+		}
+	}
+}
+
+func TestTack2aiImageParsesURLAndBase64(t *testing.T) {
+	adapter := officialPackageAdapter(t, "tack2ai-video.yingce-plugin", "tack2ai-image")
+	result, err := adapter.ParseCreate(context.Background(), []byte(`{"created":1,"data":[{"url":"https://img.example/x.png","revised_prompt":"r"}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Result == nil || len(result.Result.Images) != 1 || result.Result.Images[0].URL != "https://img.example/x.png" {
+		t.Fatalf("result = %#v", result.Result)
+	}
+	inline, err := adapter.ParseCreate(context.Background(), []byte(`{"created":1,"data":[{"b64_json":"aW1n"}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if inline.Result == nil || len(inline.Result.Images) != 1 || inline.Result.Images[0].DataURL != "data:image/png;base64,aW1n" {
+		t.Fatalf("inline = %#v", inline.Result)
+	}
+	if rejected, err := adapter.ParseCreate(context.Background(), []byte(`{"error":{"code":"model_not_found","message":"no"}}`)); err == nil && rejected.Status != StatusFailed {
+		t.Fatal("错误响应必须失败")
+	}
+}

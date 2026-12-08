@@ -1,4 +1,4 @@
-# tack2ai 视频
+# tack2ai 视频与图片
 
 调用源点动力 tack2ai 网关 TD 公共视频协议的插件：`POST /v1/videos`（请求头 `X-TD-Contract: td.video.v1`），轮询 `GET /v1/videos/{id}`，完成后从 `GET /v1/videos/{id}/content` 下载视频（可能 302 到临时对象存储地址）。
 
@@ -8,5 +8,12 @@
 - 时长 4–30 秒；比例 16:9 / 1:1 / 21:9 / 3:4 / 4:3 / 9:16；清晰度 480p / 720p / 1080p / 4k。
 - 素材必须是公网网址；参考视频、参考音频单段 2–30 秒，累计不超过 30 秒。
 - 提交不是幂等的：每次提交都会新建任务并计费。
+
+## 图片（provider `tack2ai-image`）
+
+- 同步接口：不带参考图走 `POST /v1/images/generations`，带参考图走 `POST /v1/images/edits`（`image` 为公网网址数组），请求头 `X-TD-Contract: td.image.v1`。
+- `seedream-5.5`：1K/2K，8 种比例，最多 8 张参考图，提示词 ≤4000 字，返回 url。
+- `seedream-5-pro`：1K/2K，8 种比例，最多 10 张参考图，返回 url。
+- `banana-2.1`：1K/2K/4K，14 种比例，最多 14 张参考图，返回 b64_json，可选 `thinking_level` minimal/medium/high。
 
 完整接口见 [docs/interface.md](docs/interface.md)。

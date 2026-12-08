@@ -37,6 +37,20 @@
 
 `GET /v1/videos/{task_id}/content`，可能 302 到临时对象存储地址；跟随跳转时不要把 Authorization 转发给存储域名。
 
+## 图片生成（td.image.v1）
+
+同步接口，请求头 `Authorization: Bearer <API Key>`、`X-TD-Contract: td.image.v1`。不带参考图 `POST /v1/images/generations`；带参考图 `POST /v1/images/edits`，`image` 为公网图片网址数组。
+
+请求体：`{"model": "seedream-5.5", "prompt": "...", "size": "2K", "aspect_ratio": "9:16", "n": 1, "response_format": "url", "image": ["https://..."]}`
+
+| 模型 | size | aspect_ratio | 参考图上限 | response_format | 其他 |
+|---|---|---|---|---|---|
+| seedream-5.5 | 1K / 2K | 16:9、1:1、21:9、2:3、3:2、3:4、4:3、9:16 | 8 | url | 提示词 ≤4000 字 |
+| seedream-5-pro | 1K / 2K | 同上 | 10 | url | 提示词 ≤30000 字 |
+| banana-2.1 | 1K / 2K / 4K | 16:9、1:1、1:4、1:8、21:9、2:3、3:2、3:4、4:1、4:3、4:5、5:4、8:1、9:16 | 14 | b64_json | thinking_level：high / medium / minimal（默认 medium） |
+
+响应：`{"created": 1732780800, "data": [{"url": "...", "b64_json": "...", "revised_prompt": "..."}]}`
+
 <!-- YINGCE_MANIFEST_CONTRACT_START -->
 ## Manifest 完整接口定义
 
@@ -46,10 +60,10 @@
 {
   "apiVersion": "yingce.plugin/v2",
   "id": "tack2ai-video",
-  "name": "tack2ai 视频（TD 协议）",
-  "version": "1.0.1",
+  "name": "tack2ai 视频与图片（TD 协议）",
+  "version": "1.1.0",
   "author": "Rexx",
-  "description": "源点动力 tack2ai 网关的 TD 公共视频协议插件（POST /v1/videos + X-TD-Contract: td.video.v1，异步轮询，结果从 /v1/videos/{id}/content 下载），适配 seedance-2.5 OR-s、seedance-2.5 stable 等 Seedance 2.5 模型。",
+  "description": "源点动力 tack2ai 网关的 TD 公共视频协议插件（POST /v1/videos + X-TD-Contract: td.video.v1，异步轮询，结果从 /v1/videos/{id}/content 下载），适配 seedance-2.5 OR-s、seedance-2.5 stable 等 Seedance 2.5 模型；另含 TD 图片协议（POST /v1/images/generations 或 /v1/images/edits + X-TD-Contract: td.image.v1，同步返回），适配 seedream-5.5、seedream-5-pro、banana-2.1。",
   "permissions": [
     "generation.run",
     "media.read"
@@ -500,6 +514,645 @@
             "error.message"
           ],
           "resultEphemeral": true
+        }
+      },
+      {
+        "id": "tack2ai-image",
+        "label": "tack2ai 图片（TD 协议）",
+        "capabilities": [
+          "image"
+        ],
+        "scopes": [
+          "admin.system-channel",
+          "user.custom-channel",
+          "canvas",
+          "creation",
+          "agent"
+        ],
+        "baseUrl": "https://ai.tack2ai.cn",
+        "auth": {
+          "type": "bearer",
+          "field": "apiKey"
+        },
+        "requiresPublicMediaUrls": true,
+        "imageParameters": [
+          {
+            "name": "size",
+            "label": "画幅比例",
+            "type": "string",
+            "binding": "aspectRatio",
+            "encoding": "ratio",
+            "values": [
+              "16:9",
+              "1:1",
+              "1:4",
+              "1:8",
+              "21:9",
+              "2:3",
+              "3:2",
+              "3:4",
+              "4:1",
+              "4:3",
+              "4:5",
+              "5:4",
+              "8:1",
+              "9:16"
+            ],
+            "default": "1:1",
+            "pricing": true
+          },
+          {
+            "name": "imageResolution",
+            "label": "分辨率",
+            "type": "string",
+            "binding": "resolution",
+            "values": [
+              "1k",
+              "2k",
+              "4k"
+            ],
+            "default": "1k",
+            "pricing": true
+          },
+          {
+            "name": "count",
+            "label": "生成数量",
+            "type": "integer",
+            "binding": "imageCount",
+            "min": 1,
+            "max": 1,
+            "step": 1,
+            "default": 1
+          },
+          {
+            "name": "thinkingLevel",
+            "label": "思考强度",
+            "type": "string",
+            "binding": "providerOptions.tack2ai-image.thinking_level",
+            "values": [
+              "minimal",
+              "medium",
+              "high"
+            ],
+            "default": "medium",
+            "models": [
+              "banana-2.1"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "model",
+            "type": "string",
+            "required": true,
+            "mapping": "model",
+            "description": "tack2ai 图片模型 ID：seedream-5.5、seedream-5-pro、banana-2.1。"
+          },
+          {
+            "name": "prompt",
+            "type": "string",
+            "required": true,
+            "mapping": "prompt",
+            "description": "图片提示词。seedream-5.5 最多 4000 字，其余最多 30000 字。"
+          },
+          {
+            "name": "images",
+            "type": "media[]",
+            "required": false,
+            "mapping": "image",
+            "description": "参考图（公网网址），有参考图时走 /v1/images/edits。seedream-5.5 最多 8 张，seedream-5-pro 10 张，banana-2.1 14 张。"
+          },
+          {
+            "name": "aspectRatio",
+            "type": "string",
+            "required": false,
+            "mapping": "aspect_ratio",
+            "description": "画幅比例。"
+          },
+          {
+            "name": "resolution",
+            "type": "string",
+            "required": false,
+            "mapping": "size",
+            "description": "1k / 2k / 4k（4k 仅 banana-2.1），转大写发送。"
+          },
+          {
+            "name": "providerOptions",
+            "type": "object",
+            "required": false,
+            "mapping": "thinking_level",
+            "description": "tack2ai-image.thinking_level：banana-2.1 的思考强度 minimal / medium / high。"
+          }
+        ],
+        "validations": [
+          {
+            "assert": {
+              "$or": [
+                {
+                  "$eq": [
+                    {
+                      "$trim": {
+                        "$coalesce": [
+                          {
+                            "$ref": "request.aspectRatio"
+                          },
+                          ""
+                        ]
+                      }
+                    },
+                    ""
+                  ]
+                },
+                {
+                  "$in": [
+                    {
+                      "$trim": {
+                        "$coalesce": [
+                          {
+                            "$ref": "request.aspectRatio"
+                          },
+                          ""
+                        ]
+                      }
+                    },
+                    {
+                      "$if": {
+                        "condition": {
+                          "$eq": [
+                            {
+                              "$lower": {
+                                "$trim": {
+                                  "$coalesce": [
+                                    {
+                                      "$ref": "request.model"
+                                    },
+                                    ""
+                                  ]
+                                }
+                              }
+                            },
+                            "banana-2.1"
+                          ]
+                        },
+                        "then": [
+                          "16:9",
+                          "1:1",
+                          "1:4",
+                          "1:8",
+                          "21:9",
+                          "2:3",
+                          "3:2",
+                          "3:4",
+                          "4:1",
+                          "4:3",
+                          "4:5",
+                          "5:4",
+                          "8:1",
+                          "9:16"
+                        ],
+                        "else": [
+                          "16:9",
+                          "1:1",
+                          "21:9",
+                          "2:3",
+                          "3:2",
+                          "3:4",
+                          "4:3",
+                          "9:16"
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "message": "该模型不支持这个画幅比例"
+          },
+          {
+            "assert": {
+              "$or": [
+                {
+                  "$eq": [
+                    {
+                      "$lower": {
+                        "$trim": {
+                          "$coalesce": [
+                            {
+                              "$ref": "request.model"
+                            },
+                            ""
+                          ]
+                        }
+                      }
+                    },
+                    "banana-2.1"
+                  ]
+                },
+                {
+                  "$in": [
+                    {
+                      "$lower": {
+                        "$trim": {
+                          "$coalesce": [
+                            {
+                              "$omitEmpty": {
+                                "$ref": "request.resolution"
+                              }
+                            },
+                            {
+                              "$omitEmpty": {
+                                "$ref": "request.quality"
+                              }
+                            },
+                            "1k"
+                          ]
+                        }
+                      }
+                    },
+                    [
+                      "1k",
+                      "2k"
+                    ]
+                  ]
+                }
+              ]
+            },
+            "message": "Seedream 只支持 1K、2K"
+          },
+          {
+            "assert": {
+              "$in": [
+                {
+                  "$lower": {
+                    "$trim": {
+                      "$coalesce": [
+                        {
+                          "$omitEmpty": {
+                            "$ref": "request.resolution"
+                          }
+                        },
+                        {
+                          "$omitEmpty": {
+                            "$ref": "request.quality"
+                          }
+                        },
+                        "1k"
+                      ]
+                    }
+                  }
+                },
+                [
+                  "1k",
+                  "2k",
+                  "4k"
+                ]
+              ]
+            },
+            "message": "分辨率只支持 1K、2K、4K"
+          },
+          {
+            "assert": {
+              "$lte": [
+                {
+                  "$len": {
+                    "$coalesce": [
+                      {
+                        "$ref": "request.images"
+                      },
+                      []
+                    ]
+                  }
+                },
+                {
+                  "$switch": {
+                    "cases": [
+                      {
+                        "when": {
+                          "$eq": [
+                            {
+                              "$lower": {
+                                "$trim": {
+                                  "$coalesce": [
+                                    {
+                                      "$ref": "request.model"
+                                    },
+                                    ""
+                                  ]
+                                }
+                              }
+                            },
+                            "banana-2.1"
+                          ]
+                        },
+                        "then": 14
+                      },
+                      {
+                        "when": {
+                          "$eq": [
+                            {
+                              "$lower": {
+                                "$trim": {
+                                  "$coalesce": [
+                                    {
+                                      "$ref": "request.model"
+                                    },
+                                    ""
+                                  ]
+                                }
+                              }
+                            },
+                            "seedream-5-pro"
+                          ]
+                        },
+                        "then": 10
+                      }
+                    ],
+                    "default": 8
+                  }
+                }
+              ]
+            },
+            "message": "参考图数量超过该模型上限（seedream-5.5 8 张、seedream-5-pro 10 张、banana-2.1 14 张）"
+          },
+          {
+            "assert": {
+              "$or": [
+                {
+                  "$ne": [
+                    {
+                      "$lower": {
+                        "$trim": {
+                          "$coalesce": [
+                            {
+                              "$ref": "request.model"
+                            },
+                            ""
+                          ]
+                        }
+                      }
+                    },
+                    "seedream-5.5"
+                  ]
+                },
+                {
+                  "$lte": [
+                    {
+                      "$len": {
+                        "$coalesce": [
+                          {
+                            "$ref": "request.prompt"
+                          },
+                          ""
+                        ]
+                      }
+                    },
+                    4000
+                  ]
+                }
+              ]
+            },
+            "message": "seedream-5.5 提示词最多 4000 字"
+          }
+        ],
+        "create": {
+          "method": "POST",
+          "path": "/v1/images/generations",
+          "pathTemplate": {
+            "$if": {
+              "condition": {
+                "$gt": [
+                  {
+                    "$len": {
+                      "$coalesce": [
+                        {
+                          "$ref": "request.images"
+                        },
+                        []
+                      ]
+                    }
+                  },
+                  0
+                ]
+              },
+              "then": "/v1/images/edits",
+              "else": "/v1/images/generations"
+            }
+          },
+          "originPath": true,
+          "contentType": "application/json",
+          "headers": {
+            "X-TD-Contract": "td.image.v1"
+          },
+          "body": {
+            "model": {
+              "$ref": "request.model"
+            },
+            "prompt": {
+              "$ref": "request.prompt"
+            },
+            "image": {
+              "$omitEmpty": {
+                "$map": {
+                  "from": {
+                    "$sortByOrder": {
+                      "$coalesce": [
+                        {
+                          "$ref": "request.images"
+                        },
+                        []
+                      ]
+                    }
+                  },
+                  "as": "media",
+                  "in": {
+                    "$coalesce": [
+                      {
+                        "$omitEmpty": {
+                          "$ref": "media.url"
+                        }
+                      },
+                      {
+                        "$ref": "media.value"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "size": {
+              "$upper": {
+                "$lower": {
+                  "$trim": {
+                    "$coalesce": [
+                      {
+                        "$omitEmpty": {
+                          "$ref": "request.resolution"
+                        }
+                      },
+                      {
+                        "$omitEmpty": {
+                          "$ref": "request.quality"
+                        }
+                      },
+                      "1k"
+                    ]
+                  }
+                }
+              }
+            },
+            "aspect_ratio": {
+              "$omitEmpty": {
+                "$if": {
+                  "condition": {
+                    "$eq": [
+                      {
+                        "$trim": {
+                          "$coalesce": [
+                            {
+                              "$ref": "request.aspectRatio"
+                            },
+                            ""
+                          ]
+                        }
+                      },
+                      ""
+                    ]
+                  },
+                  "then": null,
+                  "else": {
+                    "$trim": {
+                      "$coalesce": [
+                        {
+                          "$ref": "request.aspectRatio"
+                        },
+                        ""
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            "n": 1,
+            "response_format": {
+              "$if": {
+                "condition": {
+                  "$eq": [
+                    {
+                      "$lower": {
+                        "$trim": {
+                          "$coalesce": [
+                            {
+                              "$ref": "request.model"
+                            },
+                            ""
+                          ]
+                        }
+                      }
+                    },
+                    "banana-2.1"
+                  ]
+                },
+                "then": "b64_json",
+                "else": "url"
+              }
+            },
+            "thinking_level": {
+              "$omitEmpty": {
+                "$if": {
+                  "condition": {
+                    "$eq": [
+                      {
+                        "$lower": {
+                          "$trim": {
+                            "$coalesce": [
+                              {
+                                "$ref": "request.model"
+                              },
+                              ""
+                            ]
+                          }
+                        }
+                      },
+                      "banana-2.1"
+                    ]
+                  },
+                  "then": {
+                    "$ref": "request.providerOptions.tack2ai-image.thinking_level"
+                  },
+                  "else": null
+                }
+              }
+            }
+          }
+        },
+        "response": {
+          "status": {
+            "$if": {
+              "condition": {
+                "$gt": [
+                  {
+                    "$len": {
+                      "$coalesce": [
+                        {
+                          "$ref": "response.data"
+                        },
+                        []
+                      ]
+                    }
+                  },
+                  0
+                ]
+              },
+              "then": "succeeded",
+              "else": "failed"
+            }
+          },
+          "images": {
+            "$map": {
+              "from": {
+                "$coalesce": [
+                  {
+                    "$ref": "response.data"
+                  },
+                  []
+                ]
+              },
+              "as": "item",
+              "in": {
+                "url": {
+                  "$omitEmpty": {
+                    "$ref": "item.url"
+                  }
+                },
+                "dataUrl": {
+                  "$if": {
+                    "condition": {
+                      "$ref": "item.b64_json"
+                    },
+                    "then": {
+                      "$concat": [
+                        "data:image/png;base64,",
+                        {
+                          "$ref": "item.b64_json"
+                        }
+                      ]
+                    },
+                    "else": null
+                  }
+                }
+              }
+            }
+          },
+          "resultEphemeral": true,
+          "errorPaths": [
+            "error.code",
+            "code"
+          ],
+          "messagePaths": [
+            "error.message",
+            "message",
+            "msg"
+          ]
         }
       }
     ]
