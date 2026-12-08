@@ -207,9 +207,20 @@ func (s *Service) materializeTaskMedia(ctx context.Context, task *model.Task, co
 					return nil, &mediaRecoveryError{stage: "download", cause: err}
 				}
 				item.TempName, item.MIMEType, err = s.downloadTaskMedia(ctx, config, item.Reference.URL, checkpoint.Mode)
+				refreshed := false
+				if err != nil {
+					// 结果地址可能是上游刚完成时还没就绪、或已过期的临时地址：向上游的结果端点重取一次再下载。
+					if fresh := s.refreshProtocolMediaURL(ctx, task, config, index); fresh != "" && fresh != item.Reference.URL {
+						refreshed = true
+						item.Reference.URL = fresh
+						item.TempName, item.MIMEType, err = s.downloadTaskMedia(ctx, config, item.Reference.URL, checkpoint.Mode)
+					}
+				}
 				if err != nil {
 					_ = s.log(task.UserID, task.ID, "error", "下载结果失败原因", redactDiagnosticText(err.Error(), 300))
-					return nil, &mediaRecoveryError{stage: "download", retryable: retryableMediaRecovery(err), cause: err}
+					var upstream providerHTTPError
+					retryable := retryableMediaRecovery(err) || refreshed && errors.As(err, &upstream) && upstream.StatusCode == 404
+					return nil, &mediaRecoveryError{stage: "download", retryable: retryable, cause: err}
 				}
 				path = s.mediaTempPath(item.TempName)
 				if err := s.saveMediaCheckpoint(task, checkpoint, "download"); err != nil {
@@ -255,6 +266,49 @@ func (s *Service) materializeTaskMedia(ctx context.Context, task *model.Task, co
 }
 
 var errMediaRecoveryBusy = errors.New("作品保存并发已满")
+
+// refreshProtocolMediaURL 只读调用声明式插件的 JSON 结果端点（不会新建任务），取第 index 个结果的最新地址。
+func (s *Service) refreshProtocolMediaURL(ctx context.Context, task *model.Task, config providerConfig, index int) string {
+	taskID := strings.TrimSpace(task.ProviderRequestID)
+	if taskID == "" {
+		return ""
+	}
+	adapter, ok := declarativeProtocolAdapterForContext(ctx, config.InterfaceType)
+	if !ok {
+		return ""
+	}
+	resultAdapter, ok := adapter.(protocol.ResultAdapter)
+	capability, hasCapability := adapter.(protocol.ResultCapability)
+	jsonResult, isJSON := adapter.(protocol.ResultJSONCapability)
+	if !ok || !hasCapability || !capability.ResultAvailable() || !isJSON || !jsonResult.ResultIsJSON() {
+		return ""
+	}
+	resolved, err := s.resolveProviderConfig(config)
+	if err != nil {
+		return ""
+	}
+	pollContext := protocol.PollContext{BaseURL: resolved.BaseURL, Model: resolved.Model, TaskID: taskID}
+	spec, err := resultAdapter.BuildResult(ctx, pollContext)
+	if err != nil {
+		return ""
+	}
+	body, err := executeProtocolRequest(withProviderRequestKind(ctx, "poll"), resolved, spec)
+	if err != nil {
+		return ""
+	}
+	state, err := adapter.ParsePoll(ctx, pollContext, body)
+	if err != nil || state.Result == nil {
+		return ""
+	}
+	references := state.Result.Images
+	if len(references) == 0 {
+		references = append(state.Result.Videos, state.Result.Audios...)
+	}
+	if index < 0 || index >= len(references) {
+		return ""
+	}
+	return strings.TrimSpace(references[index].URL)
+}
 
 func retryableMediaRecovery(err error) bool {
 	if retryableProtocolMediaDownload(err) || errors.Is(err, context.DeadlineExceeded) {
