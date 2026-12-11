@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, AudioLines, Check, Mic, Pause, Pencil, Play, Plus, Search, Sparkles, Trash2, Upload, Wand2 } from "./studio-icons";
 
 import { AppModal } from "@/components/ui/product/app-modal/app-modal";
-import { audioVoiceOptionsForConfig, isDoubaoAudioConfig } from "@/lib/audio-generation";
+import { audioVoiceOptionsForConfig, isDoubaoAudioConfig, isElevenLabsAudioConfig, normalizeAudioVoiceForConfig } from "@/lib/audio-generation";
 import type { CreationAttachment } from "@/pages/create/creation-assets";
 import { resolveResourceUrl, resourceIdFromStorageKey } from "@/services/api/resources";
 import { listStudioWorks } from "@/services/api/studio";
@@ -35,23 +35,69 @@ export function studioCloneVoiceModel(config: AiConfig) {
     return selectableModelsByCapability(config, "audio").find((model) => isDoubaoAudioConfig({ ...config, model, audioModel: model })) || "";
 }
 
-type SystemVoice = { key: string; model: string; modelLabel: string; value: string; label: string; language: string; scene: string; gender: "female" | "male" | "" };
+type VoiceOption = { value: string; label: string; language?: string; scene?: string; description?: string; preview?: string };
+type SystemVoice = { key: string; model: string; modelLabel: string; value: string; label: string; language: string; scene: string; gender: "female" | "male" | ""; description: string; preview: string };
 
-/** 系统音色：每种配音接口取第一个可用模型，列出它的音色。 */
-export function studioSystemVoices(config: AiConfig): SystemVoice[] {
+function voiceGender(option: VoiceOption): SystemVoice["gender"] {
+    const text = `${option.value} ${option.label}`;
+    if (/_female_|female|（女/i.test(text)) return "female";
+    if (/_male_|（男/i.test(text)) return "male";
+    return "";
+}
+
+/** 系统音色：给了模型就只列这个模型的音色；否则每种配音接口取第一个可用模型。 */
+export function studioSystemVoices(config: AiConfig, onlyModel = ""): SystemVoice[] {
     const seenFamily = new Set<string>();
     const voices: SystemVoice[] = [];
-    for (const model of selectableModelsByCapability(config, "audio")) {
+    for (const model of onlyModel ? [onlyModel] : selectableModelsByCapability(config, "audio")) {
         const modelConfig = { ...config, model, audioModel: model };
-        const family = isDoubaoAudioConfig(modelConfig) ? "doubao" : "openai";
+        const family = isDoubaoAudioConfig(modelConfig) ? "doubao" : isElevenLabsAudioConfig(modelConfig) ? "elevenlabs" : "openai";
         if (seenFamily.has(family)) continue;
         seenFamily.add(family);
-        for (const option of audioVoiceOptionsForConfig(modelConfig) as Array<{ value: string; label: string; language?: string; scene?: string }>) {
-            const gender = /_female_|female/i.test(option.value) ? "female" : /_male_/i.test(option.value) ? "male" : "";
-            voices.push({ key: `${model}|${option.value}`, model, modelLabel: modelDisplayName(config, model), value: option.value, label: option.label, language: option.language || "", scene: option.scene || "", gender });
+        for (const option of audioVoiceOptionsForConfig(modelConfig) as VoiceOption[]) {
+            voices.push({ key: `${model}|${option.value}`, model, modelLabel: modelDisplayName(config, model), value: option.value, label: option.label, language: option.language || "", scene: option.scene || "", gender: voiceGender(option), description: option.description || "", preview: option.preview || "" });
         }
     }
     return voices;
+}
+
+/** 试听：同一时间只播放一段。 */
+function useVoicePreview() {
+    const { message } = App.useApp();
+    const [playing, setPlaying] = useState("");
+    const audioRef = useRef<HTMLAudioElement | null>(null);
+    useEffect(() => () => audioRef.current?.pause(), []);
+    const stop = () => {
+        audioRef.current?.pause();
+        setPlaying("");
+    };
+    const toggle = (id: string, src: string) => {
+        if (playing === id) return stop();
+        audioRef.current?.pause();
+        const audio = new Audio(src);
+        audio.onended = () => setPlaying("");
+        audioRef.current = audio;
+        void audio.play().then(() => setPlaying(id)).catch(() => message.error("无法播放这段声音"));
+    };
+    return { playing, toggle, stop };
+}
+
+/** 配音页的音色卡片：显示当前音色，可以试听，点开弹窗换音色。 */
+export function StudioVoiceCard({ config, onOpen }: { config: AiConfig; onOpen: () => void }) {
+    const { playing, toggle } = useVoicePreview();
+    const value = normalizeAudioVoiceForConfig(config, config.audioVoice);
+    const option = (audioVoiceOptionsForConfig(config) as VoiceOption[]).find((item) => item.value === value);
+    const label = option?.label || value || "不指定音色";
+    const preview = option?.preview || "";
+    return (
+        <div className="studio-voice-card">
+            {preview ? <PlayButton src={preview} playing={playing === value} onToggle={() => toggle(value, preview)} /> : <span className="studio-voice-avatar" data-gender={option ? voiceGender(option) : ""}>{label.slice(0, 1)}</span>}
+            <button type="button" className="studio-voice-card-main" aria-label="选择音色" onClick={onOpen}>
+                <span className="studio-voice-name"><b>{label}</b>{option?.description ? <small>{option.description}</small> : null}</span>
+                <span className="studio-voice-card-action">更换</span>
+            </button>
+        </div>
+    );
 }
 
 function formatDuration(ms?: number) {
@@ -242,10 +288,10 @@ export function StudioCreateVoiceModal({ open, onClose, onCreated }: CreateProps
     );
 }
 
-type LibraryProps = { open: boolean; onClose: () => void; config: AiConfig; onPick: (pick: StudioVoicePick) => void };
+type LibraryProps = { open: boolean; onClose: () => void; config: AiConfig; onPick: (pick: StudioVoicePick) => void; model?: string; currentVoice?: string; initialTab?: "mine" | "system" };
 
 /** 声音库：我的声音（录音、上传）和系统音色，可以试听、改名、删除、使用。 */
-export function StudioVoiceLibraryModal({ open, onClose, config, onPick }: LibraryProps) {
+export function StudioVoiceLibraryModal({ open, onClose, config, onPick, model = "", currentVoice = "", initialTab = "mine" }: LibraryProps) {
     const { message, modal } = App.useApp();
     const refresh = useVoicesChanged();
     const [tab, setTab] = useState<"mine" | "system">("mine");
@@ -255,43 +301,27 @@ export function StudioVoiceLibraryModal({ open, onClose, config, onPick }: Libra
     const [language, setLanguage] = useState("");
     const [gender, setGender] = useState("");
     const [scene, setScene] = useState("");
-    const [playing, setPlaying] = useState("");
     const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
     const [createOpen, setCreateOpen] = useState(false);
-    const audioRef = useRef<HTMLAudioElement | null>(null);
+    const { playing, toggle, stop } = useVoicePreview();
     const voicesQuery = useStudioVoices(open);
     const usedQuery = useQuery({
         queryKey: ["studio", "voices-used"],
         queryFn: async ({ signal }) => (await listStudioWorks({ kind: "audio", pageSize: 100 }, signal)).works.map((work) => String(work.settings?.audioVoice || "")).filter(Boolean),
         enabled: open && usedOnly && tab === "system",
     });
-    const systemVoices = useMemo(() => studioSystemVoices(config), [config]);
+    const systemVoices = useMemo(() => studioSystemVoices(config, model), [config, model]);
     const cloneModel = studioCloneVoiceModel(config);
 
-    useEffect(() => () => audioRef.current?.pause(), []);
     useEffect(() => {
-        if (!open) {
-            audioRef.current?.pause();
-            setPlaying("");
-        }
-    }, [open]);
-
-    const toggle = (id: string, src: string) => {
-        if (playing === id) {
-            audioRef.current?.pause();
-            setPlaying("");
-            return;
-        }
-        audioRef.current?.pause();
-        const audio = new Audio(src);
-        audio.onended = () => setPlaying("");
-        audioRef.current = audio;
-        void audio.play().then(() => setPlaying(id)).catch(() => message.error("无法播放这段声音"));
-    };
+        if (open) setTab(initialTab);
+        else stop();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [open, initialTab]);
 
     const mine = (voicesQuery.data || []).filter((voice) => (source === "all" || voice.source === source) && (!usedOnly || voice.lastUsedAt) && (!query.trim() || voice.name.toLowerCase().includes(query.trim().toLowerCase())));
     const used = new Set(usedQuery.data || []);
-    const system = systemVoices.filter((voice) => (!language || voice.language.includes(language)) && (!gender || voice.gender === gender) && (!scene || voice.scene === scene) && (!usedOnly || used.has(voice.value)) && (!query.trim() || `${voice.label} ${voice.value}`.toLowerCase().includes(query.trim().toLowerCase())));
+    const system = systemVoices.filter((voice) => (!language || voice.language.includes(language)) && (!gender || voice.gender === gender) && (!scene || voice.scene === scene) && (!usedOnly || used.has(voice.value)) && (!query.trim() || `${voice.label} ${voice.value} ${voice.description}`.toLowerCase().includes(query.trim().toLowerCase())));
     const languages = [...new Set(systemVoices.flatMap((voice) => voice.language.split("、")).filter(Boolean))];
     const scenes = [...new Set(systemVoices.map((voice) => voice.scene).filter(Boolean))];
 
@@ -351,9 +381,9 @@ export function StudioVoiceLibraryModal({ open, onClose, config, onPick }: Libra
                         </div>
                     ) : (
                         <>
-                            <StudioSelect className="studio-select-chip" placement="bottomLeft" value={language} onChange={setLanguage} ariaLabel="语言" options={[{ value: "", label: "全部语言" }, ...languages.map((item) => ({ value: item, label: item }))]} />
+                            {languages.length ? <StudioSelect className="studio-select-chip" placement="bottomLeft" value={language} onChange={setLanguage} ariaLabel="语言" options={[{ value: "", label: "全部语言" }, ...languages.map((item) => ({ value: item, label: item }))]} /> : null}
                             <StudioSelect className="studio-select-chip" placement="bottomLeft" value={gender} onChange={setGender} ariaLabel="性别" options={[{ value: "", label: "全部性别" }, { value: "female", label: "女声" }, { value: "male", label: "男声" }]} />
-                            <StudioSelect className="studio-select-chip" placement="bottomLeft" value={scene} onChange={setScene} ariaLabel="场景" options={[{ value: "", label: "全部场景" }, ...scenes.map((item) => ({ value: item, label: item }))]} />
+                            {scenes.length ? <StudioSelect className="studio-select-chip" placement="bottomLeft" value={scene} onChange={setScene} ariaLabel="场景" options={[{ value: "", label: "全部场景" }, ...scenes.map((item) => ({ value: item, label: item }))]} /> : null}
                         </>
                     )}
                 </div>
@@ -382,13 +412,13 @@ export function StudioVoiceLibraryModal({ open, onClose, config, onPick }: Libra
                             </div>
                         )
                     ) : system.length ? system.map((voice) => (
-                        <div key={voice.key} className="studio-voice-row">
-                            <span className="studio-voice-avatar" data-gender={voice.gender}>{voice.label.slice(0, 1)}</span>
+                        <div key={voice.key} className={`studio-voice-row${model && voice.value === currentVoice ? " is-current" : ""}`}>
+                            {voice.preview ? <PlayButton src={voice.preview} playing={playing === voice.key} onToggle={() => toggle(voice.key, voice.preview)} /> : <span className="studio-voice-avatar" data-gender={voice.gender}>{voice.label.slice(0, 1)}</span>}
                             <span className="studio-voice-name">
                                 <b>{voice.label}</b>
-                                <small>{[voice.language, voice.gender === "female" ? "女声" : voice.gender === "male" ? "男声" : "", voice.scene, voice.modelLabel].filter(Boolean).join(" · ")}</small>
+                                <small>{voice.description || [voice.language, voice.gender === "female" ? "女声" : voice.gender === "male" ? "男声" : "", voice.scene, model ? "" : voice.modelLabel].filter(Boolean).join(" · ")}</small>
                             </span>
-                            <button type="button" className="studio-mini-button is-primary" onClick={() => { onPick({ kind: "system", model: voice.model, voice: voice.value, label: voice.label }); onClose(); }}><Check aria-hidden />使用</button>
+                            {model && voice.value === currentVoice ? <span className="studio-voice-current-tag"><Check aria-hidden />已选</span> : <button type="button" className="studio-mini-button is-primary" onClick={() => { onPick({ kind: "system", model: voice.model, voice: voice.value, label: voice.label }); onClose(); }}><Check aria-hidden />使用</button>}
                         </div>
                     )) : <div className="studio-voice-empty"><p>{systemVoices.length ? "没有符合条件的音色。" : "后台还没有可用的配音模型。"}</p></div>}
                 </div>

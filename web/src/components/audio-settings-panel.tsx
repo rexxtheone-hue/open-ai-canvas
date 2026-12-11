@@ -7,9 +7,9 @@ import type { CanvasTheme } from "@/lib/canvas-theme";
 import type { AiConfig } from "@/stores/use-config-store";
 import type { CanvasAudioSettingKey } from "@/components/canvas/canvas-audio-settings-popover";
 
-type AudioSettingsPanelProps = { config: AiConfig; onConfigChange: (key: CanvasAudioSettingKey, value: string) => void; theme: CanvasTheme; showTitle?: boolean; className?: string };
+type AudioSettingsPanelProps = { config: AiConfig; onConfigChange: (key: CanvasAudioSettingKey, value: string) => void; theme: CanvasTheme; showTitle?: boolean; className?: string; hideVoice?: boolean };
 
-export function AudioSettingsPanel({ config, onConfigChange, theme, showTitle = true, className = "w-[var(--panel-width-compact)] space-y-4" }: AudioSettingsPanelProps) {
+export function AudioSettingsPanel({ config, onConfigChange, theme, showTitle = true, className = "w-[var(--panel-width-compact)] space-y-4", hideVoice = false }: AudioSettingsPanelProps) {
     const listId = useId();
     const streaming = isDoubaoAudioConfig(config);
     const voice = normalizeAudioVoiceForConfig(config, config.audioVoice);
@@ -23,7 +23,7 @@ export function AudioSettingsPanel({ config, onConfigChange, theme, showTitle = 
         <ImageSettingsTheme theme={theme}>
             <section className={className} style={{ color: theme.node.text }} onPointerDown={(event) => event.stopPropagation()} onMouseDown={(event) => event.stopPropagation()} aria-label="音频生成参数">
                 {showTitle ? <h3 className="text-base font-semibold">音频设置</h3> : null}
-                <fieldset className="space-y-2">
+                {hideVoice ? null : <fieldset className="space-y-2">
                     <legend className="mb-2 text-xs" style={{ color: theme.node.muted }}>
                         音色
                     </legend>
@@ -47,7 +47,7 @@ export function AudioSettingsPanel({ config, onConfigChange, theme, showTitle = 
                             <Radio.Group aria-label="常用音色" value={voice} onChange={(event) => selectVoice(event.target.value)} options={currentVoice} className="flex flex-wrap gap-2" />
                         </>
                     )}
-                </fieldset>
+                </fieldset>}
                 <fieldset>
                     <legend className="mb-2 text-xs" style={{ color: theme.node.muted }}>
                         音频格式

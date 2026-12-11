@@ -8,6 +8,7 @@ import { ImageSettingsPanel } from "@/components/image-settings-panel";
 import { VideoSettingsPanel } from "@/components/video-settings-panel";
 import { CreditSymbol } from "@/constant/credits";
 import { canvasThemes } from "@/lib/canvas-theme";
+import { isDoubaoAudioConfig, normalizeAudioVoiceForConfig } from "@/lib/audio-generation";
 import { selectableModelsByCapability } from "@/stores/use-config-store";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
 import { videoModeMaterialRole, videoModeUsesMaterial, type VideoMode } from "@/lib/video-modes";
@@ -24,7 +25,7 @@ import { setStudioVideoTrimLimit, StudioTrimCancelled } from "./studio-video-tri
 import { StudioCameraPanel } from "./studio-camera-panel";
 import { appendCameraMove, enhanceStudioPrompt, planStudioShots, studioTextModel } from "./studio-prompt-tools";
 import { StudioRecorder } from "./studio-recorder";
-import { StudioVoiceLibraryModal, studioVoiceAttachment, STUDIO_VOICE_KEY, type StudioVoicePick } from "./studio-voices";
+import { StudioVoiceCard, StudioVoiceLibraryModal, studioVoiceAttachment, STUDIO_VOICE_KEY, type StudioVoicePick } from "./studio-voices";
 import { describeStudioRegions, StudioRegionMarker, type StudioRegion } from "./studio-region-marker";
 import { StudioShell } from "./studio-shell";
 import { studioToolById, STUDIO_TOOLS } from "./studio-tools";
@@ -113,7 +114,7 @@ export default function StudioToolPage({ toolId }: { toolId: string }) {
     const [regionOpen, setRegionOpen] = useState(false);
     const [recorderSlot, setRecorderSlot] = useState<StudioSlot | null>(null);
     const [shotPlan, setShotPlan] = useState("");
-    const [voiceLibraryOpen, setVoiceLibraryOpen] = useState(false);
+    const [voiceLibraryOpen, setVoiceLibraryOpen] = useState<"" | "mine" | "system">("");
     const [planning, setPlanning] = useState(false);
     const specialtyContext = useMemo(() => ({ plan: shotPlan, regions: regions.length ? describeStudioRegions(regions) : "" }), [regions, shotPlan]);
     const specialty = useMemo(() => (specialtySpec ? buildSpecialtyState(specialtySpec, slotValues, specialtyText, specialtyOptions, specialtyContext) : undefined), [slotValues, specialtyContext, specialtyOptions, specialtySpec, specialtyText]);
@@ -756,8 +757,10 @@ export default function StudioToolPage({ toolId }: { toolId: string }) {
                         {kind === "audio" ? (
                             specialtySpec ? null : (
                                 <div className="studio-block">
-                                    <div className="studio-block-title">声音<button type="button" className="studio-block-link" onClick={() => setVoiceLibraryOpen(true)}>声音库</button></div>
+                                    <div className="studio-block-title">声音<button type="button" className="studio-block-link" onClick={() => setVoiceLibraryOpen("mine")}>声音库</button></div>
+                                    {isDoubaoAudioConfig(generationConfig) ? null : <StudioVoiceCard config={generationConfig} onOpen={() => setVoiceLibraryOpen("system")} />}
                                     <AudioSettingsPanel
+                                        hideVoice={!isDoubaoAudioConfig(generationConfig)}
                                         config={generationConfig}
                                         theme={theme}
                                         showTitle={false}
@@ -929,7 +932,7 @@ export default function StudioToolPage({ toolId }: { toolId: string }) {
                 />
             ) : null}
             {kind === "audio" && !specialtySpec ? (
-                <StudioVoiceLibraryModal open={voiceLibraryOpen} config={config} onClose={() => setVoiceLibraryOpen(false)} onPick={applyVoicePick} />
+                <StudioVoiceLibraryModal open={Boolean(voiceLibraryOpen)} initialTab={voiceLibraryOpen || "mine"} model={kind === "audio" ? resolvedModel : ""} currentVoice={kind === "audio" ? normalizeAudioVoiceForConfig(generationConfig, generationConfig.audioVoice) : ""} config={config} onClose={() => setVoiceLibraryOpen("")} onPick={applyVoicePick} />
             ) : null}
             {specialtySpec?.region && regionSource ? (
                 <StudioRegionMarker
