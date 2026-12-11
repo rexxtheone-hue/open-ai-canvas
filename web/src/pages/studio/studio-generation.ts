@@ -34,7 +34,7 @@ export type StudioSpecialtyState = {
     /** 还没有接入协议的能力：没有模型可用。 */
     unsupported?: boolean;
     /** 音频专项限定的协议插件。 */
-    audioProtocol?: string;
+    audioKind?: StudioAudioKind;
     /** 作品类型；没有专项操作的视频工具按视频模型的参考上限挑模型。 */
     kind?: StudioKind;
     /** 视频专项是否允许一次生成多个。 */
@@ -95,10 +95,6 @@ export function studioFinalPrompt(state: Pick<StudioToolState, "kind" | "prompt"
 
 export type StudioReferenceLimits = { maxImages: number; maxVideos: number; maxAudios: number; exclusiveImageAudio?: boolean };
 
-/** 文字生成音效、音乐的协议插件；这类模型不能朗读文案，只给对应的专项工具用。 */
-export const SOUND_EFFECT_PROTOCOL = "fal-mirelo-sfx-text";
-export const MUSIC_PROTOCOL = "fal-lyria3";
-const NON_SPEECH_AUDIO_PROTOCOLS = new Set([SOUND_EFFECT_PROTOCOL, MUSIC_PROTOCOL]);
 /** 必须带声音样本的克隆语音协议，只给声音克隆用。 */
 export const VOICE_CLONE_PROTOCOL = "fal-index-tts2";
 
@@ -106,11 +102,25 @@ function modelProtocol(config: AiConfig, model: string) {
     return resolveModelRequestConfig(config, model).interfaceType || "";
 }
 
+/** 音频模型的用途：朗读文案、生成音乐、生成音效、设计声音。音乐、音效、设计声音不能朗读文案，只给对应的工具用。 */
+export type StudioAudioKind = "speech" | "music" | "sfx" | "voice-design" | "hidden";
+
+export function studioAudioKind(config: AiConfig, model: string): StudioAudioKind {
+    const request = resolveModelRequestConfig(config, model);
+    const protocol = request.interfaceType || "";
+    // 音乐只用 ElevenLabs，Lyria 不在 Studio 出现。
+    if (protocol === "fal-lyria3") return "hidden";
+    if (protocol === "fal-mirelo-sfx-text") return "sfx";
+    if (protocol === "tencent-mps-elevenlabs-voice") return "voice-design";
+    if (protocol === "tencent-vod-elevenlabs") return /^sound/i.test(request.model) ? "sfx" : "music";
+    return "speech";
+}
+
 /** 专项工具只考虑支持该操作（视频）或能放下必需参考图（图片）的模型。 */
 export function studioModelSupportsSpecialty(config: AiConfig, model: string, specialty: StudioSpecialtyState | undefined) {
-    if (specialty?.audioProtocol) return modelProtocol(config, model) === specialty.audioProtocol;
+    if (specialty?.audioKind) return studioAudioKind(config, model) === specialty.audioKind;
     const protocol = modelProtocol(config, model);
-    if (NON_SPEECH_AUDIO_PROTOCOLS.has(protocol)) return false;
+    if (studioAudioKind(config, model) !== "speech") return false;
     if (protocol === VOICE_CLONE_PROTOCOL && !specialty?.minAudios) return false;
     // 只会做高清、配音效这类专项操作的视频模型不能生成视频，只出现在对应的专项工具里。
     if (!specialty?.operation) {
@@ -274,7 +284,10 @@ export function studioModelRequirements(config: AiConfig, state: StudioToolState
         const operation = studioSpecialtyOperation(config, state);
         return { capability: "video", input, videoSeconds: seconds, ...(operation ? { videoOperation: operation } : { videoMode: studioVideoModeFor(config, state).mode }), options: { size: state.video.ratio, videoSeconds: Number(seconds), vquality: state.video.videoQuality } };
     }
-    return { capability: "audio", input, options: {} };
+    // 音乐、音效按秒计费：报价用选的时长（音乐短片段约 30 秒、完整歌曲约 3 分钟），不然只按 1 秒报价。
+    const options = state.specialty?.options || {};
+    const quoteSeconds = state.specialty?.audioKind === "sfx" ? Number(options.duration) || 0 : state.specialty?.audioKind === "music" ? (options.length === "full" ? 180 : 30) : 0;
+    return { capability: "audio", input, ...(quoteSeconds ? { videoSeconds: String(quoteSeconds) } : {}), options: {} };
 }
 
 /** 同名模型可能拆成多条路由，按素材选出真正兼容的那一条。 */
@@ -372,7 +385,9 @@ export function studioGenerationConfig(config: AiConfig, state: StudioToolState,
         const sourceSeconds = sourceLengthSeconds(state, config);
         return { ...base, ...(sourceSeconds ? { videoSeconds: sourceSeconds } : {}), ...resolveModelVideoBooleanOptions(config, model, { videoGenerateAudio: state.video.generateAudio ? "true" : "false" }, { videoWatermark: config.videoWatermark }) };
     }
-    return { ...config, model, audioModel: model, audioVoice: state.audio.voice, audioFormat: state.audio.format, audioSpeed: state.audio.speed };
+    // 音效工具选的时长交给插件（ElevenLabs 音效读 duration）。
+    const audioSeconds = state.specialty?.audioKind === "sfx" ? state.specialty.options.duration : "";
+    return { ...config, model, audioModel: model, audioVoice: state.audio.voice, audioFormat: state.audio.format, audioSpeed: state.audio.speed, ...(audioSeconds ? { videoSeconds: audioSeconds } : {}) };
 }
 
 /** 视频生效模式：手动选择优先，否则按素材推断，和创作页显示一致。 */

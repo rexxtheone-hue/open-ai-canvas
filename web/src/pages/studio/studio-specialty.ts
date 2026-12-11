@@ -2,7 +2,7 @@ import { creationAttachmentKind, type CreationAttachment } from "@/pages/create/
 import type { SpecialtyVideoOperation } from "@/lib/video-modes";
 import type { StudioKind } from "@/services/api/studio";
 import { selectableModelsByCapability, type AiConfig } from "@/stores/use-config-store";
-import { MUSIC_PROTOCOL, SOUND_EFFECT_PROTOCOL, studioModelSupportsSpecialty, type StudioSpecialtyState } from "./studio-generation";
+import { studioModelSupportsSpecialty, type StudioAudioKind, type StudioSpecialtyState } from "./studio-generation";
 
 /** 专项工具使用的视频操作：供应商专门支持的操作，以及视频编辑类和参考生视频（模型须在能力里勾选）。 */
 export type StudioSpecialtyOperation = SpecialtyVideoOperation | "inpaint" | "replace_element" | "style_transfer" | "camera_motion" | "extend" | "reference_to_video";
@@ -64,7 +64,7 @@ export type StudioSpecialtySpec = {
     /** 还没有接入的能力名称；设置后没有模型能用，生成按钮显示原因。 */
     unsupported?: string;
     /** 音频专项只能用这个协议插件的模型（例如文字生成音效），配音模型不出现在这里。 */
-    audioProtocol?: string;
+    audioKind?: StudioAudioKind;
     /** 音频专项的能力名称，生成按钮和提示里使用。 */
     audioLabel?: string;
     /** 固定输出比例（例如全景图 2:1）；为空时用面板里选的比例。 */
@@ -706,9 +706,9 @@ export const STUDIO_SPECIALTY_SPECS: Record<string, StudioSpecialtySpec> = {
     // ---- 音频 ----
     "create-music": {
         kind: "audio",
-        audioProtocol: MUSIC_PROTOCOL,
+        audioKind: "music",
         audioLabel: "音乐生成",
-        slots: [{ key: "refs", label: "视觉参考", accept: "image", required: false, hint: "可选，用一张图片影响音乐情绪", constraint: "JPEG / PNG / WEBP，20MB 以内" }],
+        slots: [],
         options: [musicLengthOption, instrumentalOption, bpmOption, intensityOption, keyOption],
         promptChips: [
             { label: "流行", text: "流行", mode: "append" },
@@ -721,7 +721,7 @@ export const STUDIO_SPECIALTY_SPECS: Record<string, StudioSpecialtySpec> = {
     },
     "create-sound-effect": {
         kind: "audio",
-        audioProtocol: SOUND_EFFECT_PROTOCOL,
+        audioKind: "sfx",
         audioLabel: "音效生成",
         slots: [],
         options: [loopOption, sfxDurationOption],
@@ -904,7 +904,7 @@ export function buildSpecialtyState(spec: StudioSpecialtySpec, values: StudioSlo
         fallbackOperation: spec.fallbackOperation,
         operationLabel: spec.unsupported || spec.audioLabel || (operation ? OPERATION_LABELS[operation] || operation : spec.kind === "video" ? "视频生成" : spec.kind === "audio" ? "声音克隆" : "图片编辑"),
         unsupported: Boolean(spec.unsupported),
-        audioProtocol: spec.audioProtocol,
+        audioKind: spec.audioKind,
         kind: spec.kind,
         allowCount: Boolean(spec.count),
         instruction: specialtyPrompt(spec, userText, options, context),

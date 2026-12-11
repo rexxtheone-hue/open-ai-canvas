@@ -31,7 +31,7 @@ export function useGenerationCredits({ config, model, mode, count, seconds, requ
               modelCosts: priceChannel.modelCosts,
               model: modelOptionName(model),
               count: mode === "image" ? count : 1,
-              seconds: mode === "video" ? seconds : 1,
+              seconds: mode === "video" ? seconds : mode === "audio" && requirements?.videoSeconds ? requirements.videoSeconds : 1,
               capability: mode,
               config,
               requirements,
