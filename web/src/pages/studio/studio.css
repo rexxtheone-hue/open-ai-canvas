@@ -786,7 +786,7 @@ button.studio-block-link { border: 0; background: none; cursor: pointer; font: i
 .studio-model-card-text b { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .studio-model-icon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 11px; background: rgba(214, 225, 255, 0.06); flex: 0 0 auto; overflow: hidden; }
 .studio-model-icon img, .studio-model-icon svg { max-width: 24px; max-height: 24px; }
-.studio-model-panel { position: absolute; z-index: 6; inset: 0; display: flex; flex-direction: column; border-radius: 20px; border: 1px solid var(--studio-line-strong); background: #141517; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55); overflow: hidden; }
+.studio-model-panel { position: absolute; z-index: 6; inset: 0 auto 0 0; width: min(100%, 640px); display: flex; flex-direction: column; border-radius: 20px; border: 1px solid var(--studio-line-strong); background: #141517; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55); overflow: hidden; }
 .studio-model-panel .studio-switcher-head { gap: 12px; }
 .studio-model-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
 .studio-model-row { display: grid; grid-template-columns: auto minmax(168px, 1fr) auto auto; align-items: center; gap: 14px; padding: 10px 14px 10px 10px; border-radius: 14px; border: 1px solid var(--studio-line); background: var(--studio-panel-raised); color: var(--studio-fg); text-align: left; cursor: pointer; }
@@ -800,7 +800,7 @@ button.studio-block-link { border: 0; background: none; cursor: pointer; font: i
 .studio-model-row-main small.studio-model-references { display: flex; flex-wrap: nowrap; gap: 12px; margin-top: 2px; font-variant-numeric: tabular-nums; }
 .studio-model-references span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .studio-model-references svg { width: 14px; height: 14px; }
-.studio-model-chips { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.studio-model-chips { display: flex; flex-wrap: nowrap; justify-content: flex-end; gap: 4px; }
 .studio-model-chips i { font-style: normal; font-size: 11px; line-height: 20px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--studio-line-strong); color: var(--studio-soft); white-space: nowrap; }
 .studio-model-price { color: var(--studio-soft); font-size: 12px; white-space: nowrap; }
 @media (max-width: 1280px) {
