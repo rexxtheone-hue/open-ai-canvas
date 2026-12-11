@@ -27,7 +27,6 @@ export function studioModelChips(config: AiConfig, model: string, kind: StudioKi
     }
     if (kind === "image" && profile.image) {
         const image = profile.image;
-        if (image.references.maxImages > 0) chips.push(`参考图 ×${image.references.maxImages}`);
         if (image.resolution.supported) {
             const resolution = range(image.resolution.values.filter((value) => value !== "auto"));
             if (resolution) chips.push(resolution);

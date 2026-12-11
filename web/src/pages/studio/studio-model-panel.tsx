@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { ChevronRight, Search, X } from "./studio-icons";
+import { AudioLines, ChevronRight, Film, ImagePlus, Search, X } from "./studio-icons";
+import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
 
 import { ModelIcon, ModelPriceSummary } from "@/components/model-picker";
 import { compatibleModelInGroup, groupModelsByDisplayName, modelCompatibilityError, type ModelRequirements } from "@/lib/model-selection";
@@ -25,6 +26,19 @@ function studioModelChannelName(config: AiConfig, model: string) {
 
 function studioModelDescription(config: AiConfig, model: string) {
     return studioModelCost(config, model)?.description?.trim() || "";
+}
+
+/** 模型最多能放几张参考图、几段参考视频和音频，用和素材槽一样的图标显示。 */
+function studioModelReferences(config: AiConfig, model: string, kind: StudioKind) {
+    const profile = modelCapabilityConfigFor(config, model);
+    const references = kind === "video" ? profile.video?.references : kind === "image" ? profile.image?.references : undefined;
+    if (!references) return [];
+    const items = [
+        { key: "image", label: "参考图片", count: references.maxImages, Icon: ImagePlus },
+        { key: "video", label: "参考视频", count: "maxVideos" in references ? references.maxVideos : 0, Icon: Film },
+        { key: "audio", label: "参考音频", count: "maxAudios" in references ? references.maxAudios : 0, Icon: AudioLines },
+    ];
+    return items.filter((item) => typeof item.count === "number" && item.count > 0);
 }
 
 /** 面板里的模型卡片：图标 + 「模型」+ 名称，点开右侧模型面板。 */
@@ -84,6 +98,7 @@ export function StudioModelPanel({
                     const reason = modelCompatibilityError(config, target, requirements);
                     const selected = group.models.includes(value);
                     const chips = studioModelChips(config, target, kind);
+                    const references = studioModelReferences(config, target, kind);
                     return (
                         <button
                             key={group.key}
@@ -100,7 +115,13 @@ export function StudioModelPanel({
                             <span className="studio-model-icon"><ModelIcon config={config} model={target} /></span>
                             <span className="studio-model-row-main">
                                 <b>{studioModelTitle(config, target) || group.label}{studioModelChannelName(config, target) ? <em className="studio-model-channel"> · {studioModelChannelName(config, target)}</em> : null}</b>
-                                {studioModelDescription(config, target) ? <small className="studio-model-description">{studioModelDescription(config, target)}</small> : null}
+                                {references.length ? (
+                                    <small className="studio-model-references" aria-label={references.map((item) => `${item.label}最多 ${item.count}`).join("，")}>
+                                        {references.map(({ key, label, count, Icon }) => (
+                                            <span key={key} title={`${label}最多 ${count}`}><Icon aria-hidden />×{count}</span>
+                                        ))}
+                                    </small>
+                                ) : null}
                                 {reason ? <small className="is-warn">{reason}</small> : null}
                             </span>
                             <span className="studio-model-chips">
