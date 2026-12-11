@@ -8,7 +8,7 @@ import { ImageSettingsPanel } from "@/components/image-settings-panel";
 import { VideoSettingsPanel } from "@/components/video-settings-panel";
 import { CreditSymbol } from "@/constant/credits";
 import { canvasThemes } from "@/lib/canvas-theme";
-import { audioFormatOptionsForConfig, audioSpeedLabel, isDoubaoAudioConfig, normalizeAudioFormatForConfig, normalizeAudioSpeedValue, normalizeAudioVoiceForConfig } from "@/lib/audio-generation";
+import { audioFormatOptionsForConfig, audioSpeedLabel, audioVoiceOptionsForConfig, isDoubaoAudioConfig, normalizeAudioFormatForConfig, normalizeAudioSpeedValue, normalizeAudioVoiceForConfig } from "@/lib/audio-generation";
 import "@/components/image-size-picker.css";
 import { selectableModelsByCapability } from "@/stores/use-config-store";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
@@ -337,6 +337,11 @@ export default function StudioToolPage({ toolId }: { toolId: string }) {
     useEffect(() => {
         if (tool.id === "voice-clone" && state.audio.voice) updateAudio({ voice: "" });
     }, [state.audio.voice, tool.id, updateAudio]);
+    // 换成豆包流式语音时，别的模型的音色 ID 它不认识，清掉。
+    useEffect(() => {
+        if (kind !== "audio" || !state.audio.voice || !isDoubaoAudioConfig(generationConfig)) return;
+        if (!audioVoiceOptionsForConfig(generationConfig).some((item) => item.value === state.audio.voice)) updateAudio({ voice: "" });
+    }, [generationConfig, kind, state.audio.voice, updateAudio]);
 
     const maxChars = specialtySpec?.prompt.maxChars || promptMaxChars(config, kind, resolvedModel);
     const videoProfile = kind === "video" && resolvedModel ? modelCapabilityConfigFor(config, resolvedModel).video : undefined;
