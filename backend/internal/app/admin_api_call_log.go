@@ -79,7 +79,7 @@ func (s *Service) LogAPICall(log model.ApiCallLog) error {
 func (s *Service) mergeVideoAPICallLog(log model.ApiCallLog) (bool, error) {
 	// Delivery is a separate outcome: a failed download must not rewrite a
 	// successful generation request as failed.
-	if log.Capability != "video" || log.RequestKind != "poll" {
+	if (log.Capability != "video" && log.Capability != "image" && log.Capability != "audio") || log.RequestKind != "poll" {
 		return false, nil
 	}
 	if log.TaskID == "" && log.ProviderRequestID == "" {
