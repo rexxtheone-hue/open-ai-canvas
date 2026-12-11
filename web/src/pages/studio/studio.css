@@ -259,6 +259,12 @@
 .studio-ref-slot svg { width: 20px; height: 20px; }
 .studio-ref-slot.is-filled { border-style: solid; cursor: default; }
 .studio-ref-slot.is-unused { opacity: 0.35; filter: grayscale(1); }
+.studio-ref-slot.has-caption { align-content: center; gap: 6px; padding: 8px; text-align: center; }
+.studio-ref-caption { display: grid; gap: 2px; line-height: 1.25; }
+.studio-ref-caption b { font-size: 12px; font-weight: 500; color: var(--studio-fg); }
+.studio-ref-caption small { font-size: 11px; color: var(--studio-muted); }
+.studio-ref-slot.is-blocked, .studio-ref-slot.is-blocked[aria-disabled="true"] { opacity: 0.35; filter: grayscale(1); cursor: not-allowed; }
+.studio-ref-slot.is-blocked:hover { background: var(--studio-panel); color: var(--studio-muted); }
 .studio-ref-slot img, .studio-ref-slot video { width: 100%; height: 100%; object-fit: cover; }
 .studio-ref-remove { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 999px; border: 0; background: rgba(0, 0, 0, 0.65); color: #fff; cursor: pointer; }
 .studio-ref-remove svg { width: 13px; height: 13px; }

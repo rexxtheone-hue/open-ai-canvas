@@ -459,26 +459,35 @@ export default function StudioToolPage({ toolId }: { toolId: string }) {
     });
     const frameImages = attachmentCards.filter((card) => card.attachmentKind === "image");
 
+    // SeedAudio：角色照片和参考音频只能二选一，放了一种，另一种变灰。
+    const exclusiveBlocked = limits.exclusiveImageAudio ? (attachmentCounts.imageCount > 0 ? "audio" : attachmentCounts.audioCount > 0 ? "image" : null) : null;
     const referenceTile = (referenceKind: "image" | "video" | "audio") => {
-        const label = referenceKind === "image" ? "添加图片或角色参考" : referenceKind === "video" ? "添加视频参考" : "添加音频参考";
-        const kinds = [...(limits.maxImages > 0 ? (["character"] as StudioPickerKind[]) : []), ...referenceKinds];
-        const max = Math.max(1, totalReferenceLimit - state.attachments.length);
+        const caption = limits.exclusiveImageAudio ? (referenceKind === "image" ? ["角色照片", "按长相配音色"] : ["参考音频", "模仿音色"]) : null;
+        const blocked = exclusiveBlocked === referenceKind;
+        const label = blocked ? "图片和参考音频只能二选一" : caption ? (referenceKind === "image" ? "角色照片（按长相配音色）" : "参考音频（模仿音色）") : referenceKind === "image" ? "添加图片或角色参考" : referenceKind === "video" ? "添加视频参考" : "添加音频参考";
+        const kinds = limits.exclusiveImageAudio
+            ? (referenceKind === "image" ? (["character", "image"] as StudioPickerKind[]) : (["audio"] as StudioPickerKind[]))
+            : [...(limits.maxImages > 0 ? (["character"] as StudioPickerKind[]) : []), ...referenceKinds];
+        const max = limits.exclusiveImageAudio
+            ? Math.max(1, referenceKind === "image" ? limits.maxImages - attachmentCounts.imageCount : limits.maxAudios - attachmentCounts.audioCount)
+            : Math.max(1, totalReferenceLimit - state.attachments.length);
         const tile = (
             <button
                 key={referenceKind}
                 type="button"
-                className="studio-ref-slot"
-                aria-disabled={uploading}
+                className={`studio-ref-slot${caption ? " has-caption" : ""}${blocked ? " is-blocked" : ""}`}
+                aria-disabled={uploading || blocked}
                 title={label}
                 aria-label={label}
-                onClick={kind === "video" && referenceKind === "image" ? undefined : () => openPicker({ kinds, initialKind: referenceKind, max })}
+                onClick={blocked || (kind === "video" && referenceKind === "image") ? undefined : () => openPicker({ kinds, initialKind: referenceKind, max })}
                 onDragOver={(event) => event.preventDefault()}
                 onDrop={(event) => {
                     event.preventDefault();
-                    void handleFiles(event.dataTransfer.files);
+                    if (!blocked) void handleFiles(event.dataTransfer.files);
                 }}
             >
                 {referenceKind === "image" ? <ImagePlus aria-hidden /> : referenceKind === "video" ? <Film aria-hidden /> : <AudioLines aria-hidden />}
+                {caption ? <span className="studio-ref-caption"><b>{caption[0]}</b><small>{caption[1]}</small></span> : null}
             </button>
         );
         // 视频的图片参考：OpenArt 式二选一——当作参考，或设为首帧。
@@ -650,11 +659,12 @@ export default function StudioToolPage({ toolId }: { toolId: string }) {
                                         </div>
                                         );
                                     })}
-                                    {referenceKinds.map((referenceKind) => referenceTile(referenceKind))}
+                                    {referenceKinds.filter((referenceKind) => !limits.exclusiveImageAudio || (referenceKind === "image" ? attachmentCounts.imageCount < limits.maxImages : attachmentCounts.audioCount < limits.maxAudios)).map((referenceKind) => referenceTile(referenceKind))}
                                 </div>
                                 <p className="studio-hint">
-                                    {uploading ? "正在上传…" : `当前模型最多：${[limits.maxImages ? `${limits.maxImages} 张图片` : "", limits.maxVideos ? `${limits.maxVideos} 段视频` : "", limits.maxAudios ? `${limits.maxAudios} 段音频` : ""].filter(Boolean).join("、")}`}
+                                    {uploading ? "正在上传…" : limits.exclusiveImageAudio ? `${limits.maxImages} 张角色照片，或最多 ${limits.maxAudios} 段参考音频` : `当前模型最多：${[limits.maxImages ? `${limits.maxImages} 张图片` : "", limits.maxVideos ? `${limits.maxVideos} 段视频` : "", limits.maxAudios ? `${limits.maxAudios} 段音频` : ""].filter(Boolean).join("、")}`}
                                 </p>
+                                {exclusiveBlocked ? <p className="studio-hint is-warn">图片和参考音频只能二选一</p> : null}
                                 {overflowIds.size ? <p className="studio-hint is-warn">有 {overflowIds.size} 个素材超出当前模型上限，生成时不会发送。</p> : null}
                                 {kind === "video" && state.video.mode === "image_to_video" && attachmentCounts.imageCount > 0 ? (
                                     <p className="studio-hint">当前：第一张图作为首帧。<button type="button" className="studio-block-link" onClick={() => setVideoMode(undefined)}>改为参考图</button></p>
