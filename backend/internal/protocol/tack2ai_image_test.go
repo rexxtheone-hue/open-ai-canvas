@@ -144,3 +144,46 @@ func TestTack2aiImageAsyncTaskPollsAndReadsArtifacts(t *testing.T) {
 		t.Fatalf("artifacts = %#v err = %v", artifacts, err)
 	}
 }
+
+func TestTack2aiImageOfficialSeedreamAndNanoBanana3(t *testing.T) {
+	adapter := officialPackageAdapter(t, "tack2ai-video.yingce-plugin", "tack2ai-image")
+	build := func(model, ratio, resolution string, refs int) (map[string]any, error) {
+		images := make([]MediaReference, refs)
+		for i := range images {
+			images[i] = MediaReference{URL: "https://cdn.example/r.png", Order: i + 1}
+		}
+		create, err := adapter.BuildCreate(context.Background(), RequestContext{Request: GenerationRequest{
+			Capability: CapabilityImage, Model: model, Prompt: "p", AspectRatio: ratio, Resolution: resolution, Images: images,
+		}})
+		if err != nil {
+			return nil, err
+		}
+		return manifestTestBody(t, create), nil
+	}
+	body, err := build("doubao-seedream-5-5", "2:1", "2k", 10)
+	if err != nil || body["size"] != "2K" || body["response_format"] != "url" {
+		t.Fatalf("doubao-seedream-5-5 body = %#v err = %v", body, err)
+	}
+	if _, err := build("doubao-seedream-5-5", "2:1", "2k", 11); err == nil {
+		t.Fatal("doubao-seedream-5-5 参考图最多 10 张")
+	}
+	if _, err := build("doubao-seedream-5-0-pro", "2:1", "1k", 0); err == nil {
+		t.Fatal("doubao-seedream-5-0-pro 不支持 2:1")
+	}
+	if _, err := build("doubao-seedream-5-0-pro", "9:16", "4k", 0); err == nil {
+		t.Fatal("doubao-seedream-5-0-pro 不支持 4K")
+	}
+	body, err = build("nano-banana-3", "9:21", "8k", 14)
+	if err != nil || body["size"] != "8k" || body["aspect_ratio"] != "9:21" {
+		t.Fatalf("nano-banana-3 body = %#v err = %v", body, err)
+	}
+	if _, ok := body["response_format"]; ok {
+		t.Fatalf("nano-banana-3 不发 response_format：%#v", body)
+	}
+	if _, err := build("nano-banana-3", "1:8", "1k", 0); err == nil {
+		t.Fatal("nano-banana-3 不支持 1:8")
+	}
+	if _, err := build("banana-2.1", "4:5", "8k", 0); err == nil {
+		t.Fatal("banana-2.1 不支持 8K")
+	}
+}

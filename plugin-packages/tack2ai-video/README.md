@@ -11,9 +11,12 @@
 
 ## 图片（provider `tack2ai-image`）
 
-- 同步接口：不带参考图走 `POST /v1/images/generations`，带参考图走 `POST /v1/images/edits`（`image` 为公网网址数组），请求头 `X-TD-Contract: td.image.v1`。
+- 接口：不带参考图走 `POST /v1/images/generations`，带参考图走 `POST /v1/images/edits`（`image` 为公网网址数组），请求头 `X-TD-Contract: td.image.v1`。
 - `seedream-5.5`：1K/2K，8 种比例，最多 8 张参考图，提示词 ≤4000 字，返回 url。
 - `seedream-5-pro`：1K/2K，8 种比例，最多 10 张参考图，返回 url。
 - `banana-2.1`：1K/2K/4K，14 种比例，最多 14 张参考图，返回 b64_json，可选 `thinking_level` minimal/medium/high。
+- `doubao-seedream-5-5`（官方）：1K/2K，10 种比例（另含 1:2、2:1），最多 10 张参考图，提示词 ≤30000 字，返回 url。
+- `doubao-seedream-5-0-pro`（官方）：1K/2K，8 种比例，最多 10 张参考图，返回 url。
+- `nano-banana-3`：1k/2k/4k/8k（小写发送），16 种比例（含 auto），最多 14 张参考图，参考图只收 HTTPS 网址；可能返回异步任务，按 Seedream 同样的 /v1/tasks 轮询。
 
 完整接口见 [docs/interface.md](docs/interface.md)。

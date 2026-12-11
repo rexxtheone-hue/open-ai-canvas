@@ -61,9 +61,9 @@
   "apiVersion": "yingce.plugin/v2",
   "id": "tack2ai-video",
   "name": "tack2ai 视频与图片（TD 协议）",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "author": "Rexx",
-  "description": "源点动力 tack2ai 网关的 TD 公共视频协议插件（POST /v1/videos + X-TD-Contract: td.video.v1，异步轮询，结果从 /v1/videos/{id}/content 下载），适配 seedance-2.5 OR-s、seedance-2.5 stable 等 Seedance 2.5 模型；另含 TD 图片协议（POST /v1/images/generations 或 /v1/images/edits + X-TD-Contract: td.image.v1，同步返回），适配 seedream-5.5、seedream-5-pro、banana-2.1。",
+  "description": "源点动力 tack2ai 网关的 TD 公共视频协议插件（POST /v1/videos + X-TD-Contract: td.video.v1，异步轮询，结果从 /v1/videos/{id}/content 下载），适配 seedance-2.5 OR-s、seedance-2.5 stable 等 Seedance 2.5 模型；另含 TD 图片协议（POST /v1/images/generations 或 /v1/images/edits + X-TD-Contract: td.image.v1，同步返回），适配 doubao-seedream-5-5、doubao-seedream-5-0-pro、nano-banana-3、seedream-5.5、seedream-5-pro、banana-2.1。",
   "permissions": [
     "generation.run",
     "media.read"
@@ -556,7 +556,13 @@
               "4:5",
               "5:4",
               "8:1",
-              "9:16"
+              "9:16",
+              "1:2",
+              "1:3",
+              "2:1",
+              "3:1",
+              "9:21",
+              "auto"
             ],
             "default": "1:1",
             "pricing": true
@@ -569,7 +575,8 @@
             "values": [
               "1k",
               "2k",
-              "4k"
+              "4k",
+              "8k"
             ],
             "default": "1k",
             "pricing": true
@@ -606,7 +613,7 @@
             "type": "string",
             "required": true,
             "mapping": "model",
-            "description": "tack2ai 图片模型 ID：seedream-5.5、seedream-5-pro、banana-2.1。"
+            "description": "tack2ai 图片模型 ID：doubao-seedream-5-5、doubao-seedream-5-0-pro、nano-banana-3、seedream-5.5、seedream-5-pro、banana-2.1。"
           },
           {
             "name": "prompt",
@@ -620,7 +627,7 @@
             "type": "media[]",
             "required": false,
             "mapping": "image",
-            "description": "参考图（公网网址），有参考图时走 /v1/images/edits。seedream-5.5 最多 8 张，seedream-5-pro 10 张，banana-2.1 14 张。"
+            "description": "参考图（公网网址），有参考图时走 /v1/images/edits。seedream-5.5 最多 8 张；seedream-5-pro、doubao-seedream-5-5、doubao-seedream-5-0-pro 10 张；banana-2.1、nano-banana-3 14 张。"
           },
           {
             "name": "aspectRatio",
@@ -634,7 +641,7 @@
             "type": "string",
             "required": false,
             "mapping": "size",
-            "description": "1k / 2k / 4k（4k 仅 banana-2.1），转大写发送。"
+            "description": "1k / 2k / 4k / 8k（4k 仅 banana 系列，8k 仅 nano-banana-3）；nano-banana-3 用小写，其余转大写发送。"
           },
           {
             "name": "providerOptions",
@@ -676,41 +683,119 @@
                       }
                     },
                     {
-                      "$if": {
-                        "condition": {
-                          "$eq": [
-                            {
-                              "$lower": {
-                                "$trim": {
-                                  "$coalesce": [
-                                    {
-                                      "$ref": "request.model"
-                                    },
-                                    ""
-                                  ]
-                                }
-                              }
+                      "$switch": {
+                        "cases": [
+                          {
+                            "when": {
+                              "$in": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$ref": "request.model"
+                                        },
+                                        ""
+                                      ]
+                                    }
+                                  }
+                                },
+                                [
+                                  "banana-2.1"
+                                ]
+                              ]
                             },
-                            "banana-2.1"
-                          ]
-                        },
-                        "then": [
-                          "16:9",
-                          "1:1",
-                          "1:4",
-                          "1:8",
-                          "21:9",
-                          "2:3",
-                          "3:2",
-                          "3:4",
-                          "4:1",
-                          "4:3",
-                          "4:5",
-                          "5:4",
-                          "8:1",
-                          "9:16"
+                            "then": [
+                              "16:9",
+                              "1:1",
+                              "1:4",
+                              "1:8",
+                              "21:9",
+                              "2:3",
+                              "3:2",
+                              "3:4",
+                              "4:1",
+                              "4:3",
+                              "4:5",
+                              "5:4",
+                              "8:1",
+                              "9:16"
+                            ]
+                          },
+                          {
+                            "when": {
+                              "$in": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$ref": "request.model"
+                                        },
+                                        ""
+                                      ]
+                                    }
+                                  }
+                                },
+                                [
+                                  "nano-banana-3"
+                                ]
+                              ]
+                            },
+                            "then": [
+                              "16:9",
+                              "1:1",
+                              "1:2",
+                              "1:3",
+                              "21:9",
+                              "2:1",
+                              "2:3",
+                              "3:1",
+                              "3:2",
+                              "3:4",
+                              "4:3",
+                              "4:5",
+                              "5:4",
+                              "9:16",
+                              "9:21",
+                              "auto"
+                            ]
+                          },
+                          {
+                            "when": {
+                              "$in": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$ref": "request.model"
+                                        },
+                                        ""
+                                      ]
+                                    }
+                                  }
+                                },
+                                [
+                                  "doubao-seedream-5-5"
+                                ]
+                              ]
+                            },
+                            "then": [
+                              "16:9",
+                              "1:1",
+                              "1:2",
+                              "21:9",
+                              "2:1",
+                              "2:3",
+                              "3:2",
+                              "3:4",
+                              "4:3",
+                              "9:16"
+                            ]
+                          }
                         ],
-                        "else": [
+                        "default": [
                           "16:9",
                           "1:1",
                           "21:9",
@@ -727,57 +812,6 @@
               ]
             },
             "message": "该模型不支持这个画幅比例"
-          },
-          {
-            "assert": {
-              "$or": [
-                {
-                  "$eq": [
-                    {
-                      "$lower": {
-                        "$trim": {
-                          "$coalesce": [
-                            {
-                              "$ref": "request.model"
-                            },
-                            ""
-                          ]
-                        }
-                      }
-                    },
-                    "banana-2.1"
-                  ]
-                },
-                {
-                  "$in": [
-                    {
-                      "$lower": {
-                        "$trim": {
-                          "$coalesce": [
-                            {
-                              "$omitEmpty": {
-                                "$ref": "request.resolution"
-                              }
-                            },
-                            {
-                              "$omitEmpty": {
-                                "$ref": "request.quality"
-                              }
-                            },
-                            "1k"
-                          ]
-                        }
-                      }
-                    },
-                    [
-                      "1k",
-                      "2k"
-                    ]
-                  ]
-                }
-              ]
-            },
-            "message": "Seedream 只支持 1K、2K"
           },
           {
             "assert": {
@@ -801,14 +835,72 @@
                     }
                   }
                 },
-                [
-                  "1k",
-                  "2k",
-                  "4k"
-                ]
+                {
+                  "$switch": {
+                    "cases": [
+                      {
+                        "when": {
+                          "$in": [
+                            {
+                              "$lower": {
+                                "$trim": {
+                                  "$coalesce": [
+                                    {
+                                      "$ref": "request.model"
+                                    },
+                                    ""
+                                  ]
+                                }
+                              }
+                            },
+                            [
+                              "banana-2.1"
+                            ]
+                          ]
+                        },
+                        "then": [
+                          "1k",
+                          "2k",
+                          "4k"
+                        ]
+                      },
+                      {
+                        "when": {
+                          "$in": [
+                            {
+                              "$lower": {
+                                "$trim": {
+                                  "$coalesce": [
+                                    {
+                                      "$ref": "request.model"
+                                    },
+                                    ""
+                                  ]
+                                }
+                              }
+                            },
+                            [
+                              "nano-banana-3"
+                            ]
+                          ]
+                        },
+                        "then": [
+                          "1k",
+                          "2k",
+                          "4k",
+                          "8k"
+                        ]
+                      }
+                    ],
+                    "default": [
+                      "1k",
+                      "2k"
+                    ]
+                  }
+                }
               ]
             },
-            "message": "分辨率只支持 1K、2K、4K"
+            "message": "该模型不支持这个分辨率（Seedream 1K/2K，banana-2.1 到 4K，nano-banana-3 到 8K）"
           },
           {
             "assert": {
@@ -828,7 +920,7 @@
                     "cases": [
                       {
                         "when": {
-                          "$eq": [
+                          "$in": [
                             {
                               "$lower": {
                                 "$trim": {
@@ -841,14 +933,17 @@
                                 }
                               }
                             },
-                            "banana-2.1"
+                            [
+                              "banana-2.1",
+                              "nano-banana-3"
+                            ]
                           ]
                         },
                         "then": 14
                       },
                       {
                         "when": {
-                          "$eq": [
+                          "$in": [
                             {
                               "$lower": {
                                 "$trim": {
@@ -861,7 +956,11 @@
                                 }
                               }
                             },
-                            "seedream-5-pro"
+                            [
+                              "seedream-5-pro",
+                              "doubao-seedream-5-5",
+                              "doubao-seedream-5-0-pro"
+                            ]
                           ]
                         },
                         "then": 10
@@ -872,7 +971,7 @@
                 }
               ]
             },
-            "message": "参考图数量超过该模型上限（seedream-5.5 8 张、seedream-5-pro 10 张、banana-2.1 14 张）"
+            "message": "参考图数量超过该模型上限（seedream-5.5 8 张，seedream-5-pro、doubao-seedream-5-5、doubao-seedream-5-0-pro 10 张，banana-2.1、nano-banana-3 14 张）"
           },
           {
             "assert": {
@@ -980,22 +1079,62 @@
               }
             },
             "size": {
-              "$upper": {
-                "$lower": {
-                  "$trim": {
-                    "$coalesce": [
-                      {
-                        "$omitEmpty": {
-                          "$ref": "request.resolution"
+              "$if": {
+                "condition": {
+                  "$eq": [
+                    {
+                      "$lower": {
+                        "$trim": {
+                          "$coalesce": [
+                            {
+                              "$ref": "request.model"
+                            },
+                            ""
+                          ]
                         }
-                      },
-                      {
-                        "$omitEmpty": {
-                          "$ref": "request.quality"
-                        }
-                      },
-                      "1k"
-                    ]
+                      }
+                    },
+                    "nano-banana-3"
+                  ]
+                },
+                "then": {
+                  "$lower": {
+                    "$trim": {
+                      "$coalesce": [
+                        {
+                          "$omitEmpty": {
+                            "$ref": "request.resolution"
+                          }
+                        },
+                        {
+                          "$omitEmpty": {
+                            "$ref": "request.quality"
+                          }
+                        },
+                        "1k"
+                      ]
+                    }
+                  }
+                },
+                "else": {
+                  "$upper": {
+                    "$lower": {
+                      "$trim": {
+                        "$coalesce": [
+                          {
+                            "$omitEmpty": {
+                              "$ref": "request.resolution"
+                            }
+                          },
+                          {
+                            "$omitEmpty": {
+                              "$ref": "request.quality"
+                            }
+                          },
+                          "1k"
+                        ]
+                      }
+                    }
                   }
                 }
               }
@@ -1034,26 +1173,56 @@
             },
             "n": 1,
             "response_format": {
-              "$if": {
-                "condition": {
-                  "$eq": [
+              "$omitEmpty": {
+                "$switch": {
+                  "cases": [
                     {
-                      "$lower": {
-                        "$trim": {
-                          "$coalesce": [
-                            {
-                              "$ref": "request.model"
-                            },
-                            ""
+                      "when": {
+                        "$in": [
+                          {
+                            "$lower": {
+                              "$trim": {
+                                "$coalesce": [
+                                  {
+                                    "$ref": "request.model"
+                                  },
+                                  ""
+                                ]
+                              }
+                            }
+                          },
+                          [
+                            "banana-2.1"
                           ]
-                        }
-                      }
+                        ]
+                      },
+                      "then": "b64_json"
                     },
-                    "banana-2.1"
-                  ]
-                },
-                "then": "b64_json",
-                "else": "url"
+                    {
+                      "when": {
+                        "$in": [
+                          {
+                            "$lower": {
+                              "$trim": {
+                                "$coalesce": [
+                                  {
+                                    "$ref": "request.model"
+                                  },
+                                  ""
+                                ]
+                              }
+                            }
+                          },
+                          [
+                            "nano-banana-3"
+                          ]
+                        ]
+                      },
+                      "then": null
+                    }
+                  ],
+                  "default": "url"
+                }
               }
             },
             "thinking_level": {
