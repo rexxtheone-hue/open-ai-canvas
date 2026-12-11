@@ -85,7 +85,9 @@ type ChannelModelRouteRule struct {
 	Resolutions []string `json:"resolutions"`
 	MinSeconds  int      `json:"minSeconds,omitempty"`
 	MaxSeconds  int      `json:"maxSeconds,omitempty"`
-	Targets     []string `json:"targets"`
+	// WithReferenceVideo 的规则只在任务带参考视频时命中，并优先于普通规则。
+	WithReferenceVideo bool     `json:"withReferenceVideo,omitempty"`
+	Targets            []string `json:"targets"`
 }
 
 // ChannelModelPriceTier 表示渠道模型在一个规格组合下的可执行上游 SKU 和用户价格。
