@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { AudioLines, ChevronRight, Film, ImagePlus, Search, X } from "./studio-icons";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
+import { isDoubaoAudioConfig } from "@/lib/audio-generation";
 
 import { ModelIcon } from "@/components/model-picker";
 import { compatibleModelInGroup, groupModelsByDisplayName, modelCompatibilityError, type ModelRequirements } from "@/lib/model-selection";
@@ -31,7 +32,8 @@ function studioModelDescription(config: AiConfig, model: string) {
 /** 模型最多能放几张参考图、几段参考视频和音频，用和素材槽一样的图标显示。 */
 function studioModelReferences(config: AiConfig, model: string, kind: StudioKind) {
     const profile = modelCapabilityConfigFor(config, model);
-    const references = kind === "video" ? profile.video?.references : kind === "image" ? profile.image?.references : undefined;
+    const doubaoAudio = kind === "audio" && isDoubaoAudioConfig({ ...config, model, audioModel: model });
+    const references = kind === "video" ? profile.video?.references : kind === "image" ? profile.image?.references : doubaoAudio ? { maxImages: 1, maxAudios: 3 } : undefined;
     if (!references) return [];
     const items = [
         { key: "image", label: "参考图片", count: references.maxImages, Icon: ImagePlus },
