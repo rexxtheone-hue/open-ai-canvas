@@ -35,10 +35,11 @@ export function studioCloneVoiceModel(config: AiConfig) {
     return selectableModelsByCapability(config, "audio").find((model) => isDoubaoAudioConfig({ ...config, model, audioModel: model })) || "";
 }
 
-type VoiceOption = { value: string; label: string; language?: string; scene?: string; description?: string; preview?: string };
-type SystemVoice = { key: string; model: string; modelLabel: string; value: string; label: string; language: string; scene: string; gender: "female" | "male" | ""; description: string; preview: string };
+type VoiceOption = { value: string; label: string; language?: string; scene?: string; description?: string; preview?: string; gender?: "female" | "male" | ""; age?: string };
+type SystemVoice = { key: string; model: string; modelLabel: string; value: string; label: string; language: string; scene: string; gender: "female" | "male" | ""; age: string; description: string; preview: string };
 
 function voiceGender(option: VoiceOption): SystemVoice["gender"] {
+    if (option.gender !== undefined) return option.gender;
     const text = `${option.value} ${option.label}`;
     if (/_female_|female|（女/i.test(text)) return "female";
     if (/_male_|（男/i.test(text)) return "male";
@@ -55,7 +56,7 @@ export function studioSystemVoices(config: AiConfig, onlyModel = ""): SystemVoic
         if (seenFamily.has(family)) continue;
         seenFamily.add(family);
         for (const option of audioVoiceOptionsForConfig(modelConfig) as VoiceOption[]) {
-            voices.push({ key: `${model}|${option.value}`, model, modelLabel: modelDisplayName(config, model), value: option.value, label: option.label, language: option.language || "", scene: option.scene || "", gender: voiceGender(option), description: option.description || "", preview: option.preview || "" });
+            voices.push({ key: `${model}|${option.value}`, model, modelLabel: modelDisplayName(config, model), value: option.value, label: option.label, language: option.language || "", scene: option.scene || "", gender: voiceGender(option), age: option.age || "", description: option.description || "", preview: option.preview || "" });
         }
     }
     return voices;
@@ -301,6 +302,7 @@ export function StudioVoiceLibraryModal({ open, onClose, config, onPick, model =
     const [language, setLanguage] = useState("");
     const [gender, setGender] = useState("");
     const [scene, setScene] = useState("");
+    const [age, setAge] = useState("");
     const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
     const [createOpen, setCreateOpen] = useState(false);
     const { playing, toggle, stop } = useVoicePreview();
@@ -321,9 +323,10 @@ export function StudioVoiceLibraryModal({ open, onClose, config, onPick, model =
 
     const mine = (voicesQuery.data || []).filter((voice) => (source === "all" || voice.source === source) && (!usedOnly || voice.lastUsedAt) && (!query.trim() || voice.name.toLowerCase().includes(query.trim().toLowerCase())));
     const used = new Set(usedQuery.data || []);
-    const system = systemVoices.filter((voice) => (!language || voice.language.includes(language)) && (!gender || voice.gender === gender) && (!scene || voice.scene === scene) && (!usedOnly || used.has(voice.value)) && (!query.trim() || `${voice.label} ${voice.value} ${voice.description}`.toLowerCase().includes(query.trim().toLowerCase())));
+    const system = systemVoices.filter((voice) => (!language || voice.language.includes(language)) && (!gender || voice.gender === gender) && (!scene || voice.scene === scene) && (!age || voice.age === age) && (!usedOnly || used.has(voice.value)) && (!query.trim() || `${voice.label} ${voice.value} ${voice.description}`.toLowerCase().includes(query.trim().toLowerCase())));
     const languages = [...new Set(systemVoices.flatMap((voice) => voice.language.split("、")).filter(Boolean))];
     const scenes = [...new Set(systemVoices.map((voice) => voice.scene).filter(Boolean))];
+    const ages = [...new Set(systemVoices.map((voice) => voice.age).filter(Boolean))];
 
     const pickMine = (voice: StudioVoice) => {
         if (!cloneModel) {
@@ -383,7 +386,8 @@ export function StudioVoiceLibraryModal({ open, onClose, config, onPick, model =
                         <>
                             {languages.length ? <StudioSelect className="studio-select-chip" placement="bottomLeft" value={language} onChange={setLanguage} ariaLabel="语言" options={[{ value: "", label: "全部语言" }, ...languages.map((item) => ({ value: item, label: item }))]} /> : null}
                             <StudioSelect className="studio-select-chip" placement="bottomLeft" value={gender} onChange={setGender} ariaLabel="性别" options={[{ value: "", label: "全部性别" }, { value: "female", label: "女声" }, { value: "male", label: "男声" }]} />
-                            {scenes.length ? <StudioSelect className="studio-select-chip" placement="bottomLeft" value={scene} onChange={setScene} ariaLabel="场景" options={[{ value: "", label: "全部场景" }, ...scenes.map((item) => ({ value: item, label: item }))]} /> : null}
+                            {ages.length ? <StudioSelect className="studio-select-chip" placement="bottomLeft" value={age} onChange={setAge} ariaLabel="年龄" options={[{ value: "", label: "全部年龄" }, ...ages.map((item) => ({ value: item, label: item }))]} /> : null}
+                            {scenes.length ? <StudioSelect className="studio-select-chip" placement="bottomLeft" value={scene} onChange={setScene} ariaLabel="用途" options={[{ value: "", label: "全部用途" }, ...scenes.map((item) => ({ value: item, label: item }))]} /> : null}
                         </>
                     )}
                 </div>
