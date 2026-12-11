@@ -456,7 +456,7 @@ function formatDurationSummary(profile: NonNullable<ReturnType<typeof modelCapab
 
 type ModelMenuPrice = { kind: "tiers"; label: string; compactLabel: string; title: string } | { kind: "estimate"; label?: string; title?: string } | { kind: "fixed"; value: number; unit: "次" | "秒" };
 
-function modelMenuPrice(config: AiConfig, model: string, capability?: ModelCapability, summary = false, requirements?: ModelRequirements): ModelMenuPrice | null | undefined {
+function modelMenuPrice(config: AiConfig, model: string, capability?: ModelCapability, summary = false, requirements?: ModelRequirements, fromLowest = false): ModelMenuPrice | null | undefined {
     if (!model) return undefined;
     const channel = resolveModelChannel(config, model);
     const cost = channel.modelCosts?.find((item) => item.model === modelOptionName(model));
@@ -466,7 +466,7 @@ function modelMenuPrice(config: AiConfig, model: string, capability?: ModelCapab
         if (!tiers.length) return null;
         const matched = summary ? tiers : priceTiersForCurrentSelection(tiers, capability, config, requirements);
         if (!summary && !matched.length) return { kind: "tiers", label: "当前规格无报价", compactLabel: "当前规格无报价", title: "请调整参数，或选择支持当前规格的渠道" };
-        return channelTierPriceSummary(matched.length ? matched : tiers, tiers, capability);
+        return channelTierPriceSummary(matched.length ? matched : tiers, tiers, capability, fromLowest);
     }
     if (cost.billingMode === "token") {
         const rate = cost.outputTokenPriceMicrocredits;
@@ -492,8 +492,9 @@ function channelTierPriceSummary(
     visibleTiers: NonNullable<NonNullable<AiConfig["channels"][number]["modelCosts"]>[number]["logicalPriceTiers"]>,
     allTiers: NonNullable<NonNullable<AiConfig["channels"][number]["modelCosts"]>[number]["logicalPriceTiers"]>,
     capability?: ModelCapability,
+    fromLowest = false,
 ): Extract<ModelMenuPrice, { kind: "tiers" }> {
-    const label = priceTierSummaryLabel(visibleTiers, capability);
+    const label = priceTierSummaryLabel(visibleTiers, capability, fromLowest);
     return {
         kind: "tiers",
         label,
@@ -697,6 +698,6 @@ export function ModelIcon({ config, model, icon }: { config?: AiConfig; model?: 
 }
 
 /** 模型价格摘要（列表展示用），与模型菜单的价格算法一致。 */
-export function ModelPriceSummary({ config, model, capability, requirements }: { config: AiConfig; model: string; capability?: ModelCapability; requirements?: ModelRequirements }) {
-    return <ModelPrice price={modelMenuPrice(config, model, capability, true, requirements)} />;
+export function ModelPriceSummary({ config, model, capability, requirements, fromLowest = false }: { config: AiConfig; model: string; capability?: ModelCapability; requirements?: ModelRequirements; fromLowest?: boolean }) {
+    return <ModelPrice price={modelMenuPrice(config, model, capability, true, requirements, fromLowest)} />;
 }

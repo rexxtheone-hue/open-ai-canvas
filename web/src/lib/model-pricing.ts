@@ -72,7 +72,8 @@ function requestedVideoOperation(config: AiConfig, requirements?: ModelRequireme
     return requirements?.videoMode ? videoModeOperation(requirements.videoMode) : requirements?.videoOperation;
 }
 
-export function priceTierSummaryLabel(tiers: ModelPriceTier[], capability?: ModelCapability) {
+export function priceTierSummaryLabel(tiers: ModelPriceTier[], capability?: ModelCapability, fromLowest = false) {
+    const format = fromLowest ? formatPriceFrom : formatPriceRange;
     const unitPrices = (billingMode: ModelPriceTier["billingMode"]) =>
         tiers
             .filter((tier) => tier.billingMode === billingMode)
@@ -82,9 +83,9 @@ export function priceTierSummaryLabel(tiers: ModelPriceTier[], capability?: Mode
     const perSecondValues = unitPrices("per_second");
     const tokenValues = tiers.filter((tier) => tier.billingMode === "token").map((tier) => tier.outputTokenPriceMicrocredits / 1_000_000).filter((value) => Number.isFinite(value) && value >= 0);
     return [
-        fixedRequestValues.length ? formatPriceRange(fixedRequestValues, "积分") : "",
-        perSecondValues.length ? formatPriceRange(perSecondValues, "积分/秒") : "",
-        tokenValues.length ? `${capability === "video" ? "" : "输出 "}${formatPriceRange(tokenValues, capability === "video" ? "积分/百万视频 Token" : "积分/百万 Token")}` : "",
+        fixedRequestValues.length ? format(fixedRequestValues, "积分") : "",
+        perSecondValues.length ? format(perSecondValues, "积分/秒") : "",
+        tokenValues.length ? `${capability === "video" ? "" : "输出 "}${format(tokenValues, capability === "video" ? "积分/百万视频 Token" : "积分/百万 Token")}` : "",
     ].filter(Boolean).join(" · ") || "未配置";
 }
 
@@ -92,6 +93,13 @@ export function formatPriceRange(values: number[], suffix: string) {
     const unique = Array.from(new Set(values)).sort((left, right) => left - right);
     const format = (value: number) => value.toLocaleString("zh-CN", { maximumFractionDigits: 6 });
     return unique.length === 1 ? `${format(unique[0])} ${suffix}` : `${format(unique[0])}-${format(unique[unique.length - 1])} ${suffix}`;
+}
+
+/** 只显示最低价：多个价位时写成「36.22 积分/秒起」。 */
+export function formatPriceFrom(values: number[], suffix: string) {
+    const unique = Array.from(new Set(values)).sort((left, right) => left - right);
+    const lowest = unique[0].toLocaleString("zh-CN", { maximumFractionDigits: 6 });
+    return unique.length === 1 ? `${lowest} ${suffix}` : `${lowest} ${suffix}起`;
 }
 
 export function modelQuoteDescription(quote: LogicalModelQuote) {

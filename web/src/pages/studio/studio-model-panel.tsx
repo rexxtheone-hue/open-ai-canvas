@@ -127,7 +127,7 @@ export function StudioModelPanel({
                             <span className="studio-model-chips">
                                 {chips.map((chip) => <i key={chip}>{chip}</i>)}
                             </span>
-                            <span className="studio-model-price"><ModelPriceSummary config={config} model={target} capability={kind} requirements={requirements} /></span>
+                            <span className="studio-model-price"><ModelPriceSummary config={config} model={target} capability={kind} requirements={requirements} fromLowest /></span>
                         </button>
                     );
                 })}
