@@ -8,7 +8,8 @@ import { ImageSettingsPanel } from "@/components/image-settings-panel";
 import { VideoSettingsPanel } from "@/components/video-settings-panel";
 import { CreditSymbol } from "@/constant/credits";
 import { canvasThemes } from "@/lib/canvas-theme";
-import { isDoubaoAudioConfig, normalizeAudioVoiceForConfig } from "@/lib/audio-generation";
+import { audioFormatOptionsForConfig, audioSpeedLabel, isDoubaoAudioConfig, normalizeAudioFormatForConfig, normalizeAudioSpeedValue, normalizeAudioVoiceForConfig } from "@/lib/audio-generation";
+import "@/components/image-size-picker.css";
 import { selectableModelsByCapability } from "@/stores/use-config-store";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
 import { videoModeMaterialRole, videoModeUsesMaterial, type VideoMode } from "@/lib/video-modes";
@@ -79,7 +80,7 @@ const EDIT_TASK_CHIPS = [
 function settingsSummary(kind: StudioKind, state: ReturnType<typeof useStudioTool>["state"], config: ReturnType<typeof useStudioTool>["config"]) {
     if (kind === "image") return [state.image.ratio, state.image.imageResolution !== "auto" ? state.image.imageResolution : "", state.image.quality !== "auto" ? state.image.quality : ""].filter(Boolean).join(" | ") || "默认";
     if (kind === "video") return `${state.video.ratio} | ${state.video.videoQuality.replace(/p$/i, "")}p | ${studioVideoSeconds(state, config)}s`;
-    return state.audio.voice || "默认音色";
+    return [(state.audio.format || "mp3").toUpperCase(), audioSpeedLabel(normalizeAudioSpeedValue(state.audio.speed))].join(" · ");
 }
 
 function slotPickerKinds(slot: StudioSlot): StudioPickerKind[] {
@@ -754,26 +755,15 @@ export default function StudioToolPage({ toolId }: { toolId: string }) {
                             <StudioOptionField key={option.key} option={option} value={specialtyOptions[option.key] ?? ""} onChange={(value) => setSpecialtyOptions((current) => ({ ...current, [option.key]: value }))} />
                         ))}
 
-                        {kind === "audio" ? (
-                            specialtySpec ? null : (
+                        {kind === "audio" && !specialtySpec ? (
                                 <div className="studio-block">
                                     <div className="studio-block-title">声音<button type="button" className="studio-block-link" onClick={() => setVoiceLibraryOpen("mine")}>声音库</button></div>
-                                    {isDoubaoAudioConfig(generationConfig) ? null : <StudioVoiceCard config={generationConfig} onOpen={() => setVoiceLibraryOpen("system")} />}
-                                    <AudioSettingsPanel
-                                        hideVoice={!isDoubaoAudioConfig(generationConfig)}
-                                        config={generationConfig}
-                                        theme={theme}
-                                        showTitle={false}
-                                        className="space-y-4"
-                                        onConfigChange={(key, value) => {
-                                            if (key === "audioVoice") studio.updateAudio({ voice: value });
-                                            else if (key === "audioFormat") studio.updateAudio({ format: value });
-                                            else if (key === "audioSpeed") studio.updateAudio({ speed: value });
-                                        }}
-                                    />
+                                    {isDoubaoAudioConfig(generationConfig) ? (
+                                        <AudioSettingsPanel voiceOnly config={generationConfig} theme={theme} showTitle={false} className="space-y-4" onConfigChange={(key, value) => { if (key === "audioVoice") studio.updateAudio({ voice: value }); }} />
+                                    ) : <StudioVoiceCard config={generationConfig} onOpen={() => setVoiceLibraryOpen("system")} />}
                                 </div>
-                            )
-                        ) : (
+                        ) : null}
+                        {kind === "audio" && specialtySpec ? null : (
                             <>
                                 <div className="studio-output-row">
                                 {kind === "video" && (!specialtySpec || specialtySpec.shotPlan) && videoProfile?.generateAudio.supported ? (
@@ -792,7 +782,22 @@ export default function StudioToolPage({ toolId }: { toolId: string }) {
                                 {/* 直接在按钮下方展开：浮层在可滚动侧栏里定位不准，矮屏幕上会跑到看不见的地方。 */}
                                 {outputOpen ? (
                                     <div className="studio-output-settings" ref={outputSettingsRef}>
-                                        {kind === "image" ? (
+                                        {kind === "audio" ? (
+                                            <div className="image-size-picker">
+                                                <div className="image-size-label">音频格式</div>
+                                                <div className="image-size-tiers" role="group" aria-label="音频格式">
+                                                    {audioFormatOptionsForConfig(generationConfig).map((item) => (
+                                                        <button type="button" key={item.value} aria-pressed={item.value === normalizeAudioFormatForConfig(generationConfig, generationConfig.audioFormat)} onClick={() => studio.updateAudio({ format: item.value })}>{item.label}</button>
+                                                    ))}
+                                                </div>
+                                                <div className="image-size-label">语速</div>
+                                                <div className="image-size-tiers" role="group" aria-label="语速">
+                                                    {["0.75", "1", "1.25", "1.5"].map((value) => (
+                                                        <button type="button" key={value} aria-pressed={value === normalizeAudioSpeedValue(generationConfig.audioSpeed)} onClick={() => studio.updateAudio({ speed: value })}>{audioSpeedLabel(value)}</button>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        ) : kind === "image" ? (
                                             <ImageSettingsPanel
                                                 config={generationConfig}
                                                 theme={theme}

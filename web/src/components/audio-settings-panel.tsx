@@ -7,9 +7,9 @@ import type { CanvasTheme } from "@/lib/canvas-theme";
 import type { AiConfig } from "@/stores/use-config-store";
 import type { CanvasAudioSettingKey } from "@/components/canvas/canvas-audio-settings-popover";
 
-type AudioSettingsPanelProps = { config: AiConfig; onConfigChange: (key: CanvasAudioSettingKey, value: string) => void; theme: CanvasTheme; showTitle?: boolean; className?: string; hideVoice?: boolean };
+type AudioSettingsPanelProps = { config: AiConfig; onConfigChange: (key: CanvasAudioSettingKey, value: string) => void; theme: CanvasTheme; showTitle?: boolean; className?: string; hideVoice?: boolean; voiceOnly?: boolean };
 
-export function AudioSettingsPanel({ config, onConfigChange, theme, showTitle = true, className = "w-[var(--panel-width-compact)] space-y-4", hideVoice = false }: AudioSettingsPanelProps) {
+export function AudioSettingsPanel({ config, onConfigChange, theme, showTitle = true, className = "w-[var(--panel-width-compact)] space-y-4", hideVoice = false, voiceOnly = false }: AudioSettingsPanelProps) {
     const listId = useId();
     const streaming = isDoubaoAudioConfig(config);
     const voice = normalizeAudioVoiceForConfig(config, config.audioVoice);
@@ -48,6 +48,7 @@ export function AudioSettingsPanel({ config, onConfigChange, theme, showTitle = 
                         </>
                     )}
                 </fieldset>}
+                {voiceOnly ? null : <>
                 <fieldset>
                     <legend className="mb-2 text-xs" style={{ color: theme.node.muted }}>
                         音频格式
@@ -77,6 +78,7 @@ export function AudioSettingsPanel({ config, onConfigChange, theme, showTitle = 
                         <Input.TextArea aria-label="声音指令" rows={3} value={config.audioInstructions || ""} placeholder="例如：自然、温暖的旁白" onChange={(event) => onConfigChange("audioInstructions", event.target.value)} />
                     </label>
                 ) : null}
+                </>}
             </section>
         </ImageSettingsTheme>
     );
