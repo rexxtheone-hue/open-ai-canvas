@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { AudioLines, ChevronRight, Film, ImagePlus, Search, X } from "./studio-icons";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
 
-import { ModelIcon, ModelPriceSummary } from "@/components/model-picker";
+import { ModelIcon } from "@/components/model-picker";
 import { compatibleModelInGroup, groupModelsByDisplayName, modelCompatibilityError, type ModelRequirements } from "@/lib/model-selection";
 import { modelDisplayName, modelOptionName, resolveModelChannel, selectableModelsByCapability, type AiConfig } from "@/stores/use-config-store";
 import type { StudioKind } from "@/services/api/studio";
@@ -127,7 +127,6 @@ export function StudioModelPanel({
                             <span className="studio-model-chips">
                                 {chips.map((chip) => <i key={chip}>{chip}</i>)}
                             </span>
-                            <span className="studio-model-price"><ModelPriceSummary config={config} model={target} capability={kind} requirements={requirements} fromLowest /></span>
                         </button>
                     );
                 })}
