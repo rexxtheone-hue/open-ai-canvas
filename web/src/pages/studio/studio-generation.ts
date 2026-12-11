@@ -284,10 +284,20 @@ export function studioModelRequirements(config: AiConfig, state: StudioToolState
         const operation = studioSpecialtyOperation(config, state);
         return { capability: "video", input, videoSeconds: seconds, ...(operation ? { videoOperation: operation } : { videoMode: studioVideoModeFor(config, state).mode }), options: { size: state.video.ratio, videoSeconds: Number(seconds), vquality: state.video.videoQuality } };
     }
-    // 音乐、音效按秒计费：报价用选的时长（音乐短片段约 30 秒、完整歌曲约 3 分钟），不然只按 1 秒报价。
+    // 按秒计费：音乐、音效用选的时长（音乐短片段约 30 秒、完整歌曲约 3 分钟），配音按文案字数估，结算按实际长度。
     const options = state.specialty?.options || {};
-    const quoteSeconds = state.specialty?.audioKind === "sfx" ? Number(options.duration) || 0 : state.specialty?.audioKind === "music" ? (options.length === "full" ? 180 : 30) : 0;
+    const audioKind = state.specialty?.audioKind;
+    const quoteSeconds = audioKind === "sfx" ? Number(options.duration) || 0 : audioKind === "music" ? (options.length === "full" ? 180 : 30) : estimatedSpeechSeconds(state.specialty ? state.specialty.userText : state.prompt, state.audio.speed);
     return { capability: "audio", input, ...(quoteSeconds ? { videoSeconds: String(quoteSeconds) } : {}), options: {} };
+}
+
+/** 与后端预估一致：中文每秒 4.8 字、英文每秒 2.5 词，再按语速换算。 */
+export function estimatedSpeechSeconds(text: string, speed?: string) {
+    const han = text.match(/\p{Script=Han}/gu)?.length || 0;
+    const words = text.replace(/\p{Script=Han}/gu, " ").match(/[\p{L}\p{N}]+/gu)?.length || 0;
+    if (!han && !words) return 0;
+    const rate = Number(speed) > 0 ? Number(speed) : 1;
+    return Math.max(1, Math.ceil((han / 4.8 + words / 2.5) / rate));
 }
 
 /** 同名模型可能拆成多条路由，按素材选出真正兼容的那一条。 */
