@@ -2056,6 +2056,7 @@
   "不止回答，把想法落到画布上": "More than answers: put your ideas on the canvas",
   "不用学剪辑软件，也不用请演员和摄影师。": "No editing software to learn, no actors or camera crew to hire.",
   "不用拍摄团队，": "No film crew needed.",
+  "不用选音色：放参考音频复刻音色，或放 1 张角色照片按长相配音色（二选一）；都不放时，按文案里对声音的描述生成。": "No voice to pick: add reference audio to clone a voice, or one character photo to match a voice to the face (not both). With neither, the voice follows how the script describes it.",
   "不知道怎么做某件事时去哪里？": "Where do I go when I don't know how to do something?",
   "不确定权重语法是否被当前渠道支持时，不要主动新增。": "Do not add weight syntax proactively when you are unsure whether the current channel supports it.",
   "不能。作品默认只有自己可见，只有你主动发布到灵感社区的作品才会公开。": "No. Creations are private by default; only what you publish to the Inspiration community is public.",

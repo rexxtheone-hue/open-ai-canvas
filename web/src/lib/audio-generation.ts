@@ -1,6 +1,6 @@
 import { doubaoAudioVoiceOptions, doubaoDefaultAudioVoice, isRetiredDoubaoVoice } from "@/lib/doubao-audio-voices";
 import { elevenLabsAudioVoiceOptions, elevenLabsDefaultAudioVoice } from "@/lib/elevenlabs-audio-voices";
-import { SEED_AUDIO_PROTOCOLS } from "@/lib/model-selection";
+import { SEED_AUDIO_PROTOCOLS, VOICELESS_SEED_AUDIO_PROTOCOLS } from "@/lib/model-selection";
 import { resolveModelRequestConfig } from "@/stores/use-config-store";
 import type { AiConfig } from "@/stores/use-config-store";
 
@@ -89,6 +89,11 @@ export function isDoubaoAudioConfig(config: AiConfig) {
     return SEED_AUDIO_PROTOCOLS.has(resolveModelRequestConfig(config, config.model || config.audioModel).interfaceType || "");
 }
 
+/** 不收音色 ID 的 SeedAudio（tack2ai seed-audio-1.0 OR）：不列系统音色。 */
+export function isVoicelessSeedAudioConfig(config: AiConfig) {
+    return VOICELESS_SEED_AUDIO_PROTOCOLS.has(resolveModelRequestConfig(config, config.model || config.audioModel).interfaceType || "");
+}
+
 /** ElevenLabs 文字转语音（腾讯云 MPS）：148 个内建声音，多语言。 */
 export function isElevenLabsAudioConfig(config: AiConfig) {
     return resolveModelRequestConfig(config, config.model || config.audioModel).interfaceType === "tencent-mps-elevenlabs-tts";
@@ -96,6 +101,7 @@ export function isElevenLabsAudioConfig(config: AiConfig) {
 
 export function audioVoiceOptionsForConfig(config: AiConfig) {
     if (isElevenLabsAudioConfig(config)) return elevenLabsAudioVoiceOptions;
+    if (isVoicelessSeedAudioConfig(config)) return [];
     return isDoubaoAudioConfig(config) ? doubaoAudioVoiceOptions : openAIAudioVoiceOptions;
 }
 
@@ -110,6 +116,7 @@ export function normalizeAudioVoiceForConfig(config: AiConfig, value: string) {
         return options.some((item) => item.value === normalized) ? normalized : elevenLabsDefaultAudioVoice;
     }
     if (isDoubaoAudioConfig(config)) {
+        if (isVoicelessSeedAudioConfig(config)) return "";
         if (!normalized || normalized === "alloy" || isRetiredDoubaoVoice(normalized)) return "";
         return normalized;
     }

@@ -2,7 +2,7 @@ import { useId } from "react";
 import { Input, InputNumber, Radio } from "antd";
 import { Select } from "@/components/ui/base/select";
 import { ImageSettingsTheme } from "@/components/image-settings-panel";
-import { audioFormatOptionsForConfig, audioSpeedLabel, audioVoiceOptionsForConfig, isDoubaoAudioConfig, normalizeAudioFormatForConfig, normalizeAudioSpeedValue, normalizeAudioVoiceForConfig } from "@/lib/audio-generation";
+import { audioFormatOptionsForConfig, audioSpeedLabel, audioVoiceOptionsForConfig, isDoubaoAudioConfig, isVoicelessSeedAudioConfig, normalizeAudioFormatForConfig, normalizeAudioSpeedValue, normalizeAudioVoiceForConfig } from "@/lib/audio-generation";
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import type { AiConfig } from "@/stores/use-config-store";
 import type { CanvasAudioSettingKey } from "@/components/canvas/canvas-audio-settings-popover";
@@ -12,6 +12,7 @@ type AudioSettingsPanelProps = { config: AiConfig; onConfigChange: (key: CanvasA
 export function AudioSettingsPanel({ config, onConfigChange, theme, showTitle = true, className = "w-[var(--panel-width-compact)] space-y-4", hideVoice = false, voiceOnly = false }: AudioSettingsPanelProps) {
     const listId = useId();
     const streaming = isDoubaoAudioConfig(config);
+    const voiceless = isVoicelessSeedAudioConfig(config);
     const voice = normalizeAudioVoiceForConfig(config, config.audioVoice);
     const voices = audioVoiceOptionsForConfig(config);
     const currentVoice = voices.some((item) => item.value === voice) ? voices : [{ value: voice, label: voice || "不指定音色" }, ...voices];
@@ -27,7 +28,11 @@ export function AudioSettingsPanel({ config, onConfigChange, theme, showTitle = 
                     <legend className="mb-2 text-xs" style={{ color: theme.node.muted }}>
                         音色
                     </legend>
-                    {streaming ? (
+                    {voiceless ? (
+                        <p className="text-xs leading-5" style={{ color: theme.node.muted }}>
+                            不用选音色：放参考音频复刻音色，或放 1 张角色照片按长相配音色（二选一）；都不放时，按文案里对声音的描述生成。
+                        </p>
+                    ) : streaming ? (
                         <>
                             <p className="text-xs leading-5" style={{ color: theme.node.muted }}>
                                 无参考素材时按提示词生成；可连接最多 3 段音频或 1 张图片，图片与音频不能混用。

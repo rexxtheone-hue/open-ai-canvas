@@ -45,8 +45,11 @@ export function audioReferenceCapacity(config: AiConfig, model: string) {
     return SEED_AUDIO_PROTOCOLS.has(audioProtocol(config, model) || "") ? 3 : 0;
 }
 
-/** 豆包语音官方接口和 Cloudwise 转发的 SeedAudio 1.0 是同一套请求合同。 */
-export const SEED_AUDIO_PROTOCOLS = new Set(["doubao-streaming-tts", "cloudwise-seedaudio"]);
+/** 豆包语音官方接口、Cloudwise 和 tack2ai 转发的 SeedAudio 1.0 是同一套参考素材合同（3 段音频或 1 张图片）。 */
+export const SEED_AUDIO_PROTOCOLS = new Set(["doubao-streaming-tts", "cloudwise-seedaudio", "tack2ai-audio"]);
+
+/** tack2ai 的 seed-audio-1.0 OR 不收音色 ID：音色只来自参考素材或文案描述。 */
+export const VOICELESS_SEED_AUDIO_PROTOCOLS = new Set(["tack2ai-audio"]);
 
 export function isDoubaoAudioModel(config: AiConfig, model: string) {
     if (!String(model || "").trim()) return false;

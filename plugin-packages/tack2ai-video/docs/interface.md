@@ -51,6 +51,20 @@
 
 响应：`{"created": 1732780800, "data": [{"url": "...", "b64_json": "...", "revised_prompt": "..."}]}`
 
+## 语音合成（td.audio.v1）
+
+同步接口：`POST /v1/audio/speech`，请求头 `Authorization: Bearer <API Key>`、`X-TD-Contract: td.audio.v1`，成功直接返回音频二进制（`audio/mpeg` 等）。
+
+请求体：`{"model": "seed-audio-1.0 OR", "input": "@Audio1 你好", "mode": "audio_generation", "response_format": "mp3", "speed": 1.2, "metadata": {"references": [{"audio_url": "https://..."}]}}`
+
+| 模型 | 文案 | 参考素材 | 计费 |
+|---|---|---|---|
+| seed-audio-1.0 OR | `input` ≤3000 字 | `metadata.references`：参考音频 ≤3 段（每段 1.8–60 秒，合计 ≤180 秒，`audio_url`），或参考图 1 张（`image_url`），不能混用 | 每 800 字一档 |
+
+- 不收音色 ID（没有 `voice`）；都不放参考素材时按文案描述生成声音。
+- `speed` 只在不是 1 倍时发送；`response_format` 默认 mp3。
+- 错误响应为 JSON：`{"error": {"code": "...", "message": "..."}}`。
+
 <!-- YINGCE_MANIFEST_CONTRACT_START -->
 ## Manifest 完整接口定义
 
@@ -60,10 +74,10 @@
 {
   "apiVersion": "yingce.plugin/v2",
   "id": "tack2ai-video",
-  "name": "tack2ai 视频与图片（TD 协议）",
-  "version": "1.3.0",
+  "name": "tack2ai 视频、图片与语音（TD 协议）",
+  "version": "1.4.0",
   "author": "Rexx",
-  "description": "源点动力 tack2ai 网关的 TD 公共视频协议插件（POST /v1/videos + X-TD-Contract: td.video.v1，异步轮询，结果从 /v1/videos/{id}/content 下载），适配 seedance-2.5 OR-s、seedance-2.5 stable 等 Seedance 2.5 模型；另含 TD 图片协议（POST /v1/images/generations 或 /v1/images/edits + X-TD-Contract: td.image.v1，同步返回），适配 doubao-seedream-5-5、doubao-seedream-5-0-pro、nano-banana-3、seedream-5.5、seedream-5-pro、banana-2.1、midjourney-v8.2。",
+  "description": "源点动力 tack2ai 网关的 TD 公共视频协议插件（POST /v1/videos + X-TD-Contract: td.video.v1，异步轮询，结果从 /v1/videos/{id}/content 下载），适配 seedance-2.5 OR-s、seedance-2.5 stable 等 Seedance 2.5 模型；另含 TD 图片协议（POST /v1/images/generations 或 /v1/images/edits + X-TD-Contract: td.image.v1，同步返回），适配 doubao-seedream-5-5、doubao-seedream-5-0-pro、nano-banana-3、seedream-5.5、seedream-5-pro、banana-2.1、midjourney-v8.2；另含 TD 语音协议（POST /v1/audio/speech + X-TD-Contract: td.audio.v1，同步返回音频），适配 seed-audio-1.0 OR（参考音频最多 3 段或参考图 1 张，不收音色 ID）。",
   "permissions": [
     "generation.run",
     "media.read"
@@ -1515,6 +1529,350 @@
           "method": "GET",
           "path": "/v1/tasks/{{taskId}}/artifacts",
           "originPath": true
+        }
+      },
+      {
+        "id": "tack2ai-audio",
+        "label": "tack2ai 语音（TD 协议）",
+        "capabilities": [
+          "audio"
+        ],
+        "scopes": [
+          "admin.system-channel",
+          "user.custom-channel",
+          "canvas",
+          "creation",
+          "agent"
+        ],
+        "baseUrl": "https://ai.tack2ai.cn",
+        "auth": {
+          "type": "bearer",
+          "field": "apiKey"
+        },
+        "requiresPublicMediaUrls": true,
+        "parameters": [
+          {
+            "name": "model",
+            "type": "string",
+            "required": true,
+            "mapping": "model",
+            "description": "tack2ai 语音模型 ID：seed-audio-1.0 OR（不收音色 ID，音色靠参考音频、参考图或文案描述）。"
+          },
+          {
+            "name": "prompt",
+            "type": "string",
+            "required": true,
+            "mapping": "input",
+            "description": "要合成的文案，最多 3000 字；参考音频用 @Audio1–@Audio3 引用。"
+          },
+          {
+            "name": "audios",
+            "type": "media[]",
+            "required": false,
+            "mapping": "metadata.references[].audio_url",
+            "description": "参考音频（公网网址），最多 3 段，每段 1.8–60 秒，合计不超过 180 秒；不能与参考图同时使用。"
+          },
+          {
+            "name": "images",
+            "type": "media[]",
+            "required": false,
+            "mapping": "metadata.references[].image_url",
+            "description": "角色参考图（公网网址），最多 1 张，按人物长相配音色；不能与参考音频同时使用。"
+          }
+        ],
+        "validations": [
+          {
+            "assert": {
+              "$ne": [
+                {
+                  "$trim": {
+                    "$coalesce": [
+                      {
+                        "$ref": "request.prompt"
+                      },
+                      ""
+                    ]
+                  }
+                },
+                ""
+              ]
+            },
+            "message": "配音文案不能为空"
+          },
+          {
+            "assert": {
+              "$eq": [
+                {
+                  "$len": {
+                    "$coalesce": [
+                      {
+                        "$ref": "request.videos"
+                      },
+                      []
+                    ]
+                  }
+                },
+                0
+              ]
+            },
+            "message": "SeedAudio 不收参考视频"
+          },
+          {
+            "assert": {
+              "$lte": [
+                {
+                  "$len": {
+                    "$coalesce": [
+                      {
+                        "$ref": "request.audios"
+                      },
+                      []
+                    ]
+                  }
+                },
+                3
+              ]
+            },
+            "message": "SeedAudio 最多 3 段参考音频"
+          },
+          {
+            "assert": {
+              "$lte": [
+                {
+                  "$len": {
+                    "$coalesce": [
+                      {
+                        "$ref": "request.images"
+                      },
+                      []
+                    ]
+                  }
+                },
+                1
+              ]
+            },
+            "message": "SeedAudio 最多 1 张参考图"
+          },
+          {
+            "assert": {
+              "$not": {
+                "$and": [
+                  {
+                    "$gt": [
+                      {
+                        "$len": {
+                          "$coalesce": [
+                            {
+                              "$ref": "request.audios"
+                            },
+                            []
+                          ]
+                        }
+                      },
+                      0
+                    ]
+                  },
+                  {
+                    "$gt": [
+                      {
+                        "$len": {
+                          "$coalesce": [
+                            {
+                              "$ref": "request.images"
+                            },
+                            []
+                          ]
+                        }
+                      },
+                      0
+                    ]
+                  }
+                ]
+              }
+            },
+            "message": "图片和参考音频只能二选一"
+          }
+        ],
+        "create": {
+          "method": "POST",
+          "path": "/v1/audio/speech",
+          "originPath": true,
+          "contentType": "application/json",
+          "headers": {
+            "X-TD-Contract": "td.audio.v1",
+            "Idempotency-Key": {
+              "$ref": "request.extra.idempotencyKey"
+            }
+          },
+          "body": {
+            "model": {
+              "$ref": "request.model"
+            },
+            "input": {
+              "$ref": "request.prompt"
+            },
+            "mode": "audio_generation",
+            "response_format": {
+              "$coalesce": [
+                {
+                  "$omitEmpty": {
+                    "$trim": {
+                      "$ref": "request.extra.audioFormat"
+                    }
+                  }
+                },
+                "mp3"
+              ]
+            },
+            "speed": {
+              "$omitEmpty": {
+                "$if": {
+                  "condition": {
+                    "$and": [
+                      {
+                        "$ne": [
+                          {
+                            "$toFloat": {
+                              "$ref": "request.extra.audioSpeed"
+                            }
+                          },
+                          0
+                        ]
+                      },
+                      {
+                        "$ne": [
+                          {
+                            "$toFloat": {
+                              "$ref": "request.extra.audioSpeed"
+                            }
+                          },
+                          1
+                        ]
+                      }
+                    ]
+                  },
+                  "then": {
+                    "$toFloat": {
+                      "$ref": "request.extra.audioSpeed"
+                    }
+                  },
+                  "else": null
+                }
+              }
+            },
+            "metadata": {
+              "$omitEmpty": {
+                "$if": {
+                  "condition": {
+                    "$gt": [
+                      {
+                        "$len": {
+                          "$coalesce": [
+                            {
+                              "$ref": "request.audios"
+                            },
+                            []
+                          ]
+                        }
+                      },
+                      0
+                    ]
+                  },
+                  "then": {
+                    "references": {
+                      "$map": {
+                        "from": {
+                          "$ref": "request.audios"
+                        },
+                        "as": "media",
+                        "in": {
+                          "$if": {
+                            "condition": {
+                              "$ref": "media.url"
+                            },
+                            "then": {
+                              "audio_url": {
+                                "$ref": "media.url"
+                              }
+                            },
+                            "else": {
+                              "audio_data": {
+                                "$dataPayload": {
+                                  "$ref": "media.dataUrl"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "else": {
+                    "$if": {
+                      "condition": {
+                        "$gt": [
+                          {
+                            "$len": {
+                              "$coalesce": [
+                                {
+                                  "$ref": "request.images"
+                                },
+                                []
+                              ]
+                            }
+                          },
+                          0
+                        ]
+                      },
+                      "then": {
+                        "references": {
+                          "$map": {
+                            "from": {
+                              "$ref": "request.images"
+                            },
+                            "as": "media",
+                            "in": {
+                              "$if": {
+                                "condition": {
+                                  "$ref": "media.url"
+                                },
+                                "then": {
+                                  "image_url": {
+                                    "$ref": "media.url"
+                                  }
+                                },
+                                "else": {
+                                  "image_data": {
+                                    "$dataPayload": {
+                                      "$ref": "media.dataUrl"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "else": null
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "response": {
+          "binaryPayload": true,
+          "resultKind": "audio",
+          "status": "succeeded",
+          "errorPaths": [
+            "error.code",
+            "error"
+          ],
+          "messagePaths": [
+            "error.message",
+            "message"
+          ]
         }
       }
     ]

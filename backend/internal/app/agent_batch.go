@@ -29,7 +29,7 @@ var workflowModelKeys = map[string]string{
 	"nano_banana_2_1":         "MODEL_000382",
 	"wan_3_0":                 "MODEL_000049",
 	"wan3_0_prime":            "MODEL_000063",
-	"seed_audio":              "seed-audio-1.0",
+	"seed_audio":              "seed-audio-1.0-or",
 	"video_matting":           "veed/video-background-removal",
 	"mirelo_text_to_audio":    "mirelo-ai/sfx2.0/text-to-audio",
 	"lyria_3_pro":             "fal-ai/lyria3/pro",
@@ -444,12 +444,12 @@ func (s *Service) WorkflowModelInfo(ctx context.Context, name string) (map[strin
 		info["medias"] = map[string]any{"roles": []string{"image_references", "video_references", "audio_references"}}
 	case "audio":
 		info["params"] = map[string]any{
-			"voice_type":  "preset or element, from list_voices",
+			"voice_type":  "element (own voice) for seed_audio; preset only for elevenlabs_tts",
 			"voice_id":    "voice_id from list_voices",
 			"format":      []string{"mp3", "wav", "ogg_opus", "pcm"},
 			"speech_rate": map[string]any{"min": -50, "max": 100, "default": 0},
 		}
-		info["medias"] = map[string]any{"roles": []string{"audio_references", "image_references"}, "max_audio_references": 3, "max_audio_seconds": 30, "max_image_references": 1, "note": "Audio references clone a voice (@Audio1 in the prompt); do not mix with an image reference."}
+		info["medias"] = map[string]any{"roles": []string{"audio_references", "image_references"}, "max_audio_references": 3, "max_audio_seconds": 60, "max_image_references": 1, "note": "Audio references clone a voice (@Audio1 in the prompt); do not mix with an image reference."}
 		info["max_output_seconds"] = 120
 		info["speech_only"] = true
 	case "image":

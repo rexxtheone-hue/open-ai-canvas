@@ -21,3 +21,10 @@
 - `midjourney-v8.2`：1K/2K，7 种比例（16:9 / 1:1 / 2:3 / 3:2 / 3:4 / 4:3 / 9:16），每次 1 张，不收参考图，返回 url。
 
 完整接口见 [docs/interface.md](docs/interface.md)。
+
+## 语音（provider `tack2ai-audio`）
+
+- 接口：`POST /v1/audio/speech`，请求头 `X-TD-Contract: td.audio.v1`，同步返回音频二进制。
+- `seed-audio-1.0 OR`：文案 `input` 最多 3000 字，`mode` 固定 `audio_generation`；按字数计费（每 800 字一档）。
+- 不收音色 ID。音色来自参考素材：`metadata.references` 放最多 3 段参考音频（每段 1.8–60 秒，合计 ≤180 秒，文案里用 @Audio1–@Audio3 引用），或 1 张角色参考图（按长相配音色），两者不能混用；都不放时按文案描述生成。
+- `response_format` 默认 mp3（可选 mp3 / ogg_opus / pcm / wav），`speed` 只在不是 1 倍时发送。
