@@ -187,3 +187,25 @@ func TestTack2aiImageOfficialSeedreamAndNanoBanana3(t *testing.T) {
 		t.Fatal("banana-2.1 不支持 8K")
 	}
 }
+
+func TestTack2aiImageMidjourney(t *testing.T) {
+	adapter := officialPackageAdapter(t, "tack2ai-video.yingce-plugin", "tack2ai-image")
+	create, err := adapter.BuildCreate(context.Background(), RequestContext{Request: GenerationRequest{
+		Capability: CapabilityImage, Model: "midjourney-v8.2", Prompt: "p", AspectRatio: "2:3", Resolution: "2k",
+	}})
+	if err != nil || create.Path != "/v1/images/generations" {
+		t.Fatalf("create = %#v err = %v", create, err)
+	}
+	if body := manifestTestBody(t, create); body["size"] != "2K" || body["response_format"] != "url" || body["aspect_ratio"] != "2:3" {
+		t.Fatalf("body = %#v", body)
+	}
+	for _, request := range []GenerationRequest{
+		{Capability: CapabilityImage, Model: "midjourney-v8.2", Prompt: "p", AspectRatio: "21:9", Resolution: "1k"},
+		{Capability: CapabilityImage, Model: "midjourney-v8.2", Prompt: "p", AspectRatio: "1:1", Resolution: "4k"},
+		{Capability: CapabilityImage, Model: "midjourney-v8.2", Prompt: "p", AspectRatio: "1:1", Resolution: "1k", Images: []MediaReference{{URL: "https://cdn.example/a.png", Order: 1}}},
+	} {
+		if _, err := adapter.BuildCreate(context.Background(), RequestContext{Request: request}); err == nil {
+			t.Fatalf("应拒绝 %#v", request)
+		}
+	}
+}

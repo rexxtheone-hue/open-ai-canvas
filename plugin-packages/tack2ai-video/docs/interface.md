@@ -61,9 +61,9 @@
   "apiVersion": "yingce.plugin/v2",
   "id": "tack2ai-video",
   "name": "tack2ai 视频与图片（TD 协议）",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "author": "Rexx",
-  "description": "源点动力 tack2ai 网关的 TD 公共视频协议插件（POST /v1/videos + X-TD-Contract: td.video.v1，异步轮询，结果从 /v1/videos/{id}/content 下载），适配 seedance-2.5 OR-s、seedance-2.5 stable 等 Seedance 2.5 模型；另含 TD 图片协议（POST /v1/images/generations 或 /v1/images/edits + X-TD-Contract: td.image.v1，同步返回），适配 doubao-seedream-5-5、doubao-seedream-5-0-pro、nano-banana-3、seedream-5.5、seedream-5-pro、banana-2.1。",
+  "description": "源点动力 tack2ai 网关的 TD 公共视频协议插件（POST /v1/videos + X-TD-Contract: td.video.v1，异步轮询，结果从 /v1/videos/{id}/content 下载），适配 seedance-2.5 OR-s、seedance-2.5 stable 等 Seedance 2.5 模型；另含 TD 图片协议（POST /v1/images/generations 或 /v1/images/edits + X-TD-Contract: td.image.v1，同步返回），适配 doubao-seedream-5-5、doubao-seedream-5-0-pro、nano-banana-3、seedream-5.5、seedream-5-pro、banana-2.1、midjourney-v8.2。",
   "permissions": [
     "generation.run",
     "media.read"
@@ -613,7 +613,7 @@
             "type": "string",
             "required": true,
             "mapping": "model",
-            "description": "tack2ai 图片模型 ID：doubao-seedream-5-5、doubao-seedream-5-0-pro、nano-banana-3、seedream-5.5、seedream-5-pro、banana-2.1。"
+            "description": "tack2ai 图片模型 ID：doubao-seedream-5-5、doubao-seedream-5-0-pro、nano-banana-3、seedream-5.5、seedream-5-pro、banana-2.1、midjourney-v8.2。"
           },
           {
             "name": "prompt",
@@ -627,7 +627,7 @@
             "type": "media[]",
             "required": false,
             "mapping": "image",
-            "description": "参考图（公网网址），有参考图时走 /v1/images/edits。seedream-5.5 最多 8 张；seedream-5-pro、doubao-seedream-5-5、doubao-seedream-5-0-pro 10 张；banana-2.1、nano-banana-3 14 张。"
+            "description": "参考图（公网网址），有参考图时走 /v1/images/edits。seedream-5.5 最多 8 张；seedream-5-pro、doubao-seedream-5-5、doubao-seedream-5-0-pro 10 张；banana-2.1、nano-banana-3 14 张。 midjourney-v8.2 不收参考图。"
           },
           {
             "name": "aspectRatio",
@@ -793,6 +793,36 @@
                               "4:3",
                               "9:16"
                             ]
+                          },
+                          {
+                            "when": {
+                              "$in": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$ref": "request.model"
+                                        },
+                                        ""
+                                      ]
+                                    }
+                                  }
+                                },
+                                [
+                                  "midjourney-v8.2"
+                                ]
+                              ]
+                            },
+                            "then": [
+                              "16:9",
+                              "1:1",
+                              "2:3",
+                              "3:2",
+                              "3:4",
+                              "4:3",
+                              "9:16"
+                            ]
                           }
                         ],
                         "default": [
@@ -934,6 +964,28 @@
                               }
                             },
                             [
+                              "midjourney-v8.2"
+                            ]
+                          ]
+                        },
+                        "then": 0
+                      },
+                      {
+                        "when": {
+                          "$in": [
+                            {
+                              "$lower": {
+                                "$trim": {
+                                  "$coalesce": [
+                                    {
+                                      "$ref": "request.model"
+                                    },
+                                    ""
+                                  ]
+                                }
+                              }
+                            },
+                            [
                               "banana-2.1",
                               "nano-banana-3"
                             ]
@@ -971,7 +1023,7 @@
                 }
               ]
             },
-            "message": "参考图数量超过该模型上限（seedream-5.5 8 张，seedream-5-pro、doubao-seedream-5-5、doubao-seedream-5-0-pro 10 张，banana-2.1、nano-banana-3 14 张）"
+            "message": "参考图数量超过该模型上限（midjourney-v8.2 不收参考图，seedream-5.5 8 张，seedream-5-pro、doubao-seedream-5-5、doubao-seedream-5-0-pro 10 张，banana-2.1、nano-banana-3 14 张）"
           },
           {
             "assert": {
