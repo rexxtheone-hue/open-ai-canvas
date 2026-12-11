@@ -9,16 +9,12 @@ function range(values: string[]) {
     return clean.length === 1 ? clean[0] : `${clean[0]}-${clean[clean.length - 1]}`;
 }
 
-/** 模型列表上的能力标签：参考、首尾帧、音频、分辨率、时长等，全部读模型能力配置。 */
+/** 模型列表上的能力标签：专项能力（对口型等）、分辨率、时长，全部读模型能力配置。参考素材数量另用图标显示。 */
 export function studioModelChips(config: AiConfig, model: string, kind: StudioKind) {
     const profile = modelCapabilityConfigFor(config, model);
     const chips: string[] = [];
     if (kind === "video" && profile.video) {
         const video = profile.video;
-        if (video.operations.includes("reference_to_video")) chips.push("全能参考");
-        if (video.operations.includes("image_to_video") && video.references.maxImages >= 2) chips.push("首尾帧");
-        else if (video.operations.includes("image_to_video")) chips.push("图生视频");
-        if (video.generateAudio.supported) chips.push("音频");
         for (const item of SPECIALTY_VIDEO_OPERATIONS) if (video.operations.includes(item.value)) chips.push(item.label);
         const resolution = range(video.resolutions.map((value) => value.toLowerCase().replace(/^(\d+)$/, "$1p")));
         if (resolution) chips.push(resolution);
