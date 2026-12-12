@@ -19,6 +19,8 @@ type PriceSurcharge struct {
 	FreeImages                   int   `json:"freeImages" gorm:"not null;default:0"`
 	ImagePriceMicrocredits       int64 `json:"imagePriceMicrocredits" gorm:"not null;default:0"`
 	VideoSecondPriceMicrocredits int64 `json:"videoSecondPriceMicrocredits" gorm:"not null;default:0"`
+	// MinChargeMicrocredits 是按秒计费音频每次生成的最低收费；上游按次收成本，短句不能低于它。
+	MinChargeMicrocredits int64 `json:"minChargeMicrocredits,omitempty" gorm:"not null;default:0"`
 }
 
 // CostSourcePricing 记录管理员按供应商原币种填写的成本，金额为该币种的百万分之一单位。
@@ -45,4 +47,6 @@ type BillingCostSnapshot struct {
 	SurchargeVideoSeconds int64 `json:"surchargeVideoSeconds" gorm:"not null;default:0"`
 	// SurchargeMicrocredits 是已套用倍率的附加费，已包含在订单金额内；Token 结算时在实际用量金额上加回。
 	SurchargeMicrocredits int64 `json:"surchargeMicrocredits" gorm:"not null;default:0"`
+	// MinChargeMicrocredits 是已套用倍率的每次最低收费，按秒音频结算时实际金额不低于它。
+	MinChargeMicrocredits int64 `json:"minChargeMicrocredits,omitempty" gorm:"not null;default:0"`
 }

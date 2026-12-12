@@ -77,3 +77,49 @@ func TestSettleAudioPerSecondOrderRequiresMeasuredDuration(t *testing.T) {
 		t.Fatal("expected missing duration to fail")
 	}
 }
+
+func TestSettleAudioPerSecondOrderAppliesMinimumCharge(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open("file:finance-audio-minimum?mode=memory&cache=shared"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(&model.CreditAccount{}, &model.BillingOrder{}, &model.CreditLedgerEntry{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&model.CreditAccount{UserID: "user-audio", AvailableMicrocredits: 100_000_000, ReservedMicrocredits: 50_000_000}).Error; err != nil {
+		t.Fatal(err)
+	}
+	repo := &Repository{db: db}
+	for _, test := range []struct {
+		id         string
+		durationMs int64
+		want       int64
+	}{{"short", 2_620, 25_000_000}, {"long", 14_500, 40_500_000}} {
+		order := model.BillingOrder{
+			ID: test.id, UserID: "user-audio", IdempotencyKey: test.id, Capability: "audio", BillingMode: "per_second",
+			UnitPriceMicrocredits: 2_700_000, MultiplierBasisPoints: 10_000, Quantity: 1, AmountMicrocredits: 25_000_000,
+			ReservedAmountMicrocredits: 25_000_000, Status: model.BillingStatusRunning,
+		}
+		order.MinChargeMicrocredits = 25_000_000
+		if err := db.Create(&order).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := repo.SettleBillingOrderWithAudioDuration(test.id, "", test.durationMs); err != nil {
+			t.Fatal(err)
+		}
+		var settled model.BillingOrder
+		if err := db.First(&settled, "id = ?", test.id).Error; err != nil {
+			t.Fatal(err)
+		}
+		if settled.ActualAmountMicrocredits != test.want {
+			t.Fatalf("%s actual = %d, want %d", test.id, settled.ActualAmountMicrocredits, test.want)
+		}
+	}
+	var account model.CreditAccount
+	if err := db.First(&account, "user_id = ?", "user-audio").Error; err != nil {
+		t.Fatal(err)
+	}
+	if account.AvailableMicrocredits != 84_500_000 || account.ReservedMicrocredits != 0 {
+		t.Fatalf("account = %#v", account)
+	}
+}

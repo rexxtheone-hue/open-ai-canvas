@@ -367,6 +367,7 @@ func (r *Repository) SwitchTaskLogicalRoute(taskID string, expectedRouteID strin
 			updates["price_tier_version"] = replacement.PriceTierVersion
 			updates["unit_price_microcredits"] = replacement.UnitPriceMicrocredits
 			updates["multiplier_basis_points"] = replacement.MultiplierBasisPoints
+			updates["min_charge_microcredits"] = replacement.MinChargeMicrocredits
 			updates["quantity"] = replacement.Quantity
 			updates["amount_microcredits"] = replacement.AmountMicrocredits
 			updates["reserved_amount_microcredits"] = replacement.AmountMicrocredits

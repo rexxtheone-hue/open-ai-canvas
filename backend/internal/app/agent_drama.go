@@ -107,7 +107,9 @@ func (s *Service) quoteWorkflowParams(ctx context.Context, user *model.User, kin
 	}
 	each, _ := quote["creditsEach"].(float64)
 	if kind == "audio" && quote["billingMode"] == "per_second" {
-		each *= estimatedAudioSeconds(params, req.Prompt)
+		unit, _ := quote["creditsPerSecond"].(float64)
+		minimum, _ := quote["minCredits"].(float64)
+		each = math.Max(unit*estimatedAudioSeconds(params, req.Prompt), minimum)
 	}
 	return each, "", nil
 }

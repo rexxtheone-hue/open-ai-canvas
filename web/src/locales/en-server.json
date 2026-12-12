@@ -2151,6 +2151,8 @@
   "只有管理员可以创建平台分类": "Only administrators can create platform categories",
   "只有管理员可以删除内置技能": "Only administrators can delete built-in skills",
   "只有管理员可以删除平台分类": "Only administrators can delete platform categories",
+  "只有音频模型可以设置每次最低收费": "Only audio models can have a minimum charge per generation",
+  "每次最低收费必须在 0 到 1000000 积分之间": "The minimum charge must be between 0 and 1,000,000 credits",
   "只有视频和图片模型可以配置参考素材附加费": "Only video and image models can have a reference media surcharge",
   "只有视频或音频前台模型可以按秒计费": "Only video or audio front-end models can be billed per second",
   "只有视频或音频模型可以按秒计费": "Only video or audio models can be billed per second",

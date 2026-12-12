@@ -28,7 +28,8 @@ export function requestCreditCost(options: { channelMode: string; modelCosts?: M
         if (!first || first.billingMode === "token") return null;
         // 同一精确规格可能来自多个逻辑路由；只有价格一致时才可在客户端安全展示。
         if (tiers.some((tier) => tier.billingMode !== first.billingMode || tier.unitPriceMicrocredits !== first.unitPriceMicrocredits || JSON.stringify(tier.surcharge || null) !== JSON.stringify(first.surcharge || null))) return null;
-        return creditAmount(first.billingMode, first.unitPriceMicrocredits, options.count, options.seconds) + surchargeCredits(first, options.requirements);
+        const amount = creditAmount(first.billingMode, first.unitPriceMicrocredits, options.count, options.seconds) + surchargeCredits(first, options.requirements);
+        return Math.max(amount, (first.surcharge?.minChargeMicrocredits || 0) / 1_000_000);
     }
     // Token 订单由服务端按请求体预授权并在 usage 返回后结算，前端不展示无依据的固定价格。
     if (cost.billingMode === "token") return null;

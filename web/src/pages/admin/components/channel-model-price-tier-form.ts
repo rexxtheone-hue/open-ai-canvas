@@ -47,6 +47,7 @@ export type PriceTierFormValues = {
     surchargeFreeImages: number;
     surchargeImagePrice: number;
     surchargeVideoSecondPrice: number;
+    minCharge?: number;
     priceConfigured: boolean;
     enabled: boolean;
 };
@@ -82,6 +83,7 @@ export function defaultPriceTier(matchMode: PriceTierMatchMode = "default"): Pri
         surchargeFreeImages: 0,
         surchargeImagePrice: 0,
         surchargeVideoSecondPrice: 0,
+        minCharge: 0,
         priceConfigured: true,
         enabled: true,
     };
@@ -121,6 +123,7 @@ export function priceTierToForm(tier: ChannelModelPriceTier, image?: ImageCapabi
         surchargeFreeImages: tier.surcharge?.freeImages ?? 0,
         surchargeImagePrice: (tier.surcharge?.imagePriceMicrocredits ?? 0) / 1_000_000,
         surchargeVideoSecondPrice: (tier.surcharge?.videoSecondPriceMicrocredits ?? 0) / 1_000_000,
+        minCharge: (tier.surcharge?.minChargeMicrocredits ?? 0) / 1_000_000,
         priceConfigured: tier.priceConfigured,
         enabled: tier.enabled,
     };
@@ -249,6 +252,7 @@ export function priceTierPayloadFromForm(capability: ModelCapabilityChoice, tier
             freeImages: hasImageSurcharge ? Math.max(0, Math.floor(tier.surchargeFreeImages || 0)) : 0,
             imagePriceMicrocredits: imageSurchargeMicro(tier.surchargeImagePrice),
             videoSecondPriceMicrocredits: micro(tier.surchargeVideoSecondPrice),
+            ...(capability === "audio" && tier.billingMode === "per_second" && tier.minCharge ? { minChargeMicrocredits: Math.round(tier.minCharge * 1_000_000) } : {}),
         },
         priceConfigured: tier.priceConfigured !== false,
         enabled: tier.enabled !== false,

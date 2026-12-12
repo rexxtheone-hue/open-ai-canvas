@@ -35,6 +35,7 @@ type BillingTenantSnapshot struct {
 	TenantPlatformUnitPriceMicrocredits int64  `json:"-" gorm:"not null;default:0"`
 	TenantPlatformMultiplierBPS         int64  `json:"-" gorm:"column:tenant_platform_multiplier_bps;not null;default:0"`
 	TenantPlatformSurchargeMicrocredits int64  `json:"-" gorm:"not null;default:0"`
+	TenantPlatformMinChargeMicrocredits int64  `json:"-" gorm:"not null;default:0"`
 	// TenantReservedMicrocredits 是提交时预留的批发积分；TenantChargeMicrocredits 是当前占用（结算后为实际扣减，退款后为 0）。
 	TenantReservedMicrocredits int64 `json:"-" gorm:"not null;default:0"`
 	TenantChargeMicrocredits   int64 `json:"tenantChargeMicrocredits,omitempty" gorm:"not null;default:0"`

@@ -106,3 +106,49 @@ func TestImagePriceSurchargeChargesExtraReferenceImages(t *testing.T) {
 		}
 	}
 }
+
+func TestAudioMinimumChargeRaisesReservation(t *testing.T) {
+	if err := validatePriceSurcharge("audio", model.PriceSurcharge{MinChargeMicrocredits: 25_000_000}); err != nil {
+		t.Fatal(err)
+	}
+	for capability, surcharge := range map[string]model.PriceSurcharge{
+		"video": {MinChargeMicrocredits: 1},
+		"audio": {MinChargeMicrocredits: 1, ImagePriceMicrocredits: 1},
+		"text":  {MinChargeMicrocredits: 1},
+	} {
+		if err := validatePriceSurcharge(capability, surcharge); err == nil {
+			t.Fatalf("%s accepted %+v", capability, surcharge)
+		}
+	}
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(&model.SystemSetting{}, &model.ChannelModel{}, &model.ChannelModelPriceTier{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&model.ChannelModel{ID: "cm", ChannelID: "ch", ModelKey: "voice", Capability: "audio", Enabled: true, PriceConfigured: true}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&model.ChannelModelPriceTier{ID: "t", ChannelModelID: "cm", SelectorKey: `{}`, SelectorJSON: `{}`, Resolution: "*", BillingMode: "per_second", UnitPriceMicrocredits: 2_700_000, Enabled: true, PriceConfigured: true, Surcharge: model.PriceSurcharge{MinChargeMicrocredits: 25_000_000}}).Error; err != nil {
+		t.Fatal(err)
+	}
+	svc := &Service{repo: repository.New(db)}
+	for seconds, want := range map[int64]int64{1: 25_000_000, 15: 40_500_000} {
+		order, err := svc.newBillingOrderWithPriceTier("u", "t", "k", "ch", "voice", "audio", "test", seconds, tokenBillingEstimate{}, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if order.AmountMicrocredits != want || order.ReservedAmountMicrocredits != want || order.MinChargeMicrocredits != 25_000_000 {
+			t.Fatalf("%d s order = amount %d reserved %d min %d", seconds, order.AmountMicrocredits, order.ReservedAmountMicrocredits, order.MinChargeMicrocredits)
+		}
+		// 代理商零售 1.2 倍：最低收费同样放大，批发成本仍按平台最低收费。
+		order.TenantPlatformMinChargeMicrocredits = order.MinChargeMicrocredits
+		if err := applyTenantRetail(order, tenantRetailRule{MultiplierBPS: 12_000}); err != nil {
+			t.Fatal(err)
+		}
+		if order.MinChargeMicrocredits != 30_000_000 || order.AmountMicrocredits != want*12/10 {
+			t.Fatalf("retail = amount %d min %d", order.AmountMicrocredits, order.MinChargeMicrocredits)
+		}
+	}
+}

@@ -118,6 +118,7 @@ export type PriceSurcharge = {
     freeImages: number;
     imagePriceMicrocredits: number;
     videoSecondPriceMicrocredits: number;
+    minChargeMicrocredits?: number;
 };
 
 export type CreditCostPricing = {

@@ -123,7 +123,8 @@ func tenantPlatformActual(order model.BillingOrder) (int64, error) {
 		}
 		return amount, nil
 	case order.BillingMode == "per_second" && order.Capability == "audio":
-		return audioBillingAmount(order.TenantPlatformUnitPriceMicrocredits, order.Quantity, order.TenantPlatformMultiplierBPS)
+		amount, err := audioBillingAmount(order.TenantPlatformUnitPriceMicrocredits, order.Quantity, order.TenantPlatformMultiplierBPS)
+		return max(amount, order.TenantPlatformMinChargeMicrocredits), err
 	}
 	return order.TenantPlatformAmountMicrocredits, nil
 }
@@ -328,6 +329,7 @@ func adjustTenantPoolForRouteSwitchTx(tx *gorm.DB, order model.BillingOrder, rep
 		"tenant_platform_unit_price_microcredits": replacement.TenantPlatformUnitPriceMicrocredits,
 		"tenant_platform_multiplier_bps":          replacement.TenantPlatformMultiplierBPS,
 		"tenant_platform_surcharge_microcredits":  replacement.TenantPlatformSurchargeMicrocredits,
+		"tenant_platform_min_charge_microcredits": replacement.TenantPlatformMinChargeMicrocredits,
 		"tenant_reserved_microcredits":            order.TenantReservedMicrocredits + delta,
 		"tenant_charge_microcredits":              replacement.TenantChargeMicrocredits,
 	}, nil

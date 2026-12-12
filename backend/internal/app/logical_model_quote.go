@@ -15,6 +15,9 @@ type LogicalModelQuote struct {
 	AmountMicrocredits int64               `json:"amountMicrocredits"`
 	Estimated          bool                `json:"estimated"`
 	VideoTokenEstimate *VideoTokenEstimate `json:"videoTokenEstimate,omitempty"`
+	// 按秒音频的每秒价和每次最低收费，供按稿子长度估价。
+	unitAmountMicrocredits int64
+	minChargeMicrocredits  int64
 }
 
 type ChannelModelQuoteRequest struct {
@@ -70,6 +73,10 @@ func quoteFromOrder(logicalModelID string, order *model.BillingOrder, estimate t
 	quote := &LogicalModelQuote{LogicalModelID: logicalModelID, BillingMode: order.BillingMode, Quantity: order.Quantity, AmountMicrocredits: order.AmountMicrocredits, Estimated: order.BillingMode == "token"}
 	if order.BillingMode == "token" && order.Capability == "video" {
 		quote.VideoTokenEstimate = estimate.Video
+	}
+	if order.BillingMode == "per_second" && order.Capability == "audio" {
+		quote.unitAmountMicrocredits, _ = creditAmount(order.UnitPriceMicrocredits, 1, order.MultiplierBasisPoints)
+		quote.minChargeMicrocredits = order.MinChargeMicrocredits
 	}
 	return quote
 }

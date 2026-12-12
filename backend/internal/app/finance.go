@@ -688,6 +688,13 @@ func (s *Service) newBillingOrderWithPriceTier(userID string, taskID string, ide
 		return nil, err
 	}
 	amount += surcharge
+	var minCharge int64
+	if capability == "audio" && tier.BillingMode == "per_second" && tier.Surcharge.MinChargeMicrocredits > 0 {
+		if minCharge, err = creditAmount(tier.Surcharge.MinChargeMicrocredits, 1, multiplierBPS); err != nil {
+			return nil, err
+		}
+		amount = max(amount, minCharge)
+	}
 	var videoFormulaTokens int64
 	if tier.BillingMode == "token" && tokenEstimate.Video != nil {
 		videoFormulaTokens = tokenEstimate.Video.FormulaTokens
@@ -705,6 +712,7 @@ func (s *Service) newBillingOrderWithPriceTier(userID string, taskID string, ide
 	}
 	snapshotCreditCost(order, tier, requestedQuantity, tokenEstimate)
 	order.SurchargeImages, order.SurchargeVideoSeconds, order.SurchargeMicrocredits = surchargeImages, surchargeVideoSeconds, surcharge
+	order.MinChargeMicrocredits = minCharge
 	return order, nil
 }
 

@@ -11,7 +11,7 @@ import (
 	"gorm.io/gorm"
 )
 
-const CurrentSchemaVersion int64 = 89
+const CurrentSchemaVersion int64 = 90
 
 const baselineSchemaChecksum = "sha256:open-ai-canvas-schema-v1-20260830"
 const schemaMigrationAppliedAtIndexChecksum = "sha256:schema-migrations-applied-at-index-v2-20260830"
@@ -304,6 +304,25 @@ var schemaMigrations = []migration{
 			return nil
 		}
 		return tx.Migrator().AddColumn(&model.ChannelModel{}, "AdminOnly")
+	}},
+	{version: 90, name: "audio_min_charge", checksum: "sha256:audio-min-charge-v90-20261212", apply: func(tx *gorm.DB) error {
+		for _, column := range []struct {
+			table any
+			field string
+			name  string
+		}{
+			{&model.ChannelModelPriceTier{}, "MinChargeMicrocredits", "surcharge_min_charge_microcredits"},
+			{&model.BillingOrder{}, "MinChargeMicrocredits", "min_charge_microcredits"},
+			{&model.BillingOrder{}, "TenantPlatformMinChargeMicrocredits", "tenant_platform_min_charge_microcredits"},
+		} {
+			if tx.Migrator().HasColumn(column.table, column.name) {
+				continue
+			}
+			if err := tx.Migrator().AddColumn(column.table, column.field); err != nil {
+				return fmt.Errorf("增加 %s：%w", column.name, err)
+			}
+		}
+		return nil
 	}},
 }
 

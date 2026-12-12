@@ -89,7 +89,7 @@ type PublicLogicalModelPriceTier struct {
 }
 
 func publicPriceSurcharge(surcharge model.PriceSurcharge) *model.PriceSurcharge {
-	if surcharge.ImagePriceMicrocredits <= 0 && surcharge.VideoSecondPriceMicrocredits <= 0 {
+	if surcharge.ImagePriceMicrocredits <= 0 && surcharge.VideoSecondPriceMicrocredits <= 0 && surcharge.MinChargeMicrocredits <= 0 {
 		return nil
 	}
 	return &surcharge

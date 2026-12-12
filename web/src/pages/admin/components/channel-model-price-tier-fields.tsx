@@ -229,6 +229,11 @@ export function PriceTierFields({
                                 <span>估算：宽 × 高 × 24 帧/秒 ×（输出时长 + 参考视频时长）÷ 1024；优先按上游有效用量结算，无用量时使用公式，授权预留 10% 会在结算后补扣或退回。</span>
                             </div>
                         ) : null}
+                        {capability === "audio" && billingMode === "per_second" ? (
+                            <Form.Item className="mb-0" name={[index, "minCharge"]} label="每次最低收费积分" extra="短音频按秒算不到这个数时按这个数收，填 0 表示不设最低收费。" initialValue={0}>
+                                <InputNumber className="w-full" min={0} max={1_000_000} precision={6} step={1} />
+                            </Form.Item>
+                        ) : null}
                         {isVideo || isImage ? (
                             <div className="admin-price-tier-surcharge">
                                 <div className="admin-price-tier-helper" role="note">

@@ -66,6 +66,17 @@ func validatePriceSurcharge(capability string, surcharge model.PriceSurcharge) e
 	if surcharge == (model.PriceSurcharge{}) {
 		return nil
 	}
+	if surcharge.MinChargeMicrocredits != 0 {
+		if capability != "audio" {
+			return BadAuthRequest("只有音频模型可以设置每次最低收费")
+		}
+		if surcharge.MinChargeMicrocredits < 0 || surcharge.MinChargeMicrocredits > 1_000_000_000_000 {
+			return BadAuthRequest("每次最低收费必须在 0 到 1000000 积分之间")
+		}
+		if surcharge == (model.PriceSurcharge{MinChargeMicrocredits: surcharge.MinChargeMicrocredits}) {
+			return nil
+		}
+	}
 	if capability != "video" && capability != "image" {
 		return BadAuthRequest("只有视频和图片模型可以配置参考素材附加费")
 	}

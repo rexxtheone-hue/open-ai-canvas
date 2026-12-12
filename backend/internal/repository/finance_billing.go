@@ -376,6 +376,8 @@ func (r *Repository) settleBillingOrder(id string, providerRequestID string, aud
 			if err != nil {
 				return err
 			}
+			minimumApplied := actual < order.MinChargeMicrocredits
+			actual = max(actual, order.MinChargeMicrocredits)
 			if billingChargeLimitApplies(order) && actual > order.ChargeLimitMicrocredits {
 				return errors.New("音频实际费用超过本次授权上限，需人工核对")
 			}
@@ -416,6 +418,9 @@ func (r *Repository) settleBillingOrder(id string, providerRequestID string, aud
 				return err
 			}
 			note := "音频按实际输出时长结算"
+			if minimumApplied {
+				note = "音频按每次最低收费结算"
+			}
 			if supplement > 0 {
 				note += "，已补扣差额"
 			}

@@ -215,6 +215,9 @@ func openAPIPrices(tiers []PublicChannelModelPriceTier) []OpenAPIPrice {
 		switch tier.BillingMode {
 		case "per_second":
 			price.Unit, price.Credits = "credits per output second", microcreditsToCredits(tier.UnitPriceMicrocredits)
+			if tier.Surcharge != nil && tier.Surcharge.MinChargeMicrocredits > 0 {
+				price.Unit += fmt.Sprintf(", minimum %g credits per generation", microcreditsToCredits(tier.Surcharge.MinChargeMicrocredits))
+			}
 		case "fixed_request":
 			price.Unit, price.Credits = "credits per generation", microcreditsToCredits(tier.UnitPriceMicrocredits)
 		default:
@@ -654,7 +657,14 @@ func (s *Service) QuoteOpenAPIGeneration(ctx context.Context, user *model.User, 
 		return nil, err
 	}
 	count := clampCount(req.Count)
-	return map[string]any{"model": m.ID, "modelName": m.Name, "creditsEach": microcreditsToCredits(quote.AmountMicrocredits), "count": count, "credits": microcreditsToCredits(quote.AmountMicrocredits) * float64(count), "estimated": quote.Estimated, "billingMode": quote.BillingMode}, nil
+	out := map[string]any{"model": m.ID, "modelName": m.Name, "creditsEach": microcreditsToCredits(quote.AmountMicrocredits), "count": count, "credits": microcreditsToCredits(quote.AmountMicrocredits) * float64(count), "estimated": quote.Estimated, "billingMode": quote.BillingMode}
+	if quote.unitAmountMicrocredits > 0 {
+		out["creditsPerSecond"] = microcreditsToCredits(quote.unitAmountMicrocredits)
+	}
+	if quote.minChargeMicrocredits > 0 {
+		out["minCredits"] = microcreditsToCredits(quote.minChargeMicrocredits)
+	}
+	return out, nil
 }
 
 func clampCount(count int) int {

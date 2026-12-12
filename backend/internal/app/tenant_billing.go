@@ -119,6 +119,7 @@ func (s *Service) applyTenantPricing(order *model.BillingOrder, tenantID string)
 	order.TenantPlatformUnitPriceMicrocredits = order.UnitPriceMicrocredits
 	order.TenantPlatformMultiplierBPS = order.MultiplierBasisPoints
 	order.TenantPlatformSurchargeMicrocredits = order.SurchargeMicrocredits
+	order.TenantPlatformMinChargeMicrocredits = order.MinChargeMicrocredits
 	order.TenantChargeMicrocredits = charge
 	order.TenantReservedMicrocredits = charge
 	return applyTenantRetail(order, rule)
@@ -132,7 +133,7 @@ func applyTenantRetail(order *model.BillingOrder, rule tenantRetailRule) error {
 		if err != nil {
 			return err
 		}
-		amount += order.SurchargeMicrocredits
+		amount = max(amount+order.SurchargeMicrocredits, order.MinChargeMicrocredits)
 		order.UnitPriceMicrocredits = *rule.FixedUnit
 		order.MultiplierBasisPoints = 10_000
 		order.AmountMicrocredits, order.ReservedAmountMicrocredits = amount, amount
@@ -149,6 +150,9 @@ func applyTenantRetail(order *model.BillingOrder, rule tenantRetailRule) error {
 		return err
 	}
 	if order.SurchargeMicrocredits, err = repository.MulDivCeil(order.SurchargeMicrocredits, rule.MultiplierBPS, 10_000); err != nil {
+		return err
+	}
+	if order.MinChargeMicrocredits, err = repository.MulDivCeil(order.MinChargeMicrocredits, rule.MultiplierBPS, 10_000); err != nil {
 		return err
 	}
 	order.ReservedAmountMicrocredits = order.AmountMicrocredits
@@ -268,7 +272,7 @@ func applyTenantRetailToPublicTier(tier *PublicChannelModelPriceTier, rule tenan
 	}
 	if tier.Surcharge != nil {
 		surcharge := *tier.Surcharge
-		for _, price := range []*int64{&surcharge.ImagePriceMicrocredits, &surcharge.VideoSecondPriceMicrocredits} {
+		for _, price := range []*int64{&surcharge.ImagePriceMicrocredits, &surcharge.VideoSecondPriceMicrocredits, &surcharge.MinChargeMicrocredits} {
 			scaled, err := repository.MulDivCeil(max(*price, 0), rule.MultiplierBPS, 10_000)
 			if err != nil {
 				return err

@@ -11136,6 +11136,8 @@
   "每段先出一张分镜板，再一次生成整段视频，人物和场景更一致": "Each segment gets one storyboard sheet, then the whole segment is generated in one pass for more consistent characters and scenes",
   "每段先出一张分镜板，再按分镜板一次生成整段视频": "Each segment gets one storyboard sheet, then the whole segment is filmed from it in one pass",
   "每秒参考视频积分": "Credits per second of reference video",
+  "每次最低收费积分": "Minimum credits per generation",
+  "短音频按秒算不到这个数时按这个数收，填 0 表示不设最低收费。": "Short audio that costs less than this per second is charged this amount. Enter 0 for no minimum.",
   "每秒消耗积分": "Credits per second",
   "每行一个域名。留空保存表示不限制邮箱域名。": "One domain per line. Saving empty means no email domain restriction.",
   "每行填写一个允许注册的邮箱域名；不在白名单内的邮箱无法注册。": "Enter one allowed sign-up email domain per line; emails outside the allowlist cannot sign up.",
