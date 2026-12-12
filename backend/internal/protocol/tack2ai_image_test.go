@@ -190,22 +190,35 @@ func TestTack2aiImageOfficialSeedreamAndNanoBanana3(t *testing.T) {
 
 func TestTack2aiImageMidjourney(t *testing.T) {
 	adapter := officialPackageAdapter(t, "tack2ai-video.yingce-plugin", "tack2ai-image")
-	create, err := adapter.BuildCreate(context.Background(), RequestContext{Request: GenerationRequest{
-		Capability: CapabilityImage, Model: "midjourney-v8.2", Prompt: "p", AspectRatio: "2:3", Resolution: "2k",
-	}})
+	build := func(ratio string, refs int) (RequestSpec, error) {
+		images := make([]MediaReference, refs)
+		for i := range images {
+			images[i] = MediaReference{URL: "https://cdn.example/r.png", Order: i + 1}
+		}
+		return adapter.BuildCreate(context.Background(), RequestContext{Request: GenerationRequest{
+			Capability: CapabilityImage, Model: "midjourney-v9", Prompt: "p", AspectRatio: ratio, Images: images,
+		}})
+	}
+	create, err := build("3:4", 0)
 	if err != nil || create.Path != "/v1/images/generations" {
 		t.Fatalf("create = %#v err = %v", create, err)
 	}
-	if body := manifestTestBody(t, create); body["size"] != "2K" || body["response_format"] != "url" || body["aspect_ratio"] != "2:3" {
+	body := manifestTestBody(t, create)
+	if body["model"] != "midjourney-v9" || body["aspect_ratio"] != "3:4" || body["n"] != float64(1) {
 		t.Fatalf("body = %#v", body)
 	}
-	for _, request := range []GenerationRequest{
-		{Capability: CapabilityImage, Model: "midjourney-v8.2", Prompt: "p", AspectRatio: "21:9", Resolution: "1k"},
-		{Capability: CapabilityImage, Model: "midjourney-v8.2", Prompt: "p", AspectRatio: "1:1", Resolution: "4k"},
-		{Capability: CapabilityImage, Model: "midjourney-v8.2", Prompt: "p", AspectRatio: "1:1", Resolution: "1k", Images: []MediaReference{{URL: "https://cdn.example/a.png", Order: 1}}},
-	} {
-		if _, err := adapter.BuildCreate(context.Background(), RequestContext{Request: request}); err == nil {
-			t.Fatalf("应拒绝 %#v", request)
+	for _, absent := range []string{"size", "response_format", "thinking_level", "image"} {
+		if _, ok := body[absent]; ok {
+			t.Fatalf("不应发送 %s：%#v", absent, body)
 		}
+	}
+	if create, err = build("16:9", 20); err != nil || create.Path != "/v1/images/edits" {
+		t.Fatalf("edits = %#v err = %v", create, err)
+	}
+	if _, err := build("2:3", 0); err == nil {
+		t.Fatal("midjourney-v9 不支持 2:3")
+	}
+	if _, err := build("1:1", 21); err == nil {
+		t.Fatal("midjourney-v9 参考图最多 20 张")
 	}
 }

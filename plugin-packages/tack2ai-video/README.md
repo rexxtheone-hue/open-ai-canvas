@@ -18,7 +18,7 @@
 - `doubao-seedream-5-5`（官方）：1K/2K，10 种比例（另含 1:2、2:1），最多 10 张参考图，提示词 ≤30000 字，返回 url。
 - `doubao-seedream-5-0-pro`（官方）：1K/2K，8 种比例，最多 10 张参考图，返回 url。
 - `nano-banana-3`：1k/2k/4k/8k（小写发送），16 种比例（含 auto），最多 14 张参考图，参考图只收 HTTPS 网址；可能返回异步任务，按 Seedream 同样的 /v1/tasks 轮询。
-- `midjourney-v8.2`：1K/2K，7 种比例（16:9 / 1:1 / 2:3 / 3:2 / 3:4 / 4:3 / 9:16），每次 1 张，不收参考图，返回 url。
+- `midjourney-v9`：5 种比例（16:9 / 1:1 / 3:4 / 4:3 / 9:16），没有分辨率参数，每次请求 n=1，参考图最多 20 张。
 
 完整接口见 [docs/interface.md](docs/interface.md)。
 
