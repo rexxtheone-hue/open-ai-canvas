@@ -4215,6 +4215,7 @@
   "每次最低收费必须在 0 到 1000000 积分之间": "The minimum charge must be between 0 and 1,000,000 credits",
   "每次最多读取 100 个素材": "At most 100 assets can be read at a time",
   "每次生成 4 张图": "Generates 4 images per run",
+  "每次生成 1 张图，可加参考图": "Generates 1 image per run; reference images supported",
   "每章字数": "Words per chapter",
   "每行参考图数量不能超过当前参考图列数": "The number of reference images per row cannot exceed the current number of reference image columns",
   "比例 1:1、4:3、3:4、16:9、9:16、3:2、2:3、21:9，按分辨率换算成像素尺寸。": "Aspect ratio 1:1, 4:3, 3:4, 16:9, 9:16, 3:2, 2:3 or 21:9, converted to pixel dimensions based on the resolution.",
