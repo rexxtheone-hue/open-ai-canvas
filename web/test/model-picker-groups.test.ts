@@ -170,3 +170,13 @@ test("new models share 未分类 while explicit groups equal to model IDs remain
     ]);
     expect(groups[1].models[0].models).toEqual(["upstream::c"]);
 });
+
+test("HappyWan models from another channel are listed right before Wan 3.0", () => {
+    const channels = systemChannelModelChannels([
+        { id: "a", name: "A", displayName: "A", models: [model("H3", 1, "h3", "MiniMax H3"), model("Wan 3.0", 1, "wan-3", "Wan 3.0"), model("Wan 3.0 Prime", 1, "wan-3-prime", "Wan 3.0"), model("Vidu Q4", 1, "vidu", "Vidu Q4")] },
+        { id: "b", name: "B", displayName: "B", models: [model("HappyWan", 1, "happywan", "HappyWan"), model("HappyWan Prime", 1, "happywan-prime", "HappyWan Prime")] },
+    ]);
+    const config = normalizeConfigSnapshot({ config: { ...defaultConfig, channels } }).config;
+    const order = groupModelsByDisplayName(config, selectableModelsByCapability(config, "video")).flatMap((group) => group.models);
+    expect(order).toEqual(["a::h3", "b::happywan", "b::happywan-prime", "a::wan-3", "a::wan-3-prime", "a::vidu"]);
+});

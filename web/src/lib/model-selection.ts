@@ -109,7 +109,15 @@ export function groupModelsByDisplayName(config: AiConfig, models: string[]): Di
         if (current) current.models.push(model);
         else groups.set(key, { key, label, models: [model] });
     });
-    return Array.from(groups.values());
+    return placeHappyWanBeforeWan(Array.from(groups.values()));
+}
+
+/** 后台只能在渠道内排序；HappyWan 和 Wan 3.0 分属不同渠道，这里把 HappyWan 系列提到第一个 Wan 3.0 前面。 */
+function placeHappyWanBeforeWan(groups: DisplayModelGroup[]) {
+    const isHappyWan = (group: DisplayModelGroup) => group.label.startsWith("HappyWan");
+    const rest = groups.filter((group) => !isHappyWan(group));
+    const target = rest.findIndex((group) => group.label.startsWith("Wan 3.0"));
+    return target < 0 ? groups : [...rest.slice(0, target), ...groups.filter(isHappyWan), ...rest.slice(target)];
 }
 
 export function configuredModelDisplayName(config: AiConfig, value: string) {
