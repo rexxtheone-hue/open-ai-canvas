@@ -317,6 +317,17 @@ func (r *Repository) KeptElevenLabsVoiceIDs() ([]string, error) {
 	return ids, err
 }
 
+// ElevenLabsKeepOrders 按订单 ID 或上游 VoiceId 找保留声音的扣费记录。
+func (r *Repository) ElevenLabsKeepOrders(modelKey string, orderIDs, voiceIDs []string) ([]model.BillingOrder, error) {
+	var orders []model.BillingOrder
+	if len(orderIDs) == 0 && len(voiceIDs) == 0 {
+		return orders, nil
+	}
+	err := r.db.Select("id", "provider_request_id").Where("model = ?", modelKey).
+		Where("id IN ? OR provider_request_id IN ?", orderIDs, voiceIDs).Find(&orders).Error
+	return orders, err
+}
+
 func (r *Repository) DeleteStudioVoice(userID, id string) (bool, error) {
 	result := r.db.Where("id = ? AND user_id = ?", id, userID).Delete(&model.StudioVoice{})
 	return result.RowsAffected > 0, result.Error

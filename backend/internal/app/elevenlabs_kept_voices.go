@@ -20,6 +20,8 @@ const (
 	// 任务里只写「my-voice:<我的声音 ID>」，真正的 VoiceId 在发请求前才按本人名下查出来。
 	elevenLabsMyVoicePrefix  = "my-voice:"
 	elevenLabsKeepMinSeconds = 5
+	// 上游的声音名称带扣费记录 ID，定期清理靠它认出本站克隆、但没有保存成功的声音。
+	elevenLabsKeepNamePrefix = "my-"
 	elevenLabsKeepClaimFor   = 10 * time.Minute
 )
 
@@ -106,7 +108,11 @@ func (s *Service) KeepStudioVoiceOnElevenLabs(ctx context.Context, userID, id st
 	// 已经扣款，用户关掉页面也要做完，不然会扣了钱却没有声音。
 	callCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 90*time.Second)
 	defer cancel()
-	voiceID, err := s.cloneElevenLabsVoice(callCtx, voice, resource)
+	name := elevenLabsKeepNamePrefix + voice.ID
+	if order != nil {
+		name = elevenLabsKeepNamePrefix + order.ID
+	}
+	voiceID, err := s.cloneElevenLabsVoice(callCtx, name, resource)
 	if err == nil {
 		var saved bool
 		saved, err = s.repo.UpdateStudioVoice(userID, voice.ID, map[string]any{"eleven_labs_voice_id": voiceID, "eleven_labs_claimed_at": nil})
@@ -138,7 +144,7 @@ func (s *Service) KeepStudioVoiceOnElevenLabs(ctx context.Context, userID, id st
 	return studioVoiceView(*voice, resource), nil
 }
 
-func (s *Service) cloneElevenLabsVoice(ctx context.Context, voice *model.StudioVoice, resource *model.Resource) (string, error) {
+func (s *Service) cloneElevenLabsVoice(ctx context.Context, name string, resource *model.Resource) (string, error) {
 	url, err := s.providerResourceURL(resource, time.Now().Add(time.Hour))
 	if err != nil {
 		return "", err
@@ -146,7 +152,7 @@ func (s *Service) cloneElevenLabsVoice(ctx context.Context, voice *model.StudioV
 	// 不传 Text：试听就是用户自己的样本，不必再付一次合成费。
 	res, err := s.shortDramaMPS(ctx, "CloneVoice", map[string]any{
 		"AudioUrl":     url,
-		"VoiceProfile": map[string]any{"Name": "my-" + voice.ID},
+		"VoiceProfile": map[string]any{"Name": name},
 		"ExtParam":     `{"engine":"tts-l1"}`,
 	})
 	if err != nil {

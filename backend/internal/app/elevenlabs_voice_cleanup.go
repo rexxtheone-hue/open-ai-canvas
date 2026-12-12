@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"log/slog"
+	"strings"
 	"time"
 )
 
@@ -62,7 +63,13 @@ func (s *Service) cleanupElevenLabsVoices(ctx context.Context) {
 		kept[id] = true
 	}
 	voices, _ := res["Voices"].([]any)
-	for _, id := range elevenLabsVoicesToDelete(voices, time.Now()) {
+	now := time.Now()
+	released, err := s.releasedElevenLabsVoices(voices, now)
+	if err != nil {
+		slog.Warn("elevenlabs voice cleanup: read keep orders failed", "error", err)
+		return
+	}
+	for _, id := range append(elevenLabsVoicesToDelete(voices, now), released...) {
 		if kept[id] {
 			continue
 		}
@@ -74,6 +81,50 @@ func (s *Service) cleanupElevenLabsVoices(ctx context.Context) {
 	}
 }
 
+// releasedElevenLabsVoices 挑出本站克隆过的声音（对得上保留声音的扣费记录）；还有用户在用的由调用方跳过。
+// 腾讯云账号可能被别的环境共用，所以查不到扣费记录的克隆声音一律不动。
+func (s *Service) releasedElevenLabsVoices(voices []any, now time.Time) ([]string, error) {
+	ids, names := []string{}, map[string]string{}
+	for _, raw := range voices {
+		voice, _ := raw.(map[string]any)
+		id := planString(voice["VoiceId"])
+		if id == "" || planString(voice["Category"]) == "design" || !elevenLabsVoiceExpired(voice, now) {
+			continue
+		}
+		ids = append(ids, id)
+		if orderID, ok := strings.CutPrefix(firstNonEmpty(planString(voice["Name"]), planString(voice["VoiceName"])), elevenLabsKeepNamePrefix); ok && orderID != "" {
+			names[id] = orderID
+		}
+	}
+	orderIDs := make([]string, 0, len(names))
+	for _, orderID := range names {
+		orderIDs = append(orderIDs, orderID)
+	}
+	orders, err := s.repo.ElevenLabsKeepOrders(elevenLabsKeepModelKey, orderIDs, ids)
+	if err != nil {
+		return nil, err
+	}
+	ours := map[string]bool{}
+	for _, order := range orders {
+		ours[order.ID] = true
+		if order.ProviderRequestID != "" {
+			ours[order.ProviderRequestID] = true
+		}
+	}
+	out := []string{}
+	for _, id := range ids {
+		if ours[id] || ours[names[id]] {
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
+
+func elevenLabsVoiceExpired(voice map[string]any, now time.Time) bool {
+	created, err := time.Parse(time.RFC3339, planString(voice["CreatedAt"]))
+	return err == nil && now.Sub(created) >= elevenLabsVoiceKeepFor
+}
+
 // elevenLabsVoicesToDelete 只挑设计出来的声音（Category design），而且建立超过 5 分钟；系统内建的声音不动。
 func elevenLabsVoicesToDelete(voices []any, now time.Time) []string {
 	out := []string{}
@@ -82,8 +133,7 @@ func elevenLabsVoicesToDelete(voices []any, now time.Time) []string {
 		if planString(voice["Category"]) != "design" {
 			continue
 		}
-		created, err := time.Parse(time.RFC3339, planString(voice["CreatedAt"]))
-		if err != nil || now.Sub(created) < elevenLabsVoiceKeepFor {
+		if !elevenLabsVoiceExpired(voice, now) {
 			continue
 		}
 		if id := planString(voice["VoiceId"]); id != "" {

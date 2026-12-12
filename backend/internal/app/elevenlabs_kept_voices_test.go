@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"yingce/backend/internal/model"
 )
@@ -18,11 +19,21 @@ func TestKeepStudioVoiceOnElevenLabs(t *testing.T) {
 	svc, db := newStudioTestService(t)
 	var mu sync.Mutex
 	actions, fail, calls := []string{}, true, 0
+	listing, removed, lastName := []map[string]any{}, []string{}, ""
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		defer mu.Unlock()
 		action := r.Header.Get("X-TC-Action")
 		actions = append(actions, action)
+		if action == "DescribeVoices" {
+			_ = json.NewEncoder(w).Encode(map[string]any{"Response": map[string]any{"ErrorCode": 0, "Voices": listing}})
+			return
+		}
+		if action == "DeleteVoice" {
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			removed = append(removed, body["VoiceId"].(string))
+		}
 		if action != "CloneVoice" {
 			_, _ = io.WriteString(w, `{"Response":{"ErrorCode":0}}`)
 			return
@@ -30,6 +41,7 @@ func TestKeepStudioVoiceOnElevenLabs(t *testing.T) {
 		calls++
 		var body map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&body)
+		lastName, _ = body["VoiceProfile"].(map[string]any)["Name"].(string)
 		if url, _ := body["AudioUrl"].(string); !strings.HasPrefix(url, "https://studio.example/") || body["ExtParam"] != `{"engine":"tts-l1"}` {
 			t.Errorf("unexpected clone body %v", body)
 		}
@@ -108,6 +120,7 @@ func TestKeepStudioVoiceOnElevenLabs(t *testing.T) {
 	if got := balance(); got != price {
 		t.Fatalf("failed clone must be refunded, balance=%d", got)
 	}
+	failedName := lastName
 	fail = false
 	kept, err := svc.KeepStudioVoiceOnElevenLabs(ctx, "user-a", voice.ID)
 	if err != nil || !kept.ElevenLabs || calls != 2 || balance() != 0 {
@@ -137,6 +150,32 @@ func TestKeepStudioVoiceOnElevenLabs(t *testing.T) {
 		if _, err := resolve(bad[0], bad[1]); err == nil {
 			t.Fatalf("must reject %v", bad)
 		}
+	}
+
+	// 定期清理：还在用的、别的环境的、刚建立的都不动；没保存成功的和用户已删除的才删。
+	old5 := "2025-01-01T00:00:00Z"
+	listing = []map[string]any{
+		{"VoiceId": "cloned-1", "Category": "cloned", "Name": lastName, "CreatedAt": old5},
+		{"VoiceId": "orphan", "Category": "cloned", "Name": failedName, "CreatedAt": old5},
+		{"VoiceId": "fresh", "Category": "cloned", "Name": failedName, "CreatedAt": time.Now().UTC().Format(time.RFC3339)},
+		{"VoiceId": "foreign", "Category": "cloned", "Name": "my-someone-else", "CreatedAt": old5},
+		{"VoiceId": elevenLabsVoices[0].ID, "Category": "system", "Name": "Alice", "CreatedAt": old5},
+	}
+	svc.cleanupElevenLabsVoices(ctx)
+	if strings.Join(removed, ",") != "orphan" {
+		t.Fatalf("removed = %v", removed)
+	}
+	removed = nil
+	if _, err := svc.repo.DeleteStudioVoice("user-a", voice.ID); err != nil {
+		t.Fatal(err)
+	}
+	listing = []map[string]any{
+		{"VoiceId": "cloned-1", "Category": "cloned", "CreatedAt": old5},
+		{"VoiceId": "foreign", "Category": "cloned", "CreatedAt": old5},
+	}
+	svc.cleanupElevenLabsVoices(ctx)
+	if strings.Join(removed, ",") != "cloned-1" {
+		t.Fatalf("removed after delete = %v", removed)
 	}
 }
 
