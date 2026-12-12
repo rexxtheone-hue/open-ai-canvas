@@ -29,7 +29,7 @@ var workflowModelKeys = map[string]string{
 	"nano_banana_2_1":         "MODEL_000382",
 	"wan_3_0":                 "MODEL_000049",
 	"wan3_0_prime":            "MODEL_000063",
-	"seed_audio":              "seed-audio-1.0-or",
+	"seed_audio":              "seed-audio-1.0",
 	"video_matting":           "veed/video-background-removal",
 	"mirelo_text_to_audio":    "mirelo-ai/sfx2.0/text-to-audio",
 	"lyria_3_pro":             "fal-ai/lyria3/pro",

@@ -23,10 +23,10 @@ func TestTack2aiAudioTextOnly(t *testing.T) {
 		t.Fatalf("create = %#v", create)
 	}
 	body := manifestTestBody(t, create)
-	if body["model"] != "seed-audio-1.0 OR" || body["prompt"] != "温柔的女声：欢迎来到马六甲" || body["mode"] != "audio_generation" || body["format"] != "wav" {
+	if body["model"] != "seed-audio-1.0 OR" || body["prompt"] != "温柔的女声：欢迎来到马六甲" || body["input"] != body["prompt"] || body["mode"] != "audio_generation" || body["format"] != "wav" {
 		t.Fatalf("body = %#v", body)
 	}
-	for _, absent := range []string{"voice", "speed", "speech_rate", "metadata", "input", "response_format"} {
+	for _, absent := range []string{"voice", "speed", "speech_rate", "metadata", "response_format"} {
 		if _, ok := body[absent]; ok {
 			t.Fatalf("body = %#v, 不应发送 %s", body, absent)
 		}
@@ -47,7 +47,7 @@ func TestTack2aiAudioReferences(t *testing.T) {
 	if body["format"] != "mp3" || fmt.Sprint(body["speech_rate"]) != "25" {
 		t.Fatalf("body = %#v", body)
 	}
-	assertTack2aiAudioMedia(t, body, "reference_audio", "https://cdn.example/a.mp3", "https://cdn.example/b.mp3")
+	assertTack2aiAudioMedia(t, body, "audio_url", "https://cdn.example/a.mp3", "https://cdn.example/b.mp3")
 
 	imageCreate, err := adapter.BuildCreate(context.Background(), RequestContext{Request: GenerationRequest{
 		Capability: CapabilityAudio, Model: "seed-audio-1.0 OR", Prompt: "你好",
@@ -56,20 +56,20 @@ func TestTack2aiAudioReferences(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertTack2aiAudioMedia(t, manifestTestBody(t, imageCreate), "reference_image", "https://cdn.example/face.png")
+	assertTack2aiAudioMedia(t, manifestTestBody(t, imageCreate), "image_url", "https://cdn.example/face.png")
 }
 
 func assertTack2aiAudioMedia(t *testing.T, body map[string]any, kind string, urls ...string) {
 	t.Helper()
-	input, _ := body["input"].(map[string]any)
-	media, _ := input["media"].([]any)
-	if len(media) != len(urls) {
-		t.Fatalf("input = %#v", body["input"])
+	metadata, _ := body["metadata"].(map[string]any)
+	references, _ := metadata["references"].([]any)
+	if len(references) != len(urls) {
+		t.Fatalf("metadata = %#v", body["metadata"])
 	}
 	for i, url := range urls {
-		item := media[i].(map[string]any)
-		if item["type"] != kind || item["url"] != url {
-			t.Fatalf("media[%d] = %#v", i, item)
+		item := references[i].(map[string]any)
+		if item[kind] != url {
+			t.Fatalf("references[%d] = %#v", i, item)
 		}
 	}
 }

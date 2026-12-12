@@ -55,11 +55,11 @@
 
 异步接口：`POST /v1/audio/speech`，请求头 `Authorization: Bearer <API Key>`、`X-TD-Contract: td.audio.v1`，返回任务 `id`；轮询 `GET /v1/tasks/{id}`，成功后从 `GET /v1/tasks/{id}/artifacts` 取音频地址。
 
-请求体：`{"model": "seed-audio-1.0 OR", "prompt": "@Audio1 你好", "mode": "audio_generation", "format": "mp3", "speech_rate": 20, "input": {"media": [{"type": "reference_audio", "url": "https://..."}]}}`
+请求体：`{"model": "seed-audio-1.0 OR", "prompt": "@Audio1 你好", "input": "@Audio1 你好", "mode": "audio_generation", "format": "mp3", "speech_rate": 20, "metadata": {"references": [{"audio_url": "https://..."}]}}`
 
 | 模型 | 文案 | 参考素材 | 计费 |
 |---|---|---|---|
-| seed-audio-1.0 OR | `prompt` ≤3000 字 | `input.media`：参考音频 ≤3 段（每段 1.8–60 秒，合计 ≤180 秒，`reference_audio`），或参考图 1 张（`reference_image`），不能混用 | 每 800 字一档 |
+| seed-audio-1.0 OR | `prompt` 与 `input` 相同，≤3000 字 | `metadata.references`：参考音频 ≤3 段（每段 1.8–60 秒，合计 ≤180 秒，`audio_url`），或参考图 1 张（`image_url`），不能混用 | 每 800 字一档 |
 
 - 不收音色 ID（没有 `voice`）；都不放参考素材时按文案描述生成声音。
 - `speech_rate` 由语速倍数换算（1.2 倍 = 20），1 倍时不发送；`format` 默认 mp3。
@@ -75,7 +75,7 @@
   "apiVersion": "yingce.plugin/v2",
   "id": "tack2ai-video",
   "name": "tack2ai 视频、图片与语音（TD 协议）",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "author": "Rexx",
   "description": "源点动力 tack2ai 网关的 TD 公共视频协议插件（POST /v1/videos + X-TD-Contract: td.video.v1，异步轮询，结果从 /v1/videos/{id}/content 下载），适配 seedance-2.5 OR-s、seedance-2.5 stable 等 Seedance 2.5 模型；另含 TD 图片协议（POST /v1/images/generations 或 /v1/images/edits + X-TD-Contract: td.image.v1，同步返回），适配 doubao-seedream-5-5、doubao-seedream-5-0-pro、nano-banana-3、seedream-5.5、seedream-5-pro、banana-2.1、midjourney-v8.2；另含 TD 语音协议（POST /v1/audio/speech + X-TD-Contract: td.audio.v1，异步任务，轮询 /v1/tasks/{id}，从 /v1/tasks/{id}/artifacts 取音频），适配 seed-audio-1.0 OR（参考音频最多 3 段或参考图 1 张，不收音色 ID）。",
   "permissions": [
@@ -1562,21 +1562,21 @@
             "name": "prompt",
             "type": "string",
             "required": true,
-            "mapping": "prompt",
+            "mapping": "prompt + input",
             "description": "要合成的文案，最多 3000 字；参考音频用 @Audio1–@Audio3 引用。"
           },
           {
             "name": "audios",
             "type": "media[]",
             "required": false,
-            "mapping": "input.media[].url",
+            "mapping": "metadata.references[].audio_url",
             "description": "参考音频（公网网址），最多 3 段，每段 1.8–60 秒，合计不超过 180 秒；不能与参考图同时使用。"
           },
           {
             "name": "images",
             "type": "media[]",
             "required": false,
-            "mapping": "input.media[].url",
+            "mapping": "metadata.references[].image_url",
             "description": "角色参考图（公网网址），最多 1 张，按人物长相配音色；不能与参考音频同时使用。"
           }
         ],
@@ -1773,6 +1773,9 @@
               }
             },
             "input": {
+              "$ref": "request.prompt"
+            },
+            "metadata": {
               "$omitEmpty": {
                 "$if": {
                   "condition": {
@@ -1792,8 +1795,7 @@
                                 },
                                 "as": "media",
                                 "in": {
-                                  "type": "reference_audio",
-                                  "url": {
+                                  "audio_url": {
                                     "$ref": "media.url"
                                   }
                                 }
@@ -1811,8 +1813,7 @@
                                 },
                                 "as": "media",
                                 "in": {
-                                  "type": "reference_image",
-                                  "url": {
+                                  "image_url": {
                                     "$ref": "media.url"
                                   }
                                 }
@@ -1825,7 +1826,7 @@
                     ]
                   },
                   "then": {
-                    "media": {
+                    "references": {
                       "$concatArrays": [
                         {
                           "$map": {
@@ -1839,8 +1840,7 @@
                             },
                             "as": "media",
                             "in": {
-                              "type": "reference_audio",
-                              "url": {
+                              "audio_url": {
                                 "$ref": "media.url"
                               }
                             }
@@ -1858,8 +1858,7 @@
                             },
                             "as": "media",
                             "in": {
-                              "type": "reference_image",
-                              "url": {
+                              "image_url": {
                                 "$ref": "media.url"
                               }
                             }
