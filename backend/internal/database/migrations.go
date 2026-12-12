@@ -11,7 +11,7 @@ import (
 	"gorm.io/gorm"
 )
 
-const CurrentSchemaVersion int64 = 90
+const CurrentSchemaVersion int64 = 91
 
 const baselineSchemaChecksum = "sha256:open-ai-canvas-schema-v1-20260830"
 const schemaMigrationAppliedAtIndexChecksum = "sha256:schema-migrations-applied-at-index-v2-20260830"
@@ -323,6 +323,9 @@ var schemaMigrations = []migration{
 			}
 		}
 		return nil
+	}},
+	{version: 91, name: "studio_voice_elevenlabs", checksum: "sha256:studio-voice-elevenlabs-v91-20261212", apply: func(tx *gorm.DB) error {
+		return tx.AutoMigrate(&model.StudioVoice{})
 	}},
 }
 

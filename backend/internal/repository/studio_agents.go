@@ -2,6 +2,7 @@ package repository
 
 import (
 	"errors"
+	"time"
 
 	"yingce/backend/internal/model"
 
@@ -299,6 +300,21 @@ func (r *Repository) CreateStudioVoice(item *model.StudioVoice) error {
 func (r *Repository) UpdateStudioVoice(userID, id string, fields map[string]any) (bool, error) {
 	result := r.db.Model(&model.StudioVoice{}).Where("id = ? AND user_id = ?", id, userID).Updates(fields)
 	return result.RowsAffected > 0, result.Error
+}
+
+// ClaimStudioVoiceElevenLabs 抢到才可以扣款克隆；上一次中断超过 staleBefore 可以重新抢。
+func (r *Repository) ClaimStudioVoiceElevenLabs(userID, id string, now, staleBefore time.Time) (bool, error) {
+	result := r.db.Model(&model.StudioVoice{}).
+		Where("id = ? AND user_id = ? AND eleven_labs_voice_id = '' AND (eleven_labs_claimed_at IS NULL OR eleven_labs_claimed_at < ?)", id, userID, staleBefore).
+		Update("eleven_labs_claimed_at", now)
+	return result.RowsAffected > 0, result.Error
+}
+
+// KeptElevenLabsVoiceIDs 是所有用户付费保留的 ElevenLabs 声音，定期清理要跳过。
+func (r *Repository) KeptElevenLabsVoiceIDs() ([]string, error) {
+	var ids []string
+	err := r.db.Model(&model.StudioVoice{}).Where("eleven_labs_voice_id <> ''").Pluck("eleven_labs_voice_id", &ids).Error
+	return ids, err
 }
 
 func (r *Repository) DeleteStudioVoice(userID, id string) (bool, error) {

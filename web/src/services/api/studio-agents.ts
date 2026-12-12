@@ -211,14 +211,21 @@ export type StudioVoice = {
     durationMs?: number;
     lastUsedAt?: string | null;
     createdAt: string;
+    /** 已付费保留到 ElevenLabs，可以给 ElevenLabs 文字转语音用。 */
+    elevenLabs?: boolean;
 };
 
 export function listStudioVoices(signal?: AbortSignal) {
-    return http.get<{ items: StudioVoice[] }>("/studio/voices", { signal });
+    return http.get<{ items: StudioVoice[]; elevenLabsKeepMicrocredits?: number }>("/studio/voices", { signal });
 }
 
 export function createStudioVoice(input: { name: string; source: StudioVoiceSource; resourceId: string; description?: string }) {
     return http.post<StudioVoice>("/studio/voices", input);
+}
+
+/** 一次性收费，把声音保留到 ElevenLabs；失败会自动退回积分。 */
+export function keepStudioVoiceOnElevenLabs(id: string) {
+    return http.post<StudioVoice>(`/studio/voices/${encodeURIComponent(id)}/elevenlabs`, {}, { timeout: 120_000 });
 }
 
 export function renameStudioVoice(id: string, name: string) {

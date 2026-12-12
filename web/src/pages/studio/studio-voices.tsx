@@ -4,11 +4,11 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, AudioLines, Check, Mic, Pause, Pencil, Play, Plus, Search, Sparkles, Trash2, Upload, Wand2 } from "./studio-icons";
 
 import { AppModal } from "@/components/ui/product/app-modal/app-modal";
-import { audioVoiceOptionsForConfig, isDoubaoAudioConfig, isElevenLabsAudioConfig, normalizeAudioVoiceForConfig } from "@/lib/audio-generation";
+import { ELEVENLABS_MY_VOICE_PREFIX, audioVoiceOptionsForConfig, isDoubaoAudioConfig, isElevenLabsAudioConfig, normalizeAudioVoiceForConfig } from "@/lib/audio-generation";
 import type { CreationAttachment } from "@/pages/create/creation-assets";
 import { resolveResourceUrl, resourceIdFromStorageKey } from "@/services/api/resources";
 import { listStudioWorks } from "@/services/api/studio";
-import { createStudioVoice, deleteStudioVoice, listStudioVoices, markStudioVoiceUsed, renameStudioVoice, type StudioVoice, type StudioVoiceSource } from "@/services/api/studio-agents";
+import { createStudioVoice, deleteStudioVoice, keepStudioVoiceOnElevenLabs, listStudioVoices, markStudioVoiceUsed, renameStudioVoice, type StudioVoice, type StudioVoiceSource } from "@/services/api/studio-agents";
 import { modelDisplayName, selectableModelsByCapability, type AiConfig } from "@/stores/use-config-store";
 import { StudioRecorder } from "./studio-recorder";
 import { uploadStudioFile } from "./use-studio-tool";
@@ -33,6 +33,11 @@ export function studioVoiceAttachment(voice: StudioVoice): CreationAttachment {
 /** 能用参考音频复刻音色的配音模型（目前是豆包流式语音）。 */
 export function studioCloneVoiceModel(config: AiConfig) {
     return selectableModelsByCapability(config, "audio").find((model) => isDoubaoAudioConfig({ ...config, model, audioModel: model })) || "";
+}
+
+/** ElevenLabs 文字转语音模型：付费保留的「我的声音」用它念文案。 */
+export function studioElevenLabsVoiceModel(config: AiConfig) {
+    return selectableModelsByCapability(config, "audio").find((model) => isElevenLabsAudioConfig({ ...config, model, audioModel: model })) || "";
 }
 
 type VoiceOption = { value: string; label: string; language?: string; scene?: string; description?: string; preview?: string; gender?: "female" | "male" | ""; age?: string };
@@ -88,13 +93,17 @@ export function StudioVoiceCard({ config, onOpen }: { config: AiConfig; onOpen: 
     const { playing, toggle } = useVoicePreview();
     const value = normalizeAudioVoiceForConfig(config, config.audioVoice);
     const option = (audioVoiceOptionsForConfig(config) as VoiceOption[]).find((item) => item.value === value);
-    const label = option?.label || value || "不指定音色";
-    const preview = option?.preview || "";
+    const mineId = value.startsWith(ELEVENLABS_MY_VOICE_PREFIX) ? value.slice(ELEVENLABS_MY_VOICE_PREFIX.length) : "";
+    const voices = useStudioVoices(Boolean(mineId));
+    const mine = mineId ? voices.data?.items.find((item) => item.id === mineId) : undefined;
+    const label = mineId ? mine?.name || (voices.data ? "声音已删除，请更换" : "我的声音") : option?.label || value || "不指定音色";
+    const description = mine ? "我的声音，已保留到 ElevenLabs" : option?.description;
+    const preview = mine ? resolveResourceUrl(`resource:${mine.resourceId}`, "") : option?.preview || "";
     return (
         <div className="studio-voice-card">
             {preview ? <PlayButton src={preview} playing={playing === value} onToggle={() => toggle(value, preview)} /> : <span className="studio-voice-avatar" data-gender={option ? voiceGender(option) : ""}>{label.slice(0, 1)}</span>}
             <button type="button" className="studio-voice-card-main" aria-label="选择音色" onClick={onOpen}>
-                <span className="studio-voice-name"><b>{label}</b>{option?.description ? <small>{option.description}</small> : null}</span>
+                <span className="studio-voice-name"><b>{label}</b>{description ? <small>{description}</small> : null}</span>
                 <span className="studio-voice-card-action">更换</span>
             </button>
         </div>
@@ -141,7 +150,7 @@ function useVoicesChanged() {
 }
 
 export function useStudioVoices(enabled = true) {
-    return useQuery({ queryKey: ["studio", "voices"], queryFn: async ({ signal }) => (await listStudioVoices(signal)).items, enabled });
+    return useQuery({ queryKey: ["studio", "voices"], queryFn: async ({ signal }) => listStudioVoices(signal), enabled });
 }
 
 /** 一行里的试听按钮：同一时间只播放一个。 */
@@ -314,6 +323,9 @@ export function StudioVoiceLibraryModal({ open, onClose, config, onPick, model =
     });
     const systemVoices = useMemo(() => studioSystemVoices(config, model), [config, model]);
     const cloneModel = studioCloneVoiceModel(config);
+    const elevenLabsModel = studioElevenLabsVoiceModel(config);
+    const keepMicrocredits = voicesQuery.data?.elevenLabsKeepMicrocredits;
+    const keepCredits = keepMicrocredits === undefined ? "" : (keepMicrocredits / 1_000_000).toLocaleString("en-US", { maximumFractionDigits: 2 });
 
     useEffect(() => {
         if (open) setTab(initialTab);
@@ -321,7 +333,7 @@ export function StudioVoiceLibraryModal({ open, onClose, config, onPick, model =
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open, initialTab]);
 
-    const mine = (voicesQuery.data || []).filter((voice) => (source === "all" || voice.source === source) && (!usedOnly || voice.lastUsedAt) && (!query.trim() || voice.name.toLowerCase().includes(query.trim().toLowerCase())));
+    const mine = (voicesQuery.data?.items || []).filter((voice) => (source === "all" || voice.source === source) && (!usedOnly || voice.lastUsedAt) && (!query.trim() || voice.name.toLowerCase().includes(query.trim().toLowerCase())));
     const used = new Set(usedQuery.data || []);
     const system = systemVoices.filter((voice) => (!language || voice.language.includes(language)) && (!gender || voice.gender === gender) && (!scene || voice.scene === scene) && (!age || voice.age === age) && (!usedOnly || used.has(voice.value)) && (!query.trim() || `${voice.label} ${voice.value} ${voice.description}`.toLowerCase().includes(query.trim().toLowerCase())));
     const languages = [...new Set(systemVoices.flatMap((voice) => voice.language.split("、")).filter(Boolean))];
@@ -338,10 +350,37 @@ export function StudioVoiceLibraryModal({ open, onClose, config, onPick, model =
         onClose();
     };
 
+    const pickElevenLabs = (voice: StudioVoice) => {
+        void markStudioVoiceUsed(voice.id).then(refresh).catch(() => undefined);
+        onPick({ kind: "system", model: elevenLabsModel, voice: `${ELEVENLABS_MY_VOICE_PREFIX}${voice.id}`, label: voice.name });
+        onClose();
+    };
+
+    const keep = (voice: StudioVoice) => {
+        modal.confirm({
+            title: `把「${voice.name}」保留到 ElevenLabs？`,
+            content: <><p>一次性收 {keepCredits} 积分，之后可以一直用这个声音做 ElevenLabs 文字转语音，念文案照常按秒计费。</p><p>只能保留你自己的声音，或已经得到本人同意的声音。克隆失败会自动退回积分；成功后删除声音不退款。</p></>,
+            okText: `确认，收 ${keepCredits} 积分`,
+            cancelText: "取消",
+            rootClassName: "studio-modal",
+            onOk: async () => {
+                try {
+                    await keepStudioVoiceOnElevenLabs(voice.id);
+                    message.success(`「${voice.name}」已保留到 ElevenLabs`);
+                } catch (cause) {
+                    message.error(cause instanceof Error ? cause.message : "保留失败，请重试");
+                } finally {
+                    refresh();
+                    window.dispatchEvent(new Event("wallet:updated"));
+                }
+            },
+        });
+    };
+
     const remove = (voice: StudioVoice) => {
         modal.confirm({
             title: `删除「${voice.name}」？`,
-            content: "删除后不能恢复，已经生成的配音不受影响。",
+            content: voice.elevenLabs ? "这个声音已付费保留到 ElevenLabs，删除后不能恢复，也不退回积分。已经生成的配音不受影响。" : "删除后不能恢复，已经生成的配音不受影响。",
             okText: "删除",
             okButtonProps: { danger: true },
             cancelText: "取消",
@@ -402,11 +441,21 @@ export function StudioVoiceLibraryModal({ open, onClose, config, onPick, model =
                                         {renaming?.id === voice.id ? (
                                             <Input size="small" autoFocus maxLength={120} value={renaming.name} onChange={(event) => setRenaming({ id: voice.id, name: event.target.value })} onPressEnter={() => void saveRename()} onBlur={() => void saveRename()} aria-label="新名称" />
                                         ) : <b>{voice.name}</b>}
-                                        <small>{voice.source === "record" ? "录音" : "上传"}{voice.durationMs ? ` · ${formatDuration(voice.durationMs)}` : ""}</small>
+                                        <small>{voice.source === "record" ? "录音" : "上传"}{voice.durationMs ? ` · ${formatDuration(voice.durationMs)}` : ""}{voice.elevenLabs ? <> · <span>已保留到 ElevenLabs</span></> : null}</small>
                                     </span>
                                     <button type="button" className="studio-icon-button is-ghost" aria-label={`改名 ${voice.name}`} title="改名" onClick={() => setRenaming({ id: voice.id, name: voice.name })}><Pencil aria-hidden /></button>
                                     <button type="button" className="studio-icon-button is-ghost" aria-label={`删除 ${voice.name}`} title="删除" onClick={() => remove(voice)}><Trash2 aria-hidden /></button>
-                                    <button type="button" className="studio-mini-button is-primary" onClick={() => pickMine(voice)}><Check aria-hidden />使用</button>
+                                    {voice.elevenLabs && elevenLabsModel ? (
+                                        <>
+                                            {cloneModel ? <button type="button" className="studio-mini-button" onClick={() => pickMine(voice)}>用 SeedAudio 念</button> : null}
+                                            <button type="button" className="studio-mini-button is-primary" onClick={() => pickElevenLabs(voice)}><Check aria-hidden />用 ElevenLabs 念</button>
+                                        </>
+                                    ) : (
+                                        <>
+                                            {keepCredits && elevenLabsModel ? <button type="button" className="studio-mini-button" title="一次性收费，之后可以用 ElevenLabs 念文案" onClick={() => keep(voice)}>保留到 ElevenLabs · {keepCredits} 积分</button> : null}
+                                            <button type="button" className="studio-mini-button is-primary" onClick={() => pickMine(voice)}><Check aria-hidden />使用</button>
+                                        </>
+                                    )}
                                 </div>
                             );
                         }) : (

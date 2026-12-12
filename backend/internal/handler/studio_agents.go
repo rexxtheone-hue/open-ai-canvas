@@ -212,7 +212,19 @@ func RegisterStudioAgentRoutes(r *gin.RouterGroup, svc *service.Service) {
 
 	r.GET("/studio/voices", withUser(func(c *gin.Context, user *model.User) {
 		items, err := svc.StudioVoices(user.ID)
-		respond(c, gin.H{"items": items}, err)
+		if err != nil {
+			respond(c, nil, err)
+			return
+		}
+		out := gin.H{"items": items}
+		if price, enabled, priceErr := svc.ElevenLabsKeepPrice(user.ID); priceErr == nil && enabled {
+			out["elevenLabsKeepMicrocredits"] = price
+		}
+		respond(c, out, nil)
+	}))
+	r.POST("/studio/voices/:id/elevenlabs", withUser(func(c *gin.Context, user *model.User) {
+		item, err := svc.KeepStudioVoiceOnElevenLabs(c.Request.Context(), user.ID, c.Param("id"))
+		respond(c, item, err)
 	}))
 	r.POST("/studio/voices", withUser(func(c *gin.Context, user *model.User) {
 		var req struct {

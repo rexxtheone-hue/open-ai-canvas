@@ -13,6 +13,8 @@ type WorkflowVoice struct {
 	PreviewURL string `json:"preview_url,omitempty"`
 	// Model 是这个声音能用的模型（空的是 seed_audio，只有本人声音）；elevenlabs_tts 的声音只能给 ElevenLabs 文字转语音用。
 	Model string `json:"model,omitempty"`
+	// ElevenLabs 为 true 的本人声音已经保留，seed_audio 和 elevenlabs_tts 都能用。
+	ElevenLabs bool `json:"elevenlabs,omitempty"`
 }
 
 // WorkflowVoices 先列本人「我的声音」（voice_type element，用样本音频克隆），再列 ElevenLabs 预设音色。
@@ -23,7 +25,7 @@ func (s *Service) WorkflowVoices(userID string) ([]WorkflowVoice, error) {
 	}
 	voices := make([]WorkflowVoice, 0, len(own)+len(elevenLabsVoices))
 	for _, voice := range own {
-		voices = append(voices, WorkflowVoice{ID: voice.ID, Type: "element", Name: voice.Name, Gender: nil, Scene: "我的声音"})
+		voices = append(voices, WorkflowVoice{ID: voice.ID, Type: "element", Name: voice.Name, Gender: nil, Scene: "我的声音", ElevenLabs: voice.ElevenLabs})
 	}
 	voices = append(voices, elevenLabsVoices...)
 	return voices, nil

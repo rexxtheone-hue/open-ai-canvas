@@ -23,10 +23,12 @@ import (
 
 const (
 	shortDramaVoiceCandidates = 1
-	shortDramaMPSHost         = "https://mps.intl.tencentcloudapi.com"
 	shortDramaMPSRegion       = "ap-singapore"
 	shortDramaVoiceProtocol   = "tencent-vod-elevenlabs" // 同一组腾讯云密钥（渠道「腾讯云 ElevenLabs」）
 )
+
+// shortDramaMPSHost 是腾讯云 MPS 地址；测试时换成假服务器。
+var shortDramaMPSHost = "https://mps.intl.tencentcloudapi.com"
 
 type ShortDramaVoiceCandidate struct {
 	Task       string `json:"task,omitempty"`

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"sort"
@@ -577,10 +578,12 @@ type StudioVoiceView struct {
 	DurationMs  int64      `json:"durationMs,omitempty"`
 	LastUsedAt  *time.Time `json:"lastUsedAt"`
 	CreatedAt   time.Time  `json:"createdAt"`
+	// ElevenLabs 为 true 表示已经保留，可以用「my-voice:<id>」给 ElevenLabs 文字转语音。
+	ElevenLabs bool `json:"elevenLabs"`
 }
 
 func studioVoiceView(item model.StudioVoice, resource *model.Resource) StudioVoiceView {
-	view := StudioVoiceView{ID: item.ID, Name: item.Name, Source: item.Source, ResourceID: item.ResourceID, Description: item.Description, LastUsedAt: item.LastUsedAt, CreatedAt: item.CreatedAt}
+	view := StudioVoiceView{ID: item.ID, Name: item.Name, Source: item.Source, ResourceID: item.ResourceID, Description: item.Description, LastUsedAt: item.LastUsedAt, CreatedAt: item.CreatedAt, ElevenLabs: item.ElevenLabsVoiceID != ""}
 	if resource != nil {
 		view.MimeType, view.DurationMs = resource.MimeType, resource.DurationMs
 	}
@@ -680,12 +683,20 @@ func (s *Service) TouchStudioVoice(userID, id string) error {
 }
 
 func (s *Service) DeleteStudioVoice(userID, id string) error {
-	deleted, err := s.repo.DeleteStudioVoice(userID, strings.TrimSpace(id))
+	id = strings.TrimSpace(id)
+	voice, err := s.repo.StudioVoice(userID, id)
+	if err != nil {
+		return err
+	}
+	deleted, err := s.repo.DeleteStudioVoice(userID, id)
 	if err != nil {
 		return err
 	}
 	if !deleted {
 		return NotFound("声音不存在")
+	}
+	if voice != nil && voice.ElevenLabsVoiceID != "" {
+		go s.deleteElevenLabsVoice(context.Background(), voice.ElevenLabsVoiceID)
 	}
 	return nil
 }

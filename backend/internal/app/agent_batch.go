@@ -237,7 +237,12 @@ func (s *Service) workflowRequest(ctx context.Context, user *model.User, kind st
 		}
 		req.References = append(req.References, OpenAPIReference{ResourceID: resourceID, Kind: mediaKind, Role: frameRole})
 	}
-	if kind == "audio" && paramString(params, "voice_type") == "element" {
+	if kind == "audio" && paramString(params, "voice_type") == "element" && req.Model == workflowModelKeys["elevenlabs_tts"] {
+		// 保留到 ElevenLabs 的本人声音；没有保留的会在生成时说明。
+		voiceID := strings.TrimPrefix(paramString(params, "voice_id"), elevenLabsMyVoicePrefix)
+		params = withoutKeys(params, "voice_type")
+		params["voice_id"] = elevenLabsMyVoicePrefix + voiceID
+	} else if kind == "audio" && paramString(params, "voice_type") == "element" {
 		resourceID, err := s.studioVoiceResource(user.ID, paramString(params, "voice_id"))
 		if err != nil {
 			return req, nil, err
@@ -444,7 +449,7 @@ func (s *Service) WorkflowModelInfo(ctx context.Context, name string) (map[strin
 		info["medias"] = map[string]any{"roles": []string{"image_references", "video_references", "audio_references"}}
 	case "audio":
 		info["params"] = map[string]any{
-			"voice_type":  "element (own voice) for seed_audio; preset only for elevenlabs_tts",
+			"voice_type":  "element (own voice) for seed_audio; preset, or element voices with elevenlabs:true, for elevenlabs_tts",
 			"voice_id":    "voice_id from list_voices",
 			"format":      []string{"mp3", "wav", "ogg_opus", "pcm"},
 			"speech_rate": map[string]any{"min": -50, "max": 100, "default": 0},

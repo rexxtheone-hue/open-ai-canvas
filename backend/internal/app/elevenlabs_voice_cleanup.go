@@ -52,8 +52,20 @@ func (s *Service) cleanupElevenLabsVoices(ctx context.Context) {
 		slog.Warn("elevenlabs voice cleanup: list failed", "error", err)
 		return
 	}
+	keptIDs, err := s.repo.KeptElevenLabsVoiceIDs()
+	if err != nil {
+		slog.Warn("elevenlabs voice cleanup: read kept voices failed", "error", err)
+		return
+	}
+	kept := make(map[string]bool, len(keptIDs))
+	for _, id := range keptIDs {
+		kept[id] = true
+	}
 	voices, _ := res["Voices"].([]any)
 	for _, id := range elevenLabsVoicesToDelete(voices, time.Now()) {
+		if kept[id] {
+			continue
+		}
 		if _, err := s.shortDramaMPS(callCtx, "DeleteVoice", map[string]any{"VoiceId": id, "ExtParam": `{"engine":"tts-l1"}`}); err != nil {
 			slog.Warn("elevenlabs voice cleanup: delete failed", "voice", id, "error", err)
 			continue

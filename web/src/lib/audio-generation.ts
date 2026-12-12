@@ -94,6 +94,9 @@ export function isVoicelessSeedAudioConfig(config: AiConfig) {
     return VOICELESS_SEED_AUDIO_PROTOCOLS.has(resolveModelRequestConfig(config, config.model || config.audioModel).interfaceType || "");
 }
 
+/** 本人保留到 ElevenLabs 的声音：只写「我的声音」的 ID，后端按本人名下换成真正的 VoiceId。 */
+export const ELEVENLABS_MY_VOICE_PREFIX = "my-voice:";
+
 /** ElevenLabs 文字转语音（腾讯云 MPS）：148 个内建声音，多语言。 */
 export function isElevenLabsAudioConfig(config: AiConfig) {
     return resolveModelRequestConfig(config, config.model || config.audioModel).interfaceType === "tencent-mps-elevenlabs-tts";
@@ -113,7 +116,7 @@ export function normalizeAudioVoiceForConfig(config: AiConfig, value: string) {
     const options = audioVoiceOptionsForConfig(config);
     const normalized = String(value || "").trim();
     if (isElevenLabsAudioConfig(config)) {
-        return options.some((item) => item.value === normalized) ? normalized : elevenLabsDefaultAudioVoice;
+        return normalized.startsWith(ELEVENLABS_MY_VOICE_PREFIX) || options.some((item) => item.value === normalized) ? normalized : elevenLabsDefaultAudioVoice;
     }
     if (isDoubaoAudioConfig(config)) {
         if (isVoicelessSeedAudioConfig(config)) return "";
@@ -132,7 +135,7 @@ export function normalizeAudioFormatForConfig(config: AiConfig, value: string) {
 export function audioVoiceLabelForConfig(config: AiConfig, value: string) {
     const normalized = normalizeAudioVoiceForConfig(config, value);
     const options = audioVoiceOptionsForConfig(config);
-    return options.find((item) => item.value === normalized)?.label || normalized;
+    return options.find((item) => item.value === normalized)?.label || (normalized.startsWith(ELEVENLABS_MY_VOICE_PREFIX) ? "我的声音" : normalized);
 }
 
 export function audioFormatLabelForConfig(config: AiConfig, value: string) {

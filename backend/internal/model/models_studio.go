@@ -253,6 +253,9 @@ type StudioVoice struct {
 	Seq         int64      `json:"-" gorm:"index"`
 	LastUsedAt  *time.Time `json:"lastUsedAt"`
 	CreatedAt   time.Time  `json:"createdAt"`
+	// ElevenLabsVoiceID 是付费保留在 ElevenLabs 的 VoiceId，空的表示没有保留；ElevenLabsClaimedAt 防止重复点击重复扣款。
+	ElevenLabsVoiceID   string     `json:"-" gorm:"column:eleven_labs_voice_id;size:191;not null;default:'';index"`
+	ElevenLabsClaimedAt *time.Time `json:"-" gorm:"column:eleven_labs_claimed_at"`
 }
 
 // StudioFeedback 是用户在 AI Studio 帮助菜单里提交的反馈，管理员在后台处理。
