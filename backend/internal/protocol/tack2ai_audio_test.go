@@ -19,14 +19,14 @@ func TestTack2aiAudioTextOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if create.Method != "POST" || create.Path != "/v1/audio/speech" || !create.OriginPath || create.Headers["X-TD-Contract"] != "td.audio.v1" || create.Headers["Idempotency-Key"] != "task-1" {
+	if create.Method != "POST" || create.Path != "/v1/audio/tasks" || !create.OriginPath || create.Headers["X-TD-Contract"] != "td.audio.v1" || create.Headers["Idempotency-Key"] != "task-1" {
 		t.Fatalf("create = %#v", create)
 	}
 	body := manifestTestBody(t, create)
-	if body["model"] != "seed-audio-1.0 OR" || body["prompt"] != "温柔的女声：欢迎来到马六甲" || body["input"] != body["prompt"] || body["mode"] != "audio_generation" || body["format"] != "wav" {
+	if body["model"] != "seed-audio-1.0 OR" || body["prompt"] != "温柔的女声：欢迎来到马六甲" || body["mode"] != "audio_generation" || body["format"] != "wav" {
 		t.Fatalf("body = %#v", body)
 	}
-	for _, absent := range []string{"voice", "speed", "speech_rate", "metadata", "response_format"} {
+	for _, absent := range []string{"voice", "speed", "speech_rate", "input", "metadata", "response_format", "audios", "audio_labels", "images"} {
 		if _, ok := body[absent]; ok {
 			t.Fatalf("body = %#v, 不应发送 %s", body, absent)
 		}
@@ -47,7 +47,8 @@ func TestTack2aiAudioReferences(t *testing.T) {
 	if body["format"] != "mp3" || fmt.Sprint(body["speech_rate"]) != "25" {
 		t.Fatalf("body = %#v", body)
 	}
-	assertTack2aiAudioMedia(t, body, "audio_url", "https://cdn.example/a.mp3", "https://cdn.example/b.mp3")
+	assertTack2aiAudioList(t, body, "audios", "https://cdn.example/a.mp3", "https://cdn.example/b.mp3")
+	assertTack2aiAudioList(t, body, "audio_labels", "Audio1", "Audio2")
 
 	imageCreate, err := adapter.BuildCreate(context.Background(), RequestContext{Request: GenerationRequest{
 		Capability: CapabilityAudio, Model: "seed-audio-1.0 OR", Prompt: "你好",
@@ -56,21 +57,13 @@ func TestTack2aiAudioReferences(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertTack2aiAudioMedia(t, manifestTestBody(t, imageCreate), "image_url", "https://cdn.example/face.png")
+	assertTack2aiAudioList(t, manifestTestBody(t, imageCreate), "images", "https://cdn.example/face.png")
 }
 
-func assertTack2aiAudioMedia(t *testing.T, body map[string]any, kind string, urls ...string) {
+func assertTack2aiAudioList(t *testing.T, body map[string]any, key string, want ...string) {
 	t.Helper()
-	metadata, _ := body["metadata"].(map[string]any)
-	references, _ := metadata["references"].([]any)
-	if len(references) != len(urls) {
-		t.Fatalf("metadata = %#v", body["metadata"])
-	}
-	for i, url := range urls {
-		item := references[i].(map[string]any)
-		if item[kind] != url {
-			t.Fatalf("references[%d] = %#v", i, item)
-		}
+	if got := fmt.Sprint(body[key]); got != fmt.Sprint(want) {
+		t.Fatalf("%s = %s, want %v", key, got, want)
 	}
 }
 
