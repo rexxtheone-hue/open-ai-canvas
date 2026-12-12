@@ -2,6 +2,7 @@ package protocol
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -22,10 +23,10 @@ func TestTack2aiAudioTextOnly(t *testing.T) {
 		t.Fatalf("create = %#v", create)
 	}
 	body := manifestTestBody(t, create)
-	if body["model"] != "seed-audio-1.0 OR" || body["input"] != "温柔的女声：欢迎来到马六甲" || body["mode"] != "audio_generation" || body["response_format"] != "wav" {
+	if body["model"] != "seed-audio-1.0 OR" || body["prompt"] != "温柔的女声：欢迎来到马六甲" || body["mode"] != "audio_generation" || body["format"] != "wav" {
 		t.Fatalf("body = %#v", body)
 	}
-	for _, absent := range []string{"voice", "speed", "metadata", "prompt"} {
+	for _, absent := range []string{"voice", "speed", "speech_rate", "metadata", "input", "response_format"} {
 		if _, ok := body[absent]; ok {
 			t.Fatalf("body = %#v, 不应发送 %s", body, absent)
 		}
@@ -43,14 +44,10 @@ func TestTack2aiAudioReferences(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := manifestTestBody(t, create)
-	if body["response_format"] != "mp3" || body["speed"] != 1.25 {
+	if body["format"] != "mp3" || fmt.Sprint(body["speech_rate"]) != "25" {
 		t.Fatalf("body = %#v", body)
 	}
-	metadata, _ := body["metadata"].(map[string]any)
-	references, _ := metadata["references"].([]any)
-	if len(references) != 2 || references[0].(map[string]any)["audio_url"] != "https://cdn.example/a.mp3" || references[1].(map[string]any)["audio_url"] != "https://cdn.example/b.mp3" {
-		t.Fatalf("references = %#v", metadata)
-	}
+	assertTack2aiAudioMedia(t, body, "reference_audio", "https://cdn.example/a.mp3", "https://cdn.example/b.mp3")
 
 	imageCreate, err := adapter.BuildCreate(context.Background(), RequestContext{Request: GenerationRequest{
 		Capability: CapabilityAudio, Model: "seed-audio-1.0 OR", Prompt: "你好",
@@ -59,10 +56,42 @@ func TestTack2aiAudioReferences(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	imageBody := manifestTestBody(t, imageCreate)
-	imageReferences, _ := imageBody["metadata"].(map[string]any)["references"].([]any)
-	if len(imageReferences) != 1 || imageReferences[0].(map[string]any)["image_url"] != "https://cdn.example/face.png" {
-		t.Fatalf("image references = %#v", imageBody["metadata"])
+	assertTack2aiAudioMedia(t, manifestTestBody(t, imageCreate), "reference_image", "https://cdn.example/face.png")
+}
+
+func assertTack2aiAudioMedia(t *testing.T, body map[string]any, kind string, urls ...string) {
+	t.Helper()
+	input, _ := body["input"].(map[string]any)
+	media, _ := input["media"].([]any)
+	if len(media) != len(urls) {
+		t.Fatalf("input = %#v", body["input"])
+	}
+	for i, url := range urls {
+		item := media[i].(map[string]any)
+		if item["type"] != kind || item["url"] != url {
+			t.Fatalf("media[%d] = %#v", i, item)
+		}
+	}
+}
+
+func TestTack2aiAudioAsyncTaskReadsArtifacts(t *testing.T) {
+	adapter := officialPackageAdapter(t, "tack2ai-video.yingce-plugin", "tack2ai-audio")
+	created, err := adapter.ParseCreate(context.Background(), []byte(`{"id":"task_a","object":"task","status":"queued"}`))
+	if err != nil || created.TaskID != "task_a" || created.Status != StatusPending {
+		t.Fatalf("created = %#v err = %v", created, err)
+	}
+	pollAdapter := adapter.(interface {
+		ParsePoll(context.Context, PollContext, []byte) (PollResult, error)
+		BuildResult(context.Context, PollContext) (RequestSpec, error)
+	})
+	pc := PollContext{TaskID: "task_a", Model: "seed-audio-1.0 OR"}
+	result, err := pollAdapter.BuildResult(context.Background(), pc)
+	if err != nil || result.Path != "/v1/tasks/task_a/artifacts" {
+		t.Fatalf("result = %#v err = %v", result, err)
+	}
+	done, err := pollAdapter.ParsePoll(context.Background(), pc, []byte(`{"artifacts":[{"type":"audio","content_url":"https://ai.tack2ai.cn/v1/a/content"}]}`))
+	if err != nil || done.Status != StatusSucceeded || done.Result == nil || len(done.Result.Audios) != 1 || done.Result.Audios[0].URL != "https://ai.tack2ai.cn/v1/a/content" {
+		t.Fatalf("done = %#v err = %v", done, err)
 	}
 }
 

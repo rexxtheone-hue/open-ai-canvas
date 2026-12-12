@@ -53,16 +53,16 @@
 
 ## 语音合成（td.audio.v1）
 
-同步接口：`POST /v1/audio/speech`，请求头 `Authorization: Bearer <API Key>`、`X-TD-Contract: td.audio.v1`，成功直接返回音频二进制（`audio/mpeg` 等）。
+异步接口：`POST /v1/audio/speech`，请求头 `Authorization: Bearer <API Key>`、`X-TD-Contract: td.audio.v1`，返回任务 `id`；轮询 `GET /v1/tasks/{id}`，成功后从 `GET /v1/tasks/{id}/artifacts` 取音频地址。
 
-请求体：`{"model": "seed-audio-1.0 OR", "input": "@Audio1 你好", "mode": "audio_generation", "response_format": "mp3", "speed": 1.2, "metadata": {"references": [{"audio_url": "https://..."}]}}`
+请求体：`{"model": "seed-audio-1.0 OR", "prompt": "@Audio1 你好", "mode": "audio_generation", "format": "mp3", "speech_rate": 20, "input": {"media": [{"type": "reference_audio", "url": "https://..."}]}}`
 
 | 模型 | 文案 | 参考素材 | 计费 |
 |---|---|---|---|
-| seed-audio-1.0 OR | `input` ≤3000 字 | `metadata.references`：参考音频 ≤3 段（每段 1.8–60 秒，合计 ≤180 秒，`audio_url`），或参考图 1 张（`image_url`），不能混用 | 每 800 字一档 |
+| seed-audio-1.0 OR | `prompt` ≤3000 字 | `input.media`：参考音频 ≤3 段（每段 1.8–60 秒，合计 ≤180 秒，`reference_audio`），或参考图 1 张（`reference_image`），不能混用 | 每 800 字一档 |
 
 - 不收音色 ID（没有 `voice`）；都不放参考素材时按文案描述生成声音。
-- `speed` 只在不是 1 倍时发送；`response_format` 默认 mp3。
+- `speech_rate` 由语速倍数换算（1.2 倍 = 20），1 倍时不发送；`format` 默认 mp3。
 - 错误响应为 JSON：`{"error": {"code": "...", "message": "..."}}`。
 
 <!-- YINGCE_MANIFEST_CONTRACT_START -->
@@ -75,9 +75,9 @@
   "apiVersion": "yingce.plugin/v2",
   "id": "tack2ai-video",
   "name": "tack2ai 视频、图片与语音（TD 协议）",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "author": "Rexx",
-  "description": "源点动力 tack2ai 网关的 TD 公共视频协议插件（POST /v1/videos + X-TD-Contract: td.video.v1，异步轮询，结果从 /v1/videos/{id}/content 下载），适配 seedance-2.5 OR-s、seedance-2.5 stable 等 Seedance 2.5 模型；另含 TD 图片协议（POST /v1/images/generations 或 /v1/images/edits + X-TD-Contract: td.image.v1，同步返回），适配 doubao-seedream-5-5、doubao-seedream-5-0-pro、nano-banana-3、seedream-5.5、seedream-5-pro、banana-2.1、midjourney-v8.2；另含 TD 语音协议（POST /v1/audio/speech + X-TD-Contract: td.audio.v1，同步返回音频），适配 seed-audio-1.0 OR（参考音频最多 3 段或参考图 1 张，不收音色 ID）。",
+  "description": "源点动力 tack2ai 网关的 TD 公共视频协议插件（POST /v1/videos + X-TD-Contract: td.video.v1，异步轮询，结果从 /v1/videos/{id}/content 下载），适配 seedance-2.5 OR-s、seedance-2.5 stable 等 Seedance 2.5 模型；另含 TD 图片协议（POST /v1/images/generations 或 /v1/images/edits + X-TD-Contract: td.image.v1，同步返回），适配 doubao-seedream-5-5、doubao-seedream-5-0-pro、nano-banana-3、seedream-5.5、seedream-5-pro、banana-2.1、midjourney-v8.2；另含 TD 语音协议（POST /v1/audio/speech + X-TD-Contract: td.audio.v1，异步任务，轮询 /v1/tasks/{id}，从 /v1/tasks/{id}/artifacts 取音频），适配 seed-audio-1.0 OR（参考音频最多 3 段或参考图 1 张，不收音色 ID）。",
   "permissions": [
     "generation.run",
     "media.read"
@@ -1562,21 +1562,21 @@
             "name": "prompt",
             "type": "string",
             "required": true,
-            "mapping": "input",
+            "mapping": "prompt",
             "description": "要合成的文案，最多 3000 字；参考音频用 @Audio1–@Audio3 引用。"
           },
           {
             "name": "audios",
             "type": "media[]",
             "required": false,
-            "mapping": "metadata.references[].audio_url",
+            "mapping": "input.media[].url",
             "description": "参考音频（公网网址），最多 3 段，每段 1.8–60 秒，合计不超过 180 秒；不能与参考图同时使用。"
           },
           {
             "name": "images",
             "type": "media[]",
             "required": false,
-            "mapping": "metadata.references[].image_url",
+            "mapping": "input.media[].url",
             "description": "角色参考图（公网网址），最多 1 张，按人物长相配音色；不能与参考音频同时使用。"
           }
         ],
@@ -1708,11 +1708,11 @@
             "model": {
               "$ref": "request.model"
             },
-            "input": {
+            "prompt": {
               "$ref": "request.prompt"
             },
             "mode": "audio_generation",
-            "response_format": {
+            "format": {
               "$coalesce": [
                 {
                   "$omitEmpty": {
@@ -1724,7 +1724,7 @@
                 "mp3"
               ]
             },
-            "speed": {
+            "speech_rate": {
               "$omitEmpty": {
                 "$if": {
                   "condition": {
@@ -1752,26 +1752,72 @@
                     ]
                   },
                   "then": {
-                    "$toFloat": {
-                      "$ref": "request.extra.audioSpeed"
+                    "$toInt": {
+                      "$add": [
+                        {
+                          "$multiply": [
+                            {
+                              "$toFloat": {
+                                "$ref": "request.extra.audioSpeed"
+                              }
+                            },
+                            100
+                          ]
+                        },
+                        -100
+                      ]
                     }
                   },
                   "else": null
                 }
               }
             },
-            "metadata": {
+            "input": {
               "$omitEmpty": {
                 "$if": {
                   "condition": {
                     "$gt": [
                       {
                         "$len": {
-                          "$coalesce": [
+                          "$concatArrays": [
                             {
-                              "$ref": "request.audios"
+                              "$map": {
+                                "from": {
+                                  "$coalesce": [
+                                    {
+                                      "$ref": "request.audios"
+                                    },
+                                    []
+                                  ]
+                                },
+                                "as": "media",
+                                "in": {
+                                  "type": "reference_audio",
+                                  "url": {
+                                    "$ref": "media.url"
+                                  }
+                                }
+                              }
                             },
-                            []
+                            {
+                              "$map": {
+                                "from": {
+                                  "$coalesce": [
+                                    {
+                                      "$ref": "request.images"
+                                    },
+                                    []
+                                  ]
+                                },
+                                "as": "media",
+                                "in": {
+                                  "type": "reference_image",
+                                  "url": {
+                                    "$ref": "media.url"
+                                  }
+                                }
+                              }
+                            }
                           ]
                         }
                       },
@@ -1779,43 +1825,86 @@
                     ]
                   },
                   "then": {
-                    "references": {
-                      "$map": {
-                        "from": {
-                          "$ref": "request.audios"
-                        },
-                        "as": "media",
-                        "in": {
-                          "$if": {
-                            "condition": {
-                              "$ref": "media.url"
+                    "media": {
+                      "$concatArrays": [
+                        {
+                          "$map": {
+                            "from": {
+                              "$coalesce": [
+                                {
+                                  "$ref": "request.audios"
+                                },
+                                []
+                              ]
                             },
-                            "then": {
-                              "audio_url": {
+                            "as": "media",
+                            "in": {
+                              "type": "reference_audio",
+                              "url": {
                                 "$ref": "media.url"
                               }
+                            }
+                          }
+                        },
+                        {
+                          "$map": {
+                            "from": {
+                              "$coalesce": [
+                                {
+                                  "$ref": "request.images"
+                                },
+                                []
+                              ]
                             },
-                            "else": {
-                              "audio_data": {
-                                "$dataPayload": {
-                                  "$ref": "media.dataUrl"
-                                }
+                            "as": "media",
+                            "in": {
+                              "type": "reference_image",
+                              "url": {
+                                "$ref": "media.url"
                               }
                             }
                           }
                         }
-                      }
+                      ]
                     }
                   },
-                  "else": {
-                    "$if": {
-                      "condition": {
+                  "else": null
+                }
+              }
+            }
+          }
+        },
+        "response": {
+          "taskId": {
+            "$coalesce": [
+              {
+                "$omitEmpty": {
+                  "$ref": "response.id"
+                }
+              },
+              {
+                "$omitEmpty": {
+                  "$ref": "response.task_id"
+                }
+              },
+              {
+                "$ref": "taskId"
+              }
+            ]
+          },
+          "status": {
+            "$switch": {
+              "cases": [
+                {
+                  "when": {
+                    "$or": [
+                      {
                         "$gt": [
                           {
                             "$len": {
                               "$coalesce": [
                                 {
-                                  "$ref": "request.images"
+                                  "$ref": "response.data"
                                 },
                                 []
                               ]
@@ -1824,55 +1913,137 @@
                           0
                         ]
                       },
-                      "then": {
-                        "references": {
-                          "$map": {
-                            "from": {
-                              "$ref": "request.images"
-                            },
-                            "as": "media",
-                            "in": {
-                              "$if": {
-                                "condition": {
-                                  "$ref": "media.url"
+                      {
+                        "$gt": [
+                          {
+                            "$len": {
+                              "$coalesce": [
+                                {
+                                  "$ref": "response.artifacts"
                                 },
-                                "then": {
-                                  "image_url": {
-                                    "$ref": "media.url"
-                                  }
+                                []
+                              ]
+                            }
+                          },
+                          0
+                        ]
+                      }
+                    ]
+                  },
+                  "then": "succeeded"
+                },
+                {
+                  "when": {
+                    "$in": [
+                      {
+                        "$lower": {
+                          "$trim": {
+                            "$toString": {
+                              "$coalesce": [
+                                {
+                                  "$ref": "response.status"
                                 },
-                                "else": {
-                                  "image_data": {
-                                    "$dataPayload": {
-                                      "$ref": "media.dataUrl"
-                                    }
-                                  }
-                                }
-                              }
+                                ""
+                              ]
                             }
                           }
                         }
                       },
-                      "else": null
+                      [
+                        "",
+                        "unknown"
+                      ]
+                    ]
+                  },
+                  "then": "processing"
+                }
+              ],
+              "default": {
+                "$lower": {
+                  "$trim": {
+                    "$toString": {
+                      "$coalesce": [
+                        {
+                          "$ref": "response.status"
+                        },
+                        ""
+                      ]
                     }
                   }
                 }
               }
             }
-          }
-        },
-        "response": {
-          "binaryPayload": true,
-          "resultKind": "audio",
-          "status": "succeeded",
+          },
+          "message": {
+            "$coalesce": [
+              {
+                "$omitEmpty": {
+                  "$ref": "response.fail_reason"
+                }
+              },
+              {
+                "$omitEmpty": {
+                  "$ref": "response.error.message"
+                }
+              },
+              {
+                "$omitEmpty": {
+                  "$ref": "response.error.code"
+                }
+              },
+              {
+                "$ref": "response.message"
+              }
+            ]
+          },
           "errorPaths": [
-            "error.code",
-            "error"
+            "error.code"
           ],
           "messagePaths": [
             "error.message",
+            "fail_reason",
             "message"
-          ]
+          ],
+          "resultEphemeral": true,
+          "resultJson": true,
+          "resultKind": "audio",
+          "audios": {
+            "$map": {
+              "from": {
+                "$coalesce": [
+                  {
+                    "$ref": "response.artifacts"
+                  },
+                  []
+                ]
+              },
+              "as": "item",
+              "in": {
+                "url": {
+                  "$coalesce": [
+                    {
+                      "$omitEmpty": {
+                        "$ref": "item.content_url"
+                      }
+                    },
+                    {
+                      "$ref": "item.url"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "poll": {
+          "method": "GET",
+          "path": "/v1/tasks/{{taskId}}",
+          "originPath": true
+        },
+        "result": {
+          "method": "GET",
+          "path": "/v1/tasks/{{taskId}}/artifacts",
+          "originPath": true
         }
       }
     ]
