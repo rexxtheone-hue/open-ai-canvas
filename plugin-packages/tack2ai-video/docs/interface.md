@@ -75,7 +75,7 @@
   "apiVersion": "yingce.plugin/v2",
   "id": "tack2ai-video",
   "name": "tack2ai 视频、图片与语音（TD 协议）",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "author": "Rexx",
   "description": "源点动力 tack2ai 网关的 TD 公共视频协议插件（POST /v1/videos + X-TD-Contract: td.video.v1，异步轮询，结果从 /v1/videos/{id}/content 下载），适配 seedance-2.5 OR-s、seedance-2.5 stable 等 Seedance 2.5 模型；另含 TD 图片协议（POST /v1/images/generations 或 /v1/images/edits + X-TD-Contract: td.image.v1，同步返回），适配 doubao-seedream-5-5、doubao-seedream-5-0-pro、nano-banana-3、seedream-5.5、seedream-5-pro、banana-2.1、midjourney-v9；另含 TD 语音协议（POST /v1/audio/tasks + X-TD-Contract: td.audio.v1，异步任务，轮询 /v1/tasks/{id}，从 /v1/tasks/{id}/artifacts 取音频），适配 seed-audio-1.0 OR（参考音频最多 3 段或参考图 1 张，不收音色 ID）。",
   "permissions": [
@@ -117,29 +117,359 @@
         "validations": [
           {
             "assert": {
-              "$not": {
-                "$in": [
-                  "last_frame",
-                  {
-                    "$map": {
-                      "from": {
+              "$or": [
+                {
+                  "$in": [
+                    {
+                      "$lower": {
+                        "$trim": {
+                          "$coalesce": [
+                            {
+                              "$ref": "request.model"
+                            },
+                            ""
+                          ]
+                        }
+                      }
+                    },
+                    [
+                      "kling-4.0",
+                      "kling-4.0-flash"
+                    ]
+                  ]
+                },
+                {
+                  "$not": {
+                    "$in": [
+                      "last_frame",
+                      {
+                        "$map": {
+                          "from": {
+                            "$coalesce": [
+                              {
+                                "$ref": "request.images"
+                              },
+                              []
+                            ]
+                          },
+                          "as": "media",
+                          "in": {
+                            "$coalesce": [
+                              {
+                                "$ref": "media.role"
+                              },
+                              ""
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            "message": "该模型不支持尾帧，请只放首帧或参考图。"
+          },
+          {
+            "assert": {
+              "$or": [
+                {
+                  "$not": {
+                    "$in": [
+                      {
+                        "$lower": {
+                          "$trim": {
+                            "$coalesce": [
+                              {
+                                "$ref": "request.model"
+                              },
+                              ""
+                            ]
+                          }
+                        }
+                      },
+                      [
+                        "kling-4.0",
+                        "kling-4.0-flash"
+                      ]
+                    ]
+                  }
+                },
+                {
+                  "$not": {
+                    "$in": [
+                      "last_frame",
+                      {
+                        "$map": {
+                          "from": {
+                            "$coalesce": [
+                              {
+                                "$ref": "request.images"
+                              },
+                              []
+                            ]
+                          },
+                          "as": "media",
+                          "in": {
+                            "$coalesce": [
+                              {
+                                "$ref": "media.role"
+                              },
+                              ""
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "$and": [
+                    {
+                      "$in": [
+                        {
+                          "$lower": {
+                            "$trim": {
+                              "$coalesce": [
+                                {
+                                  "$ref": "request.model"
+                                },
+                                ""
+                              ]
+                            }
+                          }
+                        },
+                        [
+                          "kling-4.0",
+                          "kling-4.0-flash"
+                        ]
+                      ]
+                    },
+                    {
+                      "$in": [
+                        "first_frame",
+                        {
+                          "$map": {
+                            "from": {
+                              "$coalesce": [
+                                {
+                                  "$ref": "request.images"
+                                },
+                                []
+                              ]
+                            },
+                            "as": "media",
+                            "in": {
+                              "$coalesce": [
+                                {
+                                  "$ref": "media.role"
+                                },
+                                ""
+                              ]
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "$in": [
+                        "last_frame",
+                        {
+                          "$map": {
+                            "from": {
+                              "$coalesce": [
+                                {
+                                  "$ref": "request.images"
+                                },
+                                []
+                              ]
+                            },
+                            "as": "media",
+                            "in": {
+                              "$coalesce": [
+                                {
+                                  "$ref": "media.role"
+                                },
+                                ""
+                              ]
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "$eq": [
+                        {
+                          "$len": {
+                            "$coalesce": [
+                              {
+                                "$ref": "request.images"
+                              },
+                              []
+                            ]
+                          }
+                        },
+                        2
+                      ]
+                    },
+                    {
+                      "$eq": [
+                        {
+                          "$add": [
+                            {
+                              "$len": {
+                                "$coalesce": [
+                                  {
+                                    "$ref": "request.videos"
+                                  },
+                                  []
+                                ]
+                              }
+                            },
+                            {
+                              "$len": {
+                                "$coalesce": [
+                                  {
+                                    "$ref": "request.audios"
+                                  },
+                                  []
+                                ]
+                              }
+                            }
+                          ]
+                        },
+                        0
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "message": "Kling 4.0 用尾帧时要放一张首帧和一张尾帧，不能再加其他素材。"
+          },
+          {
+            "assert": {
+              "$or": [
+                {
+                  "$not": {
+                    "$in": [
+                      {
+                        "$lower": {
+                          "$trim": {
+                            "$coalesce": [
+                              {
+                                "$ref": "request.model"
+                              },
+                              ""
+                            ]
+                          }
+                        }
+                      },
+                      [
+                        "kling-4.0",
+                        "kling-4.0-flash"
+                      ]
+                    ]
+                  }
+                },
+                {
+                  "$eq": [
+                    {
+                      "$len": {
                         "$coalesce": [
                           {
-                            "$ref": "request.images"
+                            "$ref": "request.audios"
                           },
                           []
                         ]
-                      },
-                      "as": "media",
-                      "in": {
-                        "$ref": "media.role"
                       }
-                    }
-                  }
-                ]
-              }
+                    },
+                    0
+                  ]
+                }
+              ]
             },
-            "message": "该模型不支持尾帧，请只放首帧或参考图。"
+            "message": "Kling 4.0 这条线路不支持参考音频。"
+          },
+          {
+            "assert": {
+              "$or": [
+                {
+                  "$not": {
+                    "$eq": [
+                      {
+                        "$lower": {
+                          "$trim": {
+                            "$coalesce": [
+                              {
+                                "$ref": "request.model"
+                              },
+                              ""
+                            ]
+                          }
+                        }
+                      },
+                      "kling-4.0-flash"
+                    ]
+                  }
+                },
+                {
+                  "$lte": [
+                    {
+                      "$len": {
+                        "$coalesce": [
+                          {
+                            "$ref": "request.videos"
+                          },
+                          []
+                        ]
+                      }
+                    },
+                    1
+                  ]
+                }
+              ]
+            },
+            "message": "Kling 4.0 Flash 这条线路最多 1 段参考视频。"
+          },
+          {
+            "assert": {
+              "$or": [
+                {
+                  "$not": {
+                    "$eq": [
+                      {
+                        "$lower": {
+                          "$trim": {
+                            "$coalesce": [
+                              {
+                                "$ref": "request.model"
+                              },
+                              ""
+                            ]
+                          }
+                        }
+                      },
+                      "kling-4.0-flash"
+                    ]
+                  }
+                },
+                {
+                  "$lte": [
+                    {
+                      "$coalesce": [
+                        {
+                          "$ref": "request.duration"
+                        },
+                        5
+                      ]
+                    },
+                    20
+                  ]
+                }
+              ]
+            },
+            "message": "Kling 4.0 Flash 这条线路最长 20 秒。"
           }
         ],
         "parameters": [
@@ -162,7 +492,7 @@
             "type": "media[]",
             "required": false,
             "mapping": "input.media[type=reference_image]",
-            "description": "一张首帧图走 image_to_video，其余情况全部作为多参考素材（multi_ref）。"
+            "description": "一张首帧图走 image_to_video，其余情况全部作为多参考素材（multi_ref）。 kling-4.0、kling-4.0-flash 支持首尾帧（first_last_frame）。"
           },
           {
             "name": "videos",
@@ -183,7 +513,7 @@
             "type": "integer",
             "required": false,
             "mapping": "duration",
-            "description": "输出时长秒数，4–30。"
+            "description": "输出时长秒数，4–30；kling-4.0 为 3–30，kling-4.0-flash 为 3–20。"
           },
           {
             "name": "aspectRatio",
@@ -258,6 +588,129 @@
                       ]
                     },
                     "then": "text_to_video"
+                  },
+                  {
+                    "when": {
+                      "$and": [
+                        {
+                          "$in": [
+                            {
+                              "$lower": {
+                                "$trim": {
+                                  "$coalesce": [
+                                    {
+                                      "$ref": "request.model"
+                                    },
+                                    ""
+                                  ]
+                                }
+                              }
+                            },
+                            [
+                              "kling-4.0",
+                              "kling-4.0-flash"
+                            ]
+                          ]
+                        },
+                        {
+                          "$in": [
+                            "first_frame",
+                            {
+                              "$map": {
+                                "from": {
+                                  "$coalesce": [
+                                    {
+                                      "$ref": "request.images"
+                                    },
+                                    []
+                                  ]
+                                },
+                                "as": "media",
+                                "in": {
+                                  "$coalesce": [
+                                    {
+                                      "$ref": "media.role"
+                                    },
+                                    ""
+                                  ]
+                                }
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "$in": [
+                            "last_frame",
+                            {
+                              "$map": {
+                                "from": {
+                                  "$coalesce": [
+                                    {
+                                      "$ref": "request.images"
+                                    },
+                                    []
+                                  ]
+                                },
+                                "as": "media",
+                                "in": {
+                                  "$coalesce": [
+                                    {
+                                      "$ref": "media.role"
+                                    },
+                                    ""
+                                  ]
+                                }
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "$eq": [
+                            {
+                              "$len": {
+                                "$coalesce": [
+                                  {
+                                    "$ref": "request.images"
+                                  },
+                                  []
+                                ]
+                              }
+                            },
+                            2
+                          ]
+                        },
+                        {
+                          "$eq": [
+                            {
+                              "$add": [
+                                {
+                                  "$len": {
+                                    "$coalesce": [
+                                      {
+                                        "$ref": "request.videos"
+                                      },
+                                      []
+                                    ]
+                                  }
+                                },
+                                {
+                                  "$len": {
+                                    "$coalesce": [
+                                      {
+                                        "$ref": "request.audios"
+                                      },
+                                      []
+                                    ]
+                                  }
+                                }
+                              ]
+                            },
+                            0
+                          ]
+                        }
+                      ]
+                    },
+                    "then": "first_last_frame"
                   },
                   {
                     "when": {
@@ -359,7 +812,134 @@
                           },
                           "as": "media",
                           "in": {
-                            "type": "reference_image",
+                            "type": {
+                              "$if": {
+                                "condition": {
+                                  "$and": [
+                                    {
+                                      "$in": [
+                                        {
+                                          "$lower": {
+                                            "$trim": {
+                                              "$coalesce": [
+                                                {
+                                                  "$ref": "request.model"
+                                                },
+                                                ""
+                                              ]
+                                            }
+                                          }
+                                        },
+                                        [
+                                          "kling-4.0",
+                                          "kling-4.0-flash"
+                                        ]
+                                      ]
+                                    },
+                                    {
+                                      "$in": [
+                                        "first_frame",
+                                        {
+                                          "$map": {
+                                            "from": {
+                                              "$coalesce": [
+                                                {
+                                                  "$ref": "request.images"
+                                                },
+                                                []
+                                              ]
+                                            },
+                                            "as": "media",
+                                            "in": {
+                                              "$coalesce": [
+                                                {
+                                                  "$ref": "media.role"
+                                                },
+                                                ""
+                                              ]
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "$in": [
+                                        "last_frame",
+                                        {
+                                          "$map": {
+                                            "from": {
+                                              "$coalesce": [
+                                                {
+                                                  "$ref": "request.images"
+                                                },
+                                                []
+                                              ]
+                                            },
+                                            "as": "media",
+                                            "in": {
+                                              "$coalesce": [
+                                                {
+                                                  "$ref": "media.role"
+                                                },
+                                                ""
+                                              ]
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "$eq": [
+                                        {
+                                          "$len": {
+                                            "$coalesce": [
+                                              {
+                                                "$ref": "request.images"
+                                              },
+                                              []
+                                            ]
+                                          }
+                                        },
+                                        2
+                                      ]
+                                    },
+                                    {
+                                      "$eq": [
+                                        {
+                                          "$add": [
+                                            {
+                                              "$len": {
+                                                "$coalesce": [
+                                                  {
+                                                    "$ref": "request.videos"
+                                                  },
+                                                  []
+                                                ]
+                                              }
+                                            },
+                                            {
+                                              "$len": {
+                                                "$coalesce": [
+                                                  {
+                                                    "$ref": "request.audios"
+                                                  },
+                                                  []
+                                                ]
+                                              }
+                                            }
+                                          ]
+                                        },
+                                        0
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "then": {
+                                  "$ref": "media.role"
+                                },
+                                "else": "reference_image"
+                              }
+                            },
                             "url": {
                               "$ref": "media.value"
                             }

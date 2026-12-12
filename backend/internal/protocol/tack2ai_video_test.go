@@ -132,3 +132,51 @@ func TestTack2aiVideoPollAndResult(t *testing.T) {
 		t.Fatalf("failed = %#v err=%v", failed, err)
 	}
 }
+
+func TestTack2aiVideoKling(t *testing.T) {
+	adapter := loadTack2aiVideoAdapter(t)
+	first := MediaReference{URL: "https://cdn.example/a.jpg", Role: "first_frame", Order: 1}
+	last := MediaReference{URL: "https://cdn.example/b.jpg", Role: "last_frame", Order: 2}
+	ref := MediaReference{URL: "https://cdn.example/r.jpg", Role: "reference_image"}
+	clip := MediaReference{URL: "https://cdn.example/m.mp4"}
+	for name, tc := range map[string]struct {
+		request GenerationRequest
+		mode    string
+		types   []string
+	}{
+		"text":       {GenerationRequest{Model: "kling-4.0-flash", Prompt: "p", Duration: 3}, "text_to_video", nil},
+		"first":      {GenerationRequest{Model: "kling-4.0", Prompt: "p", Duration: 5, Images: []MediaReference{first}}, "image_to_video", []string{"reference_image"}},
+		"first+last": {GenerationRequest{Model: "kling-4.0", Prompt: "p", Duration: 30, Images: []MediaReference{first, last}}, "first_last_frame", []string{"first_frame", "last_frame"}},
+		"refs":       {GenerationRequest{Model: "kling-4.0", Prompt: "p", Duration: 5, Images: []MediaReference{ref}, Videos: []MediaReference{clip, clip}}, "multi_ref", []string{"reference_image", "reference_video", "reference_video"}},
+	} {
+		create, err := adapter.BuildCreate(context.Background(), RequestContext{Request: tc.request})
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		body := create.Body.(map[string]any)
+		if body["mode"] != tc.mode {
+			t.Fatalf("%s: mode = %v", name, body["mode"])
+		}
+		input, _ := body["input"].(map[string]any)
+		media, _ := input["media"].([]any)
+		if len(media) != len(tc.types) {
+			t.Fatalf("%s: media = %#v", name, media)
+		}
+		for i, kind := range tc.types {
+			if media[i].(map[string]any)["type"] != kind {
+				t.Fatalf("%s: media = %#v", name, media)
+			}
+		}
+	}
+	for name, request := range map[string]GenerationRequest{
+		"audio":          {Model: "kling-4.0", Prompt: "p", Duration: 5, Audios: []MediaReference{{URL: "https://cdn.example/v.mp3"}}},
+		"last only":      {Model: "kling-4.0", Prompt: "p", Duration: 5, Images: []MediaReference{last}},
+		"frames+video":   {Model: "kling-4.0", Prompt: "p", Duration: 5, Images: []MediaReference{first, last}, Videos: []MediaReference{clip}},
+		"flash 2 videos": {Model: "kling-4.0-flash", Prompt: "p", Duration: 5, Videos: []MediaReference{clip, clip}},
+		"flash 21s":      {Model: "kling-4.0-flash", Prompt: "p", Duration: 21},
+	} {
+		if _, err := adapter.BuildCreate(context.Background(), RequestContext{Request: request}); err == nil {
+			t.Fatalf("应拒绝 %s", name)
+		}
+	}
+}
