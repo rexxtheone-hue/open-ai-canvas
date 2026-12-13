@@ -29,3 +29,8 @@
 - `seed-audio-1.0 OR`：文案只填顶层 `prompt`（不发 `input`），最多 3000 字，`mode` 固定 `audio_generation`；按字数计费（每 800 字一档）。
 - 不收音色 ID。音色来自参考素材：顶层 `audios` 放最多 3 段参考音频网址（每段 1.8–60 秒，合计 ≤180 秒，`audio_labels` 依次为 Audio1–Audio3，文案里用 @Audio1–@Audio3 引用），或顶层 `images` 放 1 张角色参考图（按长相配音色），两者不能混用；都不放时按文案描述生成。
 - `format` 默认 mp3（可选 mp3 / ogg_opus / pcm / wav），`speech_rate` 只在不是 1 倍时发送。
+- `seed-audio-1.5 OR`：功能由 `specialtyOptions.audioMode` 决定，默认 `audio_generation`（最多 10000 字、6 段参考音频，不收参考图）。
+  - `audio_separation`：1 段音频，`prompt` 写怎么拆，返回多个音轨。
+  - `video_dubbing`：1 条视频，`prompt` 写带时间的台词，例如 `[0.0s:4.0s] 旁白：欢迎`。
+  - `video_translation_dubbing`：1 条视频，`specialtyOptions.targetLanguage` 选一种目标语言（每个任务只发一种，按分钟和语言数计费）。
+  - 后三种的视频、音频最长 360 秒，不满一分钟按一分钟计费；只输出 mp3。

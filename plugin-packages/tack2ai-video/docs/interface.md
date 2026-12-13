@@ -75,7 +75,7 @@
   "apiVersion": "yingce.plugin/v2",
   "id": "tack2ai-video",
   "name": "tack2ai 视频、图片与语音（TD 协议）",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "author": "Rexx",
   "description": "源点动力 tack2ai 网关的 TD 公共视频协议插件（POST /v1/videos + X-TD-Contract: td.video.v1，异步轮询，结果从 /v1/videos/{id}/content 下载），适配 seedance-2.5 OR-s、seedance-2.5 stable 等 Seedance 2.5 模型；另含 TD 图片协议（POST /v1/images/generations 或 /v1/images/edits + X-TD-Contract: td.image.v1，同步返回），适配 doubao-seedream-5-5、doubao-seedream-5-0-pro、nano-banana-3、seedream-5.5、seedream-5-pro、banana-2.1、midjourney-v9；另含 TD 语音协议（POST /v1/audio/tasks + X-TD-Contract: td.audio.v1，异步任务，轮询 /v1/tasks/{id}，从 /v1/tasks/{id}/artifacts 取音频），适配 seed-audio-1.0 OR（参考音频最多 3 段或参考图 1 张，不收音色 ID）。",
   "permissions": [
@@ -2159,66 +2159,126 @@
             "type": "string",
             "required": true,
             "mapping": "model",
-            "description": "tack2ai 语音模型 ID：seed-audio-1.0 OR（不收音色 ID，音色靠参考音频、参考图或文案描述）。"
+            "description": "tack2ai 语音模型 ID：seed-audio-1.0 OR 或 seed-audio-1.5 OR（都不收音色 ID，音色靠参考音频或文案描述；1.0 还可用参考图）。"
           },
           {
             "name": "prompt",
             "type": "string",
-            "required": true,
+            "required": false,
             "mapping": "prompt",
-            "description": "要合成的文案，最多 3000 字；参考音频用 @Audio1–@Audio3 引用。"
+            "description": "要合成的文案，1.0 最多 3000 字，1.5 最多 10000 字；参考音频用 @Audio1 起引用。视频配音写带时间的台词；人声分离写怎么拆；翻译配音可留空。"
           },
           {
             "name": "audios",
             "type": "media[]",
             "required": false,
-            "mapping": "audios[]（audio_labels 依次为 Audio1–Audio3）",
-            "description": "参考音频（公网网址），最多 3 段，每段 1.8–60 秒，合计不超过 180 秒；不能与参考图同时使用。"
+            "mapping": "audios[]（audio_labels 依次为 Audio1、Audio2…）",
+            "description": "参考音频（公网网址）。1.0 最多 3 段，每段 1.8–60 秒；1.5 最多 6 段，每段 1.8–30 秒。人声分离固定 1 段，最长 360 秒。"
           },
           {
             "name": "images",
             "type": "media[]",
             "required": false,
             "mapping": "images[]",
-            "description": "角色参考图（公网网址），最多 1 张，按人物长相配音色；不能与参考音频同时使用。"
+            "description": "角色参考图（公网网址），最多 1 张，按人物长相配音色；不能与参考音频同时使用；只限 1.0。"
+          },
+          {
+            "name": "videos",
+            "type": "media[]",
+            "required": false,
+            "mapping": "videos[]",
+            "description": "原视频（公网网址），1 条，最长 360 秒；只用于 1.5 的视频配音和翻译配音。"
           }
         ],
         "validations": [
           {
             "assert": {
-              "$ne": [
+              "$or": [
                 {
-                  "$trim": {
-                    "$coalesce": [
-                      {
-                        "$ref": "request.prompt"
-                      },
-                      ""
-                    ]
-                  }
+                  "$eq": [
+                    {
+                      "$coalesce": [
+                        {
+                          "$omitEmpty": {
+                            "$ref": "request.extra.specialtyOptions.audioMode"
+                          }
+                        },
+                        "audio_generation"
+                      ]
+                    },
+                    "video_translation_dubbing"
+                  ]
                 },
-                ""
+                {
+                  "$ne": [
+                    {
+                      "$trim": {
+                        "$coalesce": [
+                          {
+                            "$ref": "request.prompt"
+                          },
+                          ""
+                        ]
+                      }
+                    },
+                    ""
+                  ]
+                }
               ]
             },
             "message": "配音文案不能为空"
           },
           {
             "assert": {
-              "$eq": [
+              "$or": [
                 {
-                  "$len": {
-                    "$coalesce": [
-                      {
-                        "$ref": "request.videos"
-                      },
-                      []
-                    ]
-                  }
+                  "$eq": [
+                    {
+                      "$len": {
+                        "$coalesce": [
+                          {
+                            "$ref": "request.videos"
+                          },
+                          []
+                        ]
+                      }
+                    },
+                    0
+                  ]
                 },
-                0
+                {
+                  "$eq": [
+                    {
+                      "$coalesce": [
+                        {
+                          "$omitEmpty": {
+                            "$ref": "request.extra.specialtyOptions.audioMode"
+                          }
+                        },
+                        "audio_generation"
+                      ]
+                    },
+                    "video_dubbing"
+                  ]
+                },
+                {
+                  "$eq": [
+                    {
+                      "$coalesce": [
+                        {
+                          "$omitEmpty": {
+                            "$ref": "request.extra.specialtyOptions.audioMode"
+                          }
+                        },
+                        "audio_generation"
+                      ]
+                    },
+                    "video_translation_dubbing"
+                  ]
+                }
               ]
             },
-            "message": "SeedAudio 不收参考视频"
+            "message": "只有视频配音和翻译配音可以带视频"
           },
           {
             "assert": {
@@ -2233,10 +2293,23 @@
                     ]
                   }
                 },
-                3
+                {
+                  "$if": {
+                    "condition": {
+                      "$eq": [
+                        {
+                          "$ref": "request.model"
+                        },
+                        "seed-audio-1.5 OR"
+                      ]
+                    },
+                    "then": 6,
+                    "else": 3
+                  }
+                }
               ]
             },
-            "message": "SeedAudio 最多 3 段参考音频"
+            "message": "SeedAudio 1.0 最多 3 段参考音频，1.5 最多 6 段"
           },
           {
             "assert": {
@@ -2251,10 +2324,23 @@
                     ]
                   }
                 },
-                1
+                {
+                  "$if": {
+                    "condition": {
+                      "$eq": [
+                        {
+                          "$ref": "request.model"
+                        },
+                        "seed-audio-1.5 OR"
+                      ]
+                    },
+                    "then": 0,
+                    "else": 1
+                  }
+                }
               ]
             },
-            "message": "SeedAudio 最多 1 张参考图"
+            "message": "SeedAudio 1.0 最多 1 张参考图，1.5 不收参考图"
           },
           {
             "assert": {
@@ -2294,6 +2380,258 @@
               }
             },
             "message": "图片和参考音频只能二选一"
+          },
+          {
+            "assert": {
+              "$in": [
+                {
+                  "$coalesce": [
+                    {
+                      "$omitEmpty": {
+                        "$ref": "request.extra.specialtyOptions.audioMode"
+                      }
+                    },
+                    "audio_generation"
+                  ]
+                },
+                [
+                  "audio_generation",
+                  "audio_separation",
+                  "video_dubbing",
+                  "video_translation_dubbing"
+                ]
+              ]
+            },
+            "message": "不支持的 SeedAudio 功能"
+          },
+          {
+            "assert": {
+              "$or": [
+                {
+                  "$eq": [
+                    {
+                      "$ref": "request.model"
+                    },
+                    "seed-audio-1.5 OR"
+                  ]
+                },
+                {
+                  "$eq": [
+                    {
+                      "$coalesce": [
+                        {
+                          "$omitEmpty": {
+                            "$ref": "request.extra.specialtyOptions.audioMode"
+                          }
+                        },
+                        "audio_generation"
+                      ]
+                    },
+                    "audio_generation"
+                  ]
+                }
+              ]
+            },
+            "message": "只有 SeedAudio 1.5 支持配音、翻译和人声分离"
+          },
+          {
+            "assert": {
+              "$or": [
+                {
+                  "$not": {
+                    "$eq": [
+                      {
+                        "$coalesce": [
+                          {
+                            "$omitEmpty": {
+                              "$ref": "request.extra.specialtyOptions.audioMode"
+                            }
+                          },
+                          "audio_generation"
+                        ]
+                      },
+                      "audio_separation"
+                    ]
+                  }
+                },
+                {
+                  "$eq": [
+                    {
+                      "$len": {
+                        "$coalesce": [
+                          {
+                            "$ref": "request.audios"
+                          },
+                          []
+                        ]
+                      }
+                    },
+                    1
+                  ]
+                }
+              ]
+            },
+            "message": "人声分离需要 1 段音频"
+          },
+          {
+            "assert": {
+              "$or": [
+                {
+                  "$not": {
+                    "$or": [
+                      {
+                        "$eq": [
+                          {
+                            "$coalesce": [
+                              {
+                                "$omitEmpty": {
+                                  "$ref": "request.extra.specialtyOptions.audioMode"
+                                }
+                              },
+                              "audio_generation"
+                            ]
+                          },
+                          "video_dubbing"
+                        ]
+                      },
+                      {
+                        "$eq": [
+                          {
+                            "$coalesce": [
+                              {
+                                "$omitEmpty": {
+                                  "$ref": "request.extra.specialtyOptions.audioMode"
+                                }
+                              },
+                              "audio_generation"
+                            ]
+                          },
+                          "video_translation_dubbing"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                {
+                  "$eq": [
+                    {
+                      "$len": {
+                        "$coalesce": [
+                          {
+                            "$ref": "request.videos"
+                          },
+                          []
+                        ]
+                      }
+                    },
+                    1
+                  ]
+                }
+              ]
+            },
+            "message": "需要 1 条原视频"
+          },
+          {
+            "assert": {
+              "$or": [
+                {
+                  "$not": {
+                    "$eq": [
+                      {
+                        "$coalesce": [
+                          {
+                            "$omitEmpty": {
+                              "$ref": "request.extra.specialtyOptions.audioMode"
+                            }
+                          },
+                          "audio_generation"
+                        ]
+                      },
+                      "video_translation_dubbing"
+                    ]
+                  }
+                },
+                {
+                  "$eq": [
+                    {
+                      "$len": {
+                        "$coalesce": [
+                          {
+                            "$ref": "request.audios"
+                          },
+                          []
+                        ]
+                      }
+                    },
+                    0
+                  ]
+                }
+              ]
+            },
+            "message": "翻译配音不收参考音频"
+          },
+          {
+            "assert": {
+              "$or": [
+                {
+                  "$not": {
+                    "$eq": [
+                      {
+                        "$coalesce": [
+                          {
+                            "$omitEmpty": {
+                              "$ref": "request.extra.specialtyOptions.audioMode"
+                            }
+                          },
+                          "audio_generation"
+                        ]
+                      },
+                      "video_translation_dubbing"
+                    ]
+                  }
+                },
+                {
+                  "$in": [
+                    {
+                      "$ref": "request.extra.specialtyOptions.targetLanguage"
+                    },
+                    [
+                      "zh",
+                      "en",
+                      "ja",
+                      "ko",
+                      "de",
+                      "fr",
+                      "es-ES",
+                      "es-MX",
+                      "pt-PT",
+                      "pt-BR",
+                      "ru",
+                      "ar",
+                      "it",
+                      "th",
+                      "vi",
+                      "id",
+                      "ms",
+                      "fil",
+                      "hi",
+                      "nl",
+                      "pl",
+                      "tr",
+                      "sv",
+                      "fi",
+                      "da",
+                      "no",
+                      "cs",
+                      "hu",
+                      "el",
+                      "ro"
+                    ]
+                  ]
+                }
+              ]
+            },
+            "message": "请选择目标语言"
           }
         ],
         "create": {
@@ -2312,20 +2650,44 @@
               "$ref": "request.model"
             },
             "prompt": {
-              "$ref": "request.prompt"
+              "$omitEmpty": {
+                "$ref": "request.prompt"
+              }
             },
-            "mode": "audio_generation",
-            "format": {
+            "mode": {
               "$coalesce": [
                 {
                   "$omitEmpty": {
-                    "$trim": {
-                      "$ref": "request.extra.audioFormat"
-                    }
+                    "$ref": "request.extra.specialtyOptions.audioMode"
                   }
                 },
-                "mp3"
+                "audio_generation"
               ]
+            },
+            "format": {
+              "$if": {
+                "condition": {
+                  "$eq": [
+                    {
+                      "$ref": "request.model"
+                    },
+                    "seed-audio-1.5 OR"
+                  ]
+                },
+                "then": "mp3",
+                "else": {
+                  "$coalesce": [
+                    {
+                      "$omitEmpty": {
+                        "$trim": {
+                          "$ref": "request.extra.audioFormat"
+                        }
+                      }
+                    },
+                    "mp3"
+                  ]
+                }
+              }
             },
             "speech_rate": {
               "$omitEmpty": {
@@ -2395,30 +2757,52 @@
             },
             "audio_labels": {
               "$omitEmpty": {
-                "$map": {
-                  "from": {
-                    "$coalesce": [
+                "$if": {
+                  "condition": {
+                    "$eq": [
                       {
-                        "$ref": "request.audios"
+                        "$coalesce": [
+                          {
+                            "$omitEmpty": {
+                              "$ref": "request.extra.specialtyOptions.audioMode"
+                            }
+                          },
+                          "audio_generation"
+                        ]
                       },
-                      []
+                      "audio_separation"
                     ]
                   },
-                  "as": "media",
-                  "in": {
-                    "$concat": [
-                      "Audio",
-                      {
-                        "$toString": {
-                          "$add": [
+                  "then": null,
+                  "else": {
+                    "$omitEmpty": {
+                      "$map": {
+                        "from": {
+                          "$coalesce": [
                             {
-                              "$ref": "mediaIndex"
+                              "$ref": "request.audios"
                             },
-                            1
+                            []
+                          ]
+                        },
+                        "as": "media",
+                        "in": {
+                          "$concat": [
+                            "Audio",
+                            {
+                              "$toString": {
+                                "$add": [
+                                  {
+                                    "$ref": "mediaIndex"
+                                  },
+                                  1
+                                ]
+                              }
+                            }
                           ]
                         }
                       }
-                    ]
+                    }
                   }
                 }
               }
@@ -2438,6 +2822,51 @@
                   "in": {
                     "$ref": "media.url"
                   }
+                }
+              }
+            },
+            "videos": {
+              "$omitEmpty": {
+                "$map": {
+                  "from": {
+                    "$coalesce": [
+                      {
+                        "$ref": "request.videos"
+                      },
+                      []
+                    ]
+                  },
+                  "as": "media",
+                  "in": {
+                    "$ref": "media.url"
+                  }
+                }
+              }
+            },
+            "target_languages": {
+              "$omitEmpty": {
+                "$if": {
+                  "condition": {
+                    "$eq": [
+                      {
+                        "$coalesce": [
+                          {
+                            "$omitEmpty": {
+                              "$ref": "request.extra.specialtyOptions.audioMode"
+                            }
+                          },
+                          "audio_generation"
+                        ]
+                      },
+                      "video_translation_dubbing"
+                    ]
+                  },
+                  "then": [
+                    {
+                      "$ref": "request.extra.specialtyOptions.targetLanguage"
+                    }
+                  ],
+                  "else": null
                 }
               }
             }

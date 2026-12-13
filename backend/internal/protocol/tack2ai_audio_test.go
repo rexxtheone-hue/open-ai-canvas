@@ -99,3 +99,55 @@ func TestTack2aiAudioRejectsMixedReferences(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestTack2aiSeedAudio15Modes(t *testing.T) {
+	adapter := officialPackageAdapter(t, "tack2ai-video.yingce-plugin", "tack2ai-audio")
+	build := func(request GenerationRequest) (RequestSpec, error) {
+		request.Capability = CapabilityAudio
+		return adapter.BuildCreate(context.Background(), RequestContext{Request: request})
+	}
+	options := func(values map[string]any) map[string]any {
+		return map[string]any{"specialtyOptions": values, "audioFormat": "wav"}
+	}
+	video := []MediaReference{{URL: "https://cdn.example/v.mp4", Kind: "video"}}
+	audio := []MediaReference{{URL: "https://cdn.example/a.mp3", Kind: "audio"}}
+
+	create, err := build(GenerationRequest{Model: "seed-audio-1.5 OR", Videos: video, Extra: options(map[string]any{"audioMode": "video_translation_dubbing", "targetLanguage": "ms"})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := manifestTestBody(t, create)
+	if body["mode"] != "video_translation_dubbing" || body["format"] != "mp3" || fmt.Sprint(body["target_languages"]) != "[ms]" {
+		t.Fatalf("body = %#v", body)
+	}
+	assertTack2aiAudioList(t, body, "videos", "https://cdn.example/v.mp4")
+	for _, absent := range []string{"prompt", "audios", "audio_labels", "images"} {
+		if _, ok := body[absent]; ok {
+			t.Fatalf("body = %#v, 不应发送 %s", body, absent)
+		}
+	}
+
+	create, err = build(GenerationRequest{Model: "seed-audio-1.5 OR", Prompt: "拆成对白和音乐", Audios: audio, Extra: options(map[string]any{"audioMode": "audio_separation"})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body = manifestTestBody(t, create)
+	if body["mode"] != "audio_separation" || body["audio_labels"] != nil || body["videos"] != nil || body["target_languages"] != nil {
+		t.Fatalf("body = %#v", body)
+	}
+	assertTack2aiAudioList(t, body, "audios", "https://cdn.example/a.mp3")
+
+	for name, request := range map[string]GenerationRequest{
+		"1.0 不支持翻译": {Model: "seed-audio-1.0 OR", Videos: video, Extra: options(map[string]any{"audioMode": "video_translation_dubbing", "targetLanguage": "ms"})},
+		"缺目标语言":     {Model: "seed-audio-1.5 OR", Videos: video, Extra: options(map[string]any{"audioMode": "video_translation_dubbing"})},
+		"翻译缺视频":     {Model: "seed-audio-1.5 OR", Extra: options(map[string]any{"audioMode": "video_translation_dubbing", "targetLanguage": "ms"})},
+		"分离缺音频":     {Model: "seed-audio-1.5 OR", Prompt: "拆", Extra: options(map[string]any{"audioMode": "audio_separation"})},
+		"1.5 不收参考图": {Model: "seed-audio-1.5 OR", Prompt: "你好", Images: []MediaReference{{URL: "https://cdn.example/f.png", Kind: "image"}}},
+		"文字配音不收视频":  {Model: "seed-audio-1.5 OR", Prompt: "你好", Videos: video},
+		"视频配音必须有台词": {Model: "seed-audio-1.5 OR", Videos: video, Extra: options(map[string]any{"audioMode": "video_dubbing"})},
+	} {
+		if _, err := build(request); err == nil {
+			t.Errorf("%s：应当拒绝", name)
+		}
+	}
+}
