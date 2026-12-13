@@ -442,9 +442,15 @@ func registerWorkflowTools(server *mcp.Server, svc *service.Service) {
 			if err != nil {
 				return toolError(err)
 			}
-			result := &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "Workflow: " + res.Workflow + ".\nLoad detailed files with get_workflow_bundle_file.\n\n---\n" + res.Content}}}
-			result.StructuredContent = map[string]any{"workflow": res.Workflow, "available_paths": res.AvailablePaths}
-			return result, nil
+			// 不回 StructuredContent：有的客户端（Claude Code）有它就不读正文，等于没拿到说明书。
+			paths := make([]string, 0, len(res.AvailablePaths))
+			for _, path := range res.AvailablePaths {
+				if !strings.HasSuffix(path, ".mp3") {
+					paths = append(paths, path)
+				}
+			}
+			text := "Workflow: " + res.Workflow + ".\nLoad detailed files with get_workflow_bundle_file.\n\n---\n" + res.Content + "\n\n---\nFiles in this workflow:\n" + strings.Join(paths, "\n")
+			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text}}}, nil
 		})
 
 	server.AddTool(&mcp.Tool{Name: "get_workflow_bundle_file", Title: "Read a workflow file", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
