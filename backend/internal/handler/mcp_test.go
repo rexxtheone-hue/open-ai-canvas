@@ -139,6 +139,16 @@ func TestMCPOAuthFlowListsToolsAndRotatesRefreshTokens(t *testing.T) {
 	if body := list.Body.String(); !strings.Contains(body, `"name":"list_presenters"`) || !strings.Contains(body, `"name":"save_presenter"`) {
 		t.Fatal("presenter tools must be listed")
 	}
+	choice := mcpCall(router, tokens.AccessToken, `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"choice_widget","arguments":{"questions":[{"question":"清晰度","options":[{"label":"720p","price":"6,300 积分","recommended":true},{"label":"1080p","price":"15,100 积分"}]}],"submit_label":"确认，开始制作"}}}`)
+	if body := choice.Body.String(); choice.Code != http.StatusOK || !strings.Contains(body, `"mode":"choice"`) || !strings.Contains(body, "1080p") {
+		t.Fatalf("choice_widget status=%d body=%s", choice.Code, body)
+	}
+	if bad := mcpCall(router, tokens.AccessToken, `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"choice_widget","arguments":{"questions":[{"question":"清晰度","options":[{"label":"720p"}]}],"submit_label":"开始"}}}`); !strings.Contains(bad.Body.String(), `"isError":true`) {
+		t.Fatalf("a question with one option must be rejected: %s", bad.Body.String())
+	}
+	if panel := mcpCall(router, tokens.AccessToken, `{"jsonrpc":"2.0","id":6,"method":"resources/read","params":{"uri":"`+mcpChoiceWidgetURI+`"}}`); !strings.Contains(panel.Body.String(), "ui/notifications/tool-result") {
+		t.Fatalf("choice panel body=%.400s", panel.Body.String())
+	}
 	presenters := mcpCall(router, tokens.AccessToken, `{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"list_presenters","arguments":{}}}`)
 	if presenters.Code != http.StatusOK || !strings.Contains(presenters.Body.String(), `"presenters":[]`) {
 		t.Fatalf("list_presenters status=%d body=%s", presenters.Code, presenters.Body.String())

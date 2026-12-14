@@ -413,6 +413,7 @@ func newMCPServer(svc *service.Service) *mcp.Server {
 		})
 	registerWorkflowTools(server, svc)
 	registerUploadWidget(server)
+	registerChoiceWidget(server)
 	return server
 }
 
