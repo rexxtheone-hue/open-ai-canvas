@@ -80,7 +80,7 @@ const EDIT_TASK_CHIPS = [
 function settingsSummary(kind: StudioKind, state: ReturnType<typeof useStudioTool>["state"], config: ReturnType<typeof useStudioTool>["config"]) {
     if (kind === "image") return [state.image.ratio, state.image.imageResolution !== "auto" ? state.image.imageResolution : "", state.image.quality !== "auto" ? state.image.quality : ""].filter(Boolean).join(" | ") || "默认";
     if (kind === "video") return `${state.video.ratio} | ${state.video.videoQuality.replace(/p$/i, "")}p | ${studioVideoSeconds(state, config)}s`;
-    return [(state.audio.format || "mp3").toUpperCase(), audioSpeedLabel(normalizeAudioSpeedValue(state.audio.speed))].join(" · ");
+    return [normalizeAudioFormatForConfig(config, state.audio.format || "mp3").toUpperCase(), audioSpeedLabel(normalizeAudioSpeedValue(state.audio.speed))].join(" · ");
 }
 
 function slotPickerKinds(slot: StudioSlot): StudioPickerKind[] {
@@ -790,7 +790,7 @@ export default function StudioToolPage({ toolId }: { toolId: string }) {
                                 ) : null}
                                 <button type="button" className={`studio-row-button${outputOpen ? " is-open" : ""}`} aria-label="输出设置" aria-expanded={outputOpen} onClick={() => setOutputOpen((open) => !open)}>
                                     <SlidersHorizontal aria-hidden />
-                                    <span><small>输出</small><b>{settingsSummary(kind, state, config)}</b></span>
+                                    <span><small>输出</small><b>{settingsSummary(kind, state, kind === "audio" ? generationConfig : config)}</b></span>
                                     <ChevronRight aria-hidden />
                                 </button>
                                 </div>

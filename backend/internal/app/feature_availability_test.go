@@ -213,3 +213,29 @@ func newFeatureAvailabilityTestService(t *testing.T) (*Service, *gorm.DB) {
 	}
 	return New(repository.New(db), t.TempDir()), db
 }
+
+func TestSpecialAudioModesAreAdminOnly(t *testing.T) {
+	svc, db := newFeatureAvailabilityTestService(t)
+	if err := db.AutoMigrate(&model.User{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, user := range []model.User{{ID: "audio-admin", Email: "audio-admin@example.com", Username: "audio-admin", Role: model.UserRoleAdmin}, {ID: "audio-user", Email: "audio-user@example.com", Username: "audio-user", Role: model.UserRoleUser}} {
+		if err := db.Save(&user).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	input := func(mode string) map[string]any {
+		return map[string]any{"metadata": map[string]any{"specialtyOptions": map[string]any{"audioMode": mode}}}
+	}
+	if err := svc.requireAudioModeAccess("audio-user", input("video_translation_dubbing")); err == nil {
+		t.Fatal("普通用户不能用翻译配音")
+	}
+	for _, mode := range []string{"", "audio_generation"} {
+		if err := svc.requireAudioModeAccess("audio-user", input(mode)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := svc.requireAudioModeAccess("audio-admin", input("audio_separation")); err != nil {
+		t.Fatal(err)
+	}
+}

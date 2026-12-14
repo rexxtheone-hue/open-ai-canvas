@@ -2,6 +2,7 @@ package protocol
 
 import (
 	"context"
+	"strings"
 	"testing"
 )
 
@@ -220,5 +221,43 @@ func TestTack2aiImageMidjourney(t *testing.T) {
 	}
 	if _, err := build("1:1", 21); err == nil {
 		t.Fatal("midjourney-v9 参考图最多 20 张")
+	}
+}
+
+func TestTack2aiImageMidjourneyV82(t *testing.T) {
+	adapter := officialPackageAdapter(t, "tack2ai-video.yingce-plugin", "tack2ai-image")
+	build := func(ratio, prompt string, refs int) (RequestSpec, error) {
+		images := make([]MediaReference, refs)
+		for i := range images {
+			images[i] = MediaReference{URL: "https://cdn.example/r.png", Order: i + 1}
+		}
+		return adapter.BuildCreate(context.Background(), RequestContext{Request: GenerationRequest{
+			Capability: CapabilityImage, Model: "midjourney-v8.2", Prompt: prompt, AspectRatio: ratio, Images: images,
+		}})
+	}
+	create, err := build("21:9", "p", 0)
+	if err != nil || create.Path != "/v1/images/generations" {
+		t.Fatalf("create = %#v err = %v", create, err)
+	}
+	body := manifestTestBody(t, create)
+	if body["model"] != "midjourney-v8.2" || body["aspect_ratio"] != "21:9" || body["n"] != float64(1) {
+		t.Fatalf("body = %#v", body)
+	}
+	for _, absent := range []string{"size", "response_format", "thinking_level", "image"} {
+		if _, ok := body[absent]; ok {
+			t.Fatalf("不应发送 %s：%#v", absent, body)
+		}
+	}
+	if create, err = build("2:3", "p", 1); err != nil || create.Path != "/v1/images/edits" {
+		t.Fatalf("edits = %#v err = %v", create, err)
+	}
+	if _, err := build("4:5", "p", 0); err == nil {
+		t.Fatal("midjourney-v8.2 不支持 4:5")
+	}
+	if _, err := build("1:1", "p", 2); err == nil {
+		t.Fatal("midjourney-v8.2 参考图最多 1 张")
+	}
+	if _, err := build("1:1", strings.Repeat("字", 1025), 0); err == nil {
+		t.Fatal("midjourney-v8.2 提示词最多 1024 字")
 	}
 }

@@ -75,9 +75,9 @@
   "apiVersion": "yingce.plugin/v2",
   "id": "tack2ai-video",
   "name": "tack2ai 视频、图片与语音（TD 协议）",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "author": "Rexx",
-  "description": "源点动力 tack2ai 网关的 TD 公共视频协议插件（POST /v1/videos + X-TD-Contract: td.video.v1，异步轮询，结果从 /v1/videos/{id}/content 下载），适配 seedance-2.5 OR-s、seedance-2.5 stable 等 Seedance 2.5 模型；另含 TD 图片协议（POST /v1/images/generations 或 /v1/images/edits + X-TD-Contract: td.image.v1，同步返回），适配 doubao-seedream-5-5、doubao-seedream-5-0-pro、nano-banana-3、seedream-5.5、seedream-5-pro、banana-2.1、midjourney-v9；另含 TD 语音协议（POST /v1/audio/tasks + X-TD-Contract: td.audio.v1，异步任务，轮询 /v1/tasks/{id}，从 /v1/tasks/{id}/artifacts 取音频），适配 seed-audio-1.0 OR（参考音频最多 3 段或参考图 1 张，不收音色 ID）。",
+  "description": "源点动力 tack2ai 网关的 TD 公共视频协议插件（POST /v1/videos + X-TD-Contract: td.video.v1，异步轮询，结果从 /v1/videos/{id}/content 下载），适配 seedance-2.5 OR-s、seedance-2.5 stable 等 Seedance 2.5 模型；另含 TD 图片协议（POST /v1/images/generations 或 /v1/images/edits + X-TD-Contract: td.image.v1，同步返回），适配 doubao-seedream-5-5、doubao-seedream-5-0-pro、nano-banana-3、seedream-5.5、seedream-5-pro、banana-2.1、midjourney-v8.2、midjourney-v9；另含 TD 语音协议（POST /v1/audio/tasks + X-TD-Contract: td.audio.v1，异步任务，轮询 /v1/tasks/{id}，从 /v1/tasks/{id}/artifacts 取音频），适配 seed-audio-1.0 OR（参考音频最多 3 段或参考图 1 张，不收音色 ID）。",
   "permissions": [
     "generation.run",
     "media.read"
@@ -1207,21 +1207,21 @@
             "type": "string",
             "required": true,
             "mapping": "model",
-            "description": "tack2ai 图片模型 ID：doubao-seedream-5-5、doubao-seedream-5-0-pro、nano-banana-3、seedream-5.5、seedream-5-pro、banana-2.1、midjourney-v9。"
+            "description": "tack2ai 图片模型 ID：doubao-seedream-5-5、doubao-seedream-5-0-pro、nano-banana-3、seedream-5.5、seedream-5-pro、banana-2.1、midjourney-v8.2、midjourney-v9。"
           },
           {
             "name": "prompt",
             "type": "string",
             "required": true,
             "mapping": "prompt",
-            "description": "图片提示词。seedream-5.5 最多 4000 字，其余最多 30000 字。"
+            "description": "图片提示词。midjourney-v8.2 最多 1024 字，seedream-5.5 最多 4000 字，其余最多 30000 字。"
           },
           {
             "name": "images",
             "type": "media[]",
             "required": false,
             "mapping": "image",
-            "description": "参考图（公网网址），有参考图时走 /v1/images/edits。seedream-5.5 最多 8 张；seedream-5-pro、doubao-seedream-5-5、doubao-seedream-5-0-pro 10 张；banana-2.1、nano-banana-3 14 张。 midjourney-v9 20 张。"
+            "description": "参考图（公网网址），有参考图时走 /v1/images/edits。seedream-5.5 最多 8 张；seedream-5-pro、doubao-seedream-5-5、doubao-seedream-5-0-pro 10 张；banana-2.1、nano-banana-3 14 张。 midjourney-v8.2 1 张，midjourney-v9 20 张。"
           },
           {
             "name": "aspectRatio",
@@ -1235,7 +1235,7 @@
             "type": "string",
             "required": false,
             "mapping": "size",
-            "description": "1k / 2k / 4k / 8k（4k 仅 banana 系列，8k 仅 nano-banana-3）；nano-banana-3 用小写，其余转大写发送。 midjourney-v9 没有分辨率参数，不发送。"
+            "description": "1k / 2k / 4k / 8k（4k 仅 banana 系列，8k 仅 nano-banana-3）；nano-banana-3 用小写，其余转大写发送。 midjourney-v8.2、midjourney-v9 没有分辨率参数，不发送。"
           },
           {
             "name": "providerOptions",
@@ -1279,6 +1279,37 @@
                     {
                       "$switch": {
                         "cases": [
+                          {
+                            "when": {
+                              "$in": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$ref": "request.model"
+                                        },
+                                        ""
+                                      ]
+                                    }
+                                  }
+                                },
+                                [
+                                  "midjourney-v8.2"
+                                ]
+                              ]
+                            },
+                            "then": [
+                              "16:9",
+                              "1:1",
+                              "21:9",
+                              "2:3",
+                              "3:2",
+                              "3:4",
+                              "4:3",
+                              "9:16"
+                            ]
+                          },
                           {
                             "when": {
                               "$in": [
@@ -1556,6 +1587,28 @@
                               }
                             },
                             [
+                              "midjourney-v8.2"
+                            ]
+                          ]
+                        },
+                        "then": 1
+                      },
+                      {
+                        "when": {
+                          "$in": [
+                            {
+                              "$lower": {
+                                "$trim": {
+                                  "$coalesce": [
+                                    {
+                                      "$ref": "request.model"
+                                    },
+                                    ""
+                                  ]
+                                }
+                              }
+                            },
+                            [
                               "midjourney-v9"
                             ]
                           ]
@@ -1615,7 +1668,7 @@
                 }
               ]
             },
-            "message": "参考图数量超过该模型上限（midjourney-v9 20 张，seedream-5.5 8 张，seedream-5-pro、doubao-seedream-5-5、doubao-seedream-5-0-pro 10 张，banana-2.1、nano-banana-3 14 张）"
+            "message": "参考图数量超过该模型上限（midjourney-v8.2 1 张，midjourney-v9 20 张，seedream-5.5 8 张，seedream-5-pro、doubao-seedream-5-5、doubao-seedream-5-0-pro 10 张，banana-2.1、nano-banana-3 14 张）"
           },
           {
             "assert": {
@@ -1655,6 +1708,45 @@
               ]
             },
             "message": "seedream-5.5 提示词最多 4000 字"
+          },
+          {
+            "assert": {
+              "$or": [
+                {
+                  "$ne": [
+                    {
+                      "$lower": {
+                        "$trim": {
+                          "$coalesce": [
+                            {
+                              "$ref": "request.model"
+                            },
+                            ""
+                          ]
+                        }
+                      }
+                    },
+                    "midjourney-v8.2"
+                  ]
+                },
+                {
+                  "$lte": [
+                    {
+                      "$len": {
+                        "$coalesce": [
+                          {
+                            "$ref": "request.prompt"
+                          },
+                          ""
+                        ]
+                      }
+                    },
+                    1024
+                  ]
+                }
+              ]
+            },
+            "message": "midjourney-v8.2 提示词最多 1024 字"
           }
         ],
         "create": {
@@ -1726,7 +1818,7 @@
               "$omitEmpty": {
                 "$if": {
                   "condition": {
-                    "$eq": [
+                    "$in": [
                       {
                         "$lower": {
                           "$trim": {
@@ -1739,7 +1831,10 @@
                           }
                         }
                       },
-                      "midjourney-v9"
+                      [
+                        "midjourney-v8.2",
+                        "midjourney-v9"
+                      ]
                     ]
                   },
                   "then": null,
@@ -1883,6 +1978,7 @@
                           },
                           [
                             "nano-banana-3",
+                            "midjourney-v8.2",
                             "midjourney-v9"
                           ]
                         ]
@@ -2651,7 +2747,46 @@
             },
             "prompt": {
               "$omitEmpty": {
-                "$ref": "request.prompt"
+                "$if": {
+                  "condition": {
+                    "$and": [
+                      {
+                        "$eq": [
+                          {
+                            "$ref": "request.model"
+                          },
+                          "seed-audio-1.5 OR"
+                        ]
+                      },
+                      {
+                        "$eq": [
+                          {
+                            "$coalesce": [
+                              {
+                                "$omitEmpty": {
+                                  "$ref": "request.extra.specialtyOptions.audioMode"
+                                }
+                              },
+                              "audio_generation"
+                            ]
+                          },
+                          "audio_generation"
+                        ]
+                      }
+                    ]
+                  },
+                  "then": {
+                    "$concat": [
+                      "只要干净的人声，不要背景音乐，不要配乐，不要音效，不要环境声。按下面的内容生成语音：\n",
+                      {
+                        "$ref": "request.prompt"
+                      }
+                    ]
+                  },
+                  "else": {
+                    "$ref": "request.prompt"
+                  }
+                }
               }
             },
             "mode": {

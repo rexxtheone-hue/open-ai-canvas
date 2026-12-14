@@ -3266,6 +3266,7 @@
   "指定 shotId 时必须同时提供 sceneId": "When shotId is specified, sceneId must also be provided",
   "指定的模型不存在": "The specified model does not exist",
   "指定的模型已停用": "The specified model has been disabled",
+  "这个语音功能暂未开放": "This audio feature is not available yet",
   "指定的模型未配置当前规格的有效价格": "The specified model has no valid price configured for the current spec",
   "指定的模型未配置请求协议": "The specified model has no request protocol configured",
   "指定的模型能力配置无效，请联系管理员": "The specified model's capability configuration is invalid; please contact the administrator",

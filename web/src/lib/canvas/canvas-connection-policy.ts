@@ -52,7 +52,7 @@ export function canvasConnectionError(config: AiConfig, nodes: CanvasNodeData[],
     if (mode === "text" && input.audioCount > 0) return "文本生成节点不能连接参考音频";
     if (mode === "audio") {
         const model = routedAudioModel(config, target, input);
-        if (isDoubaoAudioModel(config, model)) return doubaoAudioInputError(input);
+        if (isDoubaoAudioModel(config, model)) return doubaoAudioInputError(input, model);
         if (input.imageCount > 0 || input.videoCount > 0) return "音频生成节点不能连接参考图片或参考视频";
         if (input.characterCount > 1) return "角色配音一次只能连接一个角色卡";
         const maxAudios = audioReferenceCapacity(config, model);

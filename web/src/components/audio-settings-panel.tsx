@@ -2,6 +2,7 @@ import { useId } from "react";
 import { Input, InputNumber, Radio } from "antd";
 import { Select } from "@/components/ui/base/select";
 import { ImageSettingsTheme } from "@/components/image-settings-panel";
+import { isSeedAudio15Model } from "@/lib/model-selection";
 import { audioFormatOptionsForConfig, audioSpeedLabel, audioVoiceOptionsForConfig, isDoubaoAudioConfig, isVoicelessSeedAudioConfig, normalizeAudioFormatForConfig, normalizeAudioSpeedValue, normalizeAudioVoiceForConfig } from "@/lib/audio-generation";
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import type { AiConfig } from "@/stores/use-config-store";
@@ -30,7 +31,7 @@ export function AudioSettingsPanel({ config, onConfigChange, theme, showTitle = 
                     </legend>
                     {voiceless ? (
                         <p className="text-xs leading-5" style={{ color: theme.node.muted }}>
-                            不用选音色：放参考音频复刻音色，或放 1 张角色照片按长相配音色（二选一）；都不放时，按文案里对声音的描述生成。
+                            {isSeedAudio15Model(config.model || config.audioModel) ? "不用选音色：放参考音频复刻音色（每段 2–30 秒）；不放时，按文案里对声音的描述生成。" : "不用选音色：放参考音频复刻音色，或放 1 张角色照片按长相配音色（二选一）；都不放时，按文案里对声音的描述生成。"}
                         </p>
                     ) : streaming ? (
                         <>

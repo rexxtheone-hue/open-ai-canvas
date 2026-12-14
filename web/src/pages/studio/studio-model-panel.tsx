@@ -4,7 +4,7 @@ import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
 import { isDoubaoAudioConfig } from "@/lib/audio-generation";
 
 import { ModelIcon } from "@/components/model-picker";
-import { compatibleModelInGroup, groupModelsByDisplayName, modelCompatibilityError, type ModelRequirements } from "@/lib/model-selection";
+import { compatibleModelInGroup, groupModelsByDisplayName, modelCompatibilityError, seedAudioReferenceLimits, type ModelRequirements } from "@/lib/model-selection";
 import { modelDisplayName, modelOptionName, resolveModelChannel, selectableModelsByCapability, type AiConfig } from "@/stores/use-config-store";
 import type { StudioKind } from "@/services/api/studio";
 import { studioModelChips } from "./studio-model-chips";
@@ -33,12 +33,12 @@ function studioModelDescription(config: AiConfig, model: string) {
 function studioModelReferences(config: AiConfig, model: string, kind: StudioKind) {
     const profile = modelCapabilityConfigFor(config, model);
     const doubaoAudio = kind === "audio" && isDoubaoAudioConfig({ ...config, model, audioModel: model });
-    const references = kind === "video" ? profile.video?.references : kind === "image" ? profile.image?.references : doubaoAudio ? { maxImages: 1, maxAudios: 3 } : undefined;
+    const references = kind === "video" ? profile.video?.references : kind === "image" ? profile.image?.references : doubaoAudio ? seedAudioReferenceLimits(model) : undefined;
     if (!references) return [];
     const items = [
         { key: "image", label: "参考图片", count: references.maxImages, Icon: ImagePlus },
-        { key: "video", label: "参考视频", count: "maxVideos" in references ? references.maxVideos : 0, Icon: Film },
-        { key: "audio", label: "参考音频", count: "maxAudios" in references ? references.maxAudios : 0, Icon: AudioLines },
+        { key: "video", label: "参考视频", count: "maxVideos" in references ? Number(references.maxVideos) : 0, Icon: Film },
+        { key: "audio", label: "参考音频", count: "maxAudios" in references ? Number(references.maxAudios) : 0, Icon: AudioLines },
     ];
     return items.filter((item) => typeof item.count === "number" && item.count > 0);
 }

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { seedAudioReferenceLimits } from "../src/lib/model-selection";
 import { doubaoAudioVoiceOptions, isDoubaoAudioConfig, normalizeAudioVoiceForConfig, normalizeAudioVoiceValue } from "../src/lib/audio-generation";
 
 const config = (protocol: string) =>
@@ -38,5 +39,12 @@ describe("audio voice protocol handling", () => {
         const doubao = { ...config("doubao-streaming-tts"), model: "seed-audio-1.0", audioModel: "seed-audio-1.0" } as any;
         expect(normalizeAudioVoiceForConfig(doubao, "zh_male_custom_official_speaker")).toBe("zh_male_custom_official_speaker");
         expect(normalizeAudioVoiceForConfig(doubao, "zh_female_shuangkuaisisi_moon_bigtts")).toBe("");
+    });
+});
+
+describe("SeedAudio 1.5 参考素材", () => {
+    test("1.5 最多 6 段音频、不收图片；1.0 不变", () => {
+        expect(seedAudioReferenceLimits("CHANNEL_000014::seed-audio-1.5-or")).toEqual({ maxImages: 0, maxAudios: 6 });
+        expect(seedAudioReferenceLimits("CHANNEL_000014::seed-audio-1.0-or")).toEqual({ maxImages: 1, maxAudios: 3 });
     });
 });

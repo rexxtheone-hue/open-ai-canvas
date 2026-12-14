@@ -42,7 +42,16 @@ export type ModelReferenceLimits = {
  * 或 1 张参考图片，两者不能同时使用。
  */
 export function audioReferenceCapacity(config: AiConfig, model: string) {
-    return SEED_AUDIO_PROTOCOLS.has(audioProtocol(config, model) || "") ? 3 : 0;
+    return SEED_AUDIO_PROTOCOLS.has(audioProtocol(config, model) || "") ? seedAudioReferenceLimits(model).maxAudios : 0;
+}
+
+/** SeedAudio 1.5 最多 6 段参考音频、不收参考图；1.0 是 3 段音频或 1 张图片。 */
+export function seedAudioReferenceLimits(model: string): { maxImages: number; maxAudios: number } {
+    return isSeedAudio15Model(model) ? { maxImages: 0, maxAudios: 6 } : { maxImages: 1, maxAudios: 3 };
+}
+
+export function isSeedAudio15Model(model: string) {
+    return modelOptionName(model).toLowerCase().startsWith("seed-audio-1.5");
 }
 
 /** 豆包语音官方接口、Cloudwise 和 tack2ai 转发的 SeedAudio 1.0 是同一套参考素材合同（3 段音频或 1 张图片）。 */
@@ -77,11 +86,13 @@ export function audioModelForConnectionInput(config: AiConfig, input: ModelInput
     return candidates.find((model) => !modelCompatibilityError(config, model, requirements)) || preferred;
 }
 
-export function doubaoAudioInputError(input: ModelInputSummary) {
+export function doubaoAudioInputError(input: ModelInputSummary, model = "") {
+    const limits = seedAudioReferenceLimits(model);
     if (input.videoCount > 0) return "音频生成不能连接参考视频";
+    if (input.imageCount > 0 && !limits.maxImages) return "当前音频模型不支持参考图片";
     if (input.imageCount > 0 && input.audioCount > 0) return "参考图片和参考音频不能同时连接";
     if (input.imageCount > 1) return "最多连接 1 张参考图片";
-    if (input.audioCount > 3) return "最多连接 3 段参考音频";
+    if (input.audioCount > limits.maxAudios) return `最多连接 ${limits.maxAudios} 段参考音频`;
     return "";
 }
 
@@ -177,7 +188,7 @@ export function modelCompatibilityError(config: AiConfig, model: string, require
         return "";
     }
 
-    if (isDoubaoAudioModel(config, model)) return doubaoAudioInputError(input);
+    if (isDoubaoAudioModel(config, model)) return doubaoAudioInputError(input, model);
     if (input.imageCount > 0 || input.videoCount > 0) return "音频模型不能连接参考图片或参考视频";
     if (input.characterCount > 1) return "角色配音一次只能引用一个角色卡";
     const maxAudios = audioReferenceCapacity(config, model);

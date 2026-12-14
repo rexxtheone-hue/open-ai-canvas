@@ -3,7 +3,7 @@ import { creationVideoConfig } from "@/pages/create/creation-generation-config";
 import { audioGenerationPrompt, isDoubaoAudioConfig } from "@/lib/audio-generation";
 import { imageParameterAccepts, imageParameterRequest } from "@/lib/image-parameters";
 import { modelCapabilityConfigFor, normalizeImageValue, videoDurationAllowed, type VideoCapabilityConfig } from "@/lib/model-capabilities";
-import { detectVideoMode, groupModelsByDisplayName, inferVideoOperation, modelGroupReferenceLimits, modelPromptLengthError, resolveCompatibleModel, resolveModelVideoBooleanOptions, type ModelReferenceLimits, type ModelRequirements } from "@/lib/model-selection";
+import { detectVideoMode, groupModelsByDisplayName, inferVideoOperation, modelGroupReferenceLimits, modelPromptLengthError, resolveCompatibleModel, resolveModelVideoBooleanOptions, seedAudioReferenceLimits, type ModelReferenceLimits, type ModelRequirements } from "@/lib/model-selection";
 import { applyVideoModeImageRoles, isSpecialtyVideoOperation, pickVideoModeMaterials, videoModeInputError, videoModeOperation, videoModeUsedInput, type VideoMode } from "@/lib/video-modes";
 import { modelOptionName, resolveModelRequestConfig, selectableModelsByCapability, type AiConfig } from "@/stores/use-config-store";
 import type { StudioKind } from "@/services/api/studio";
@@ -131,7 +131,7 @@ export function studioModelSupportsSpecialty(config: AiConfig, model: string, sp
     if (specialty.unsupported) return false;
     if (specialty.kind === "audio") {
         // 配音专项（声音克隆）靠参考音频复刻音色：豆包流式语音最多 3 段，IndexTTS 用第一段。
-        const maxAudios = isDoubaoAudioConfig({ ...config, model, audioModel: model }) ? 3 : protocol === VOICE_CLONE_PROTOCOL ? 1 : 0;
+        const maxAudios = isDoubaoAudioConfig({ ...config, model, audioModel: model }) ? seedAudioReferenceLimits(model).maxAudios : protocol === VOICE_CLONE_PROTOCOL ? 1 : 0;
         return maxAudios >= (specialty.minAudios || 0);
     }
     const profile = modelCapabilityConfigFor(config, model);
@@ -316,8 +316,10 @@ export function studioReferenceLimits(config: AiConfig, state: StudioToolState, 
         const limits: ModelReferenceLimits | undefined = modelGroupReferenceLimits(config, state.model || resolvedModel, "video");
         return { maxImages: limits?.maxImages || 0, maxVideos: limits?.maxVideos || 0, maxAudios: limits?.maxAudios || 0 };
     }
-    // 豆包流式语音支持最多 3 段参考音频或 1 张参考图，两者不能混用；其他语音模型不接受参考素材。
-    return isDoubaoAudioConfig({ ...config, model: resolvedModel, audioModel: resolvedModel }) ? { maxImages: 1, maxVideos: 0, maxAudios: 3, exclusiveImageAudio: true } : { maxImages: 0, maxVideos: 0, maxAudios: 0 };
+    // SeedAudio 1.0 支持最多 3 段参考音频或 1 张参考图，两者不能混用；1.5 只收参考音频；其他语音模型不接受参考素材。
+    if (!isDoubaoAudioConfig({ ...config, model: resolvedModel, audioModel: resolvedModel })) return { maxImages: 0, maxVideos: 0, maxAudios: 0 };
+    const limits = seedAudioReferenceLimits(resolvedModel);
+    return { ...limits, maxVideos: 0, exclusiveImageAudio: limits.maxImages > 0 };
 }
 
 export type StudioAttachmentAdmission = { accepted: CreationAttachment[]; rejected: CreationAttachment[]; reason?: string };

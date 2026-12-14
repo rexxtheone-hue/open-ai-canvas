@@ -19,6 +19,7 @@
 - `doubao-seedream-5-5`（官方）：1K/2K，10 种比例（另含 1:2、2:1），最多 10 张参考图，提示词 ≤30000 字，返回 url。
 - `doubao-seedream-5-0-pro`（官方）：1K/2K，8 种比例，最多 10 张参考图，返回 url。
 - `nano-banana-3`：1k/2k/4k/8k（小写发送），16 种比例（含 auto），最多 14 张参考图，参考图只收 HTTPS 网址；可能返回异步任务，按 Seedream 同样的 /v1/tasks 轮询。
+- `midjourney-v8.2`：8 种比例（16:9 / 1:1 / 21:9 / 2:3 / 3:2 / 3:4 / 4:3 / 9:16），没有分辨率参数，每次请求 n=1，参考图最多 1 张，提示词 ≤1024 字。
 - `midjourney-v9`：5 种比例（16:9 / 1:1 / 3:4 / 4:3 / 9:16），没有分辨率参数，每次请求 n=1，参考图最多 20 张。
 
 完整接口见 [docs/interface.md](docs/interface.md)。
@@ -29,7 +30,7 @@
 - `seed-audio-1.0 OR`：文案只填顶层 `prompt`（不发 `input`），最多 3000 字，`mode` 固定 `audio_generation`；按字数计费（每 800 字一档）。
 - 不收音色 ID。音色来自参考素材：顶层 `audios` 放最多 3 段参考音频网址（每段 1.8–60 秒，合计 ≤180 秒，`audio_labels` 依次为 Audio1–Audio3，文案里用 @Audio1–@Audio3 引用），或顶层 `images` 放 1 张角色参考图（按长相配音色），两者不能混用；都不放时按文案描述生成。
 - `format` 默认 mp3（可选 mp3 / ogg_opus / pcm / wav），`speech_rate` 只在不是 1 倍时发送。
-- `seed-audio-1.5 OR`：功能由 `specialtyOptions.audioMode` 决定，默认 `audio_generation`（最多 10000 字、6 段参考音频，不收参考图）。
+- `seed-audio-1.5 OR`：功能由 `specialtyOptions.audioMode` 决定，默认 `audio_generation`（最多 10000 字、6 段参考音频，不收参考图）。 文字配音会自己垫音乐，插件自动在文案前加一句「只要干净的人声，不要背景音乐…」。
   - `audio_separation`：1 段音频，`prompt` 写怎么拆，返回多个音轨。
   - `video_dubbing`：1 条视频，`prompt` 写带时间的台词，例如 `[0.0s:4.0s] 旁白：欢迎`。
   - `video_translation_dubbing`：1 条视频，`specialtyOptions.targetLanguage` 选一种目标语言（每个任务只发一种，按分钟和语言数计费）。

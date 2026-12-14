@@ -1,6 +1,6 @@
 import { doubaoAudioVoiceOptions, doubaoDefaultAudioVoice, isRetiredDoubaoVoice } from "@/lib/doubao-audio-voices";
 import { elevenLabsAudioVoiceOptions, elevenLabsDefaultAudioVoice } from "@/lib/elevenlabs-audio-voices";
-import { SEED_AUDIO_PROTOCOLS, VOICELESS_SEED_AUDIO_PROTOCOLS } from "@/lib/model-selection";
+import { isSeedAudio15Model, SEED_AUDIO_PROTOCOLS, VOICELESS_SEED_AUDIO_PROTOCOLS } from "@/lib/model-selection";
 import { resolveModelRequestConfig } from "@/stores/use-config-store";
 import type { AiConfig } from "@/stores/use-config-store";
 
@@ -109,6 +109,8 @@ export function audioVoiceOptionsForConfig(config: AiConfig) {
 }
 
 export function audioFormatOptionsForConfig(config: AiConfig) {
+    // SeedAudio 1.5 只出 MP3。
+    if (isDoubaoAudioConfig(config) && isSeedAudio15Model(config.model || config.audioModel)) return doubaoAudioFormatOptions.slice(0, 1);
     return isDoubaoAudioConfig(config) ? doubaoAudioFormatOptions : openAIAudioFormatOptions;
 }
 

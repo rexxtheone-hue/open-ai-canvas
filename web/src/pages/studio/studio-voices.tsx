@@ -5,6 +5,7 @@ import { ArrowLeft, AudioLines, Check, Mic, Pause, Pencil, Play, Plus, Search, S
 
 import { AppModal } from "@/components/ui/product/app-modal/app-modal";
 import { ELEVENLABS_MY_VOICE_PREFIX, audioVoiceOptionsForConfig, isDoubaoAudioConfig, isElevenLabsAudioConfig, normalizeAudioVoiceForConfig } from "@/lib/audio-generation";
+import { isSeedAudio15Model } from "@/lib/model-selection";
 import type { CreationAttachment } from "@/pages/create/creation-assets";
 import { resolveResourceUrl, resourceIdFromStorageKey } from "@/services/api/resources";
 import { listStudioWorks } from "@/services/api/studio";
@@ -31,8 +32,10 @@ export function studioVoiceAttachment(voice: StudioVoice): CreationAttachment {
 }
 
 /** 能用参考音频复刻音色的配音模型（目前是豆包流式语音）。 */
-export function studioCloneVoiceModel(config: AiConfig) {
-    return selectableModelsByCapability(config, "audio").find((model) => isDoubaoAudioConfig({ ...config, model, audioModel: model })) || "";
+export function studioCloneVoiceModel(config: AiConfig, current = "") {
+    const models = selectableModelsByCapability(config, "audio").filter((model) => isDoubaoAudioConfig({ ...config, model, audioModel: model }));
+    // 已经选了 SeedAudio 就不换；没选时默认 1.0。
+    return models.find((model) => model === current) || models.find((model) => !isSeedAudio15Model(model)) || models[0] || "";
 }
 
 /** ElevenLabs 文字转语音模型：付费保留的「我的声音」用它念文案。 */
@@ -322,7 +325,7 @@ export function StudioVoiceLibraryModal({ open, onClose, config, onPick, model =
         enabled: open && usedOnly && tab === "system",
     });
     const systemVoices = useMemo(() => studioSystemVoices(config, model), [config, model]);
-    const cloneModel = studioCloneVoiceModel(config);
+    const cloneModel = studioCloneVoiceModel(config, model);
     const elevenLabsModel = studioElevenLabsVoiceModel(config);
     const keepMicrocredits = voicesQuery.data?.elevenLabsKeepMicrocredits;
     const keepCredits = keepMicrocredits === undefined ? "" : (keepMicrocredits / 1_000_000).toLocaleString("en-US", { maximumFractionDigits: 2 });

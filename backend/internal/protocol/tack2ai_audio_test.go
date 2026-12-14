@@ -127,12 +127,20 @@ func TestTack2aiSeedAudio15Modes(t *testing.T) {
 		}
 	}
 
+	create, err = build(GenerationRequest{Model: "seed-audio-1.5 OR", Prompt: "@Audio1 你好", Audios: audio})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if prompt := fmt.Sprint(manifestTestBody(t, create)["prompt"]); !strings.HasPrefix(prompt, "只要干净的人声，不要背景音乐") || !strings.HasSuffix(prompt, "\n@Audio1 你好") {
+		t.Fatalf("文字配音要自动加不要配乐：%q", prompt)
+	}
+
 	create, err = build(GenerationRequest{Model: "seed-audio-1.5 OR", Prompt: "拆成对白和音乐", Audios: audio, Extra: options(map[string]any{"audioMode": "audio_separation"})})
 	if err != nil {
 		t.Fatal(err)
 	}
 	body = manifestTestBody(t, create)
-	if body["mode"] != "audio_separation" || body["audio_labels"] != nil || body["videos"] != nil || body["target_languages"] != nil {
+	if body["prompt"] != "拆成对白和音乐" || body["mode"] != "audio_separation" || body["audio_labels"] != nil || body["videos"] != nil || body["target_languages"] != nil {
 		t.Fatalf("body = %#v", body)
 	}
 	assertTack2aiAudioList(t, body, "audios", "https://cdn.example/a.mp3")

@@ -86,6 +86,9 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 		if err := s.requireAdminOnlyModelAccess(userID, normalizedInput); err != nil {
 			return nil, err
 		}
+		if err := s.requireAudioModeAccess(userID, normalizedInput); err != nil {
+			return nil, err
+		}
 		routed, normalizedInput, err = s.resolveTaskModelSelection(normalizedInput, logicalModelID, taskType, req.Operation, frontendEnabled)
 		if err != nil {
 			return nil, err
@@ -467,6 +470,22 @@ func (s *Service) requireAdminOnlyModelAccess(userID string, input map[string]an
 	user, err := s.repo.User(userID)
 	if err != nil || user.Role != model.UserRoleAdmin {
 		return InvalidModelSelection("指定的模型已停用")
+	}
+	return nil
+}
+
+// requireAudioModeAccess 挡住非管理员直接传 SeedAudio 1.5 的配音、翻译、人声分离功能：
+// 这些按原片分钟计成本，语音模型按成品秒数收费会亏，要等专门的工具和计价上线才开放。
+func (s *Service) requireAudioModeAccess(userID string, input map[string]any) error {
+	metadata, _ := input["metadata"].(map[string]any)
+	options, _ := metadata["specialtyOptions"].(map[string]any)
+	mode := strings.TrimSpace(stringValue(options["audioMode"]))
+	if mode == "" || mode == "audio_generation" {
+		return nil
+	}
+	user, err := s.repo.User(userID)
+	if err != nil || user.Role != model.UserRoleAdmin {
+		return InvalidModelSelection("这个语音功能暂未开放")
 	}
 	return nil
 }
