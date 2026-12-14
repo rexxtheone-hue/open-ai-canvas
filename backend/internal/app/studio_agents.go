@@ -205,7 +205,7 @@ func (s *Service) SaveStudioCharacter(userID, id string, input StudioCharacterIn
 		if existing == nil {
 			return StudioCharacterView{}, NotFound("角色不存在")
 		}
-		item.ID, item.CreatedAt = existing.ID, existing.CreatedAt
+		item.ID, item.CreatedAt, item.VoiceID = existing.ID, existing.CreatedAt, existing.VoiceID
 	}
 	item.UpdatedAt = now
 	if err := s.repo.SaveStudioCharacter(&item); err != nil {

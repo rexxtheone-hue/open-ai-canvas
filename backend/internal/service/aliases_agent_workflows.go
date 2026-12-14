@@ -3,11 +3,12 @@ package service
 import "yingce/backend/internal/app"
 
 type (
-	SandboxExecInput  = app.SandboxExecInput
-	MediaUploadTicket = app.MediaUploadTicket
-	WorkflowJob       = app.WorkflowJob
-	DramaQuoteInput   = app.DramaQuoteInput
-	WorkflowBatchItem = app.WorkflowBatchItem
+	SandboxExecInput   = app.SandboxExecInput
+	MediaUploadTicket  = app.MediaUploadTicket
+	WorkflowJob        = app.WorkflowJob
+	SavePresenterInput = app.SavePresenterInput
+	DramaQuoteInput    = app.DramaQuoteInput
+	WorkflowBatchItem  = app.WorkflowBatchItem
 )
 
 type ShortDramaProjectInput = app.ShortDramaProjectInput

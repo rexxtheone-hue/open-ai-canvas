@@ -136,6 +136,13 @@ func TestMCPOAuthFlowListsToolsAndRotatesRefreshTokens(t *testing.T) {
 	if body := list.Body.String(); !strings.Contains(body, `"openai/outputTemplate":"`+mcpWidgetURI+`"`) || !strings.Contains(body, `"resourceUri":"`+mcpWidgetURI+`"`) {
 		t.Fatalf("generation tools must link the result card: %s", body)
 	}
+	if body := list.Body.String(); !strings.Contains(body, `"name":"list_presenters"`) || !strings.Contains(body, `"name":"save_presenter"`) {
+		t.Fatal("presenter tools must be listed")
+	}
+	presenters := mcpCall(router, tokens.AccessToken, `{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"list_presenters","arguments":{}}}`)
+	if presenters.Code != http.StatusOK || !strings.Contains(presenters.Body.String(), `"presenters":[]`) {
+		t.Fatalf("list_presenters status=%d body=%s", presenters.Code, presenters.Body.String())
+	}
 	widget := mcpCall(router, tokens.AccessToken, `{"jsonrpc":"2.0","id":9,"method":"resources/read","params":{"uri":"`+mcpWidgetURI+`"}}`)
 	if body := widget.Body.String(); widget.Code != http.StatusOK || !strings.Contains(body, `"mimeType":"text/html;profile=mcp-app"`) || !strings.Contains(body, "resourceDomains") || !strings.Contains(body, "ui/notifications/tool-result") {
 		t.Fatalf("resources/read status=%d body=%.400s", widget.Code, body)

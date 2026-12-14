@@ -352,6 +352,55 @@ func registerWorkflowTools(server *mcp.Server, svc *service.Service) {
 			return toolJSON(out, ""), nil
 		})
 
+	server.AddTool(&mcp.Tool{Name: "list_presenters", Title: "List saved presenters", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
+		Description: "List the people saved in the user's character library for talking videos, newest first: each with its photos and, when one was saved, its voice. Call it before asking the user to upload a photo or a voice recording. media_id and sample_media_id go straight into generation references, no new upload; url and sample_url are temporary download links for the sandbox. A preview of each first photo is returned (up to 8).",
+		InputSchema: rawSchema(`{"type":"object","properties":{}}`)},
+		func(ctx context.Context, _ *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			user, err := mcpUser(ctx)
+			if err != nil {
+				return nil, err
+			}
+			presenters, err := svc.Presenters(user)
+			if err != nil {
+				return toolError(err)
+			}
+			summary := fmt.Sprintf("%d saved presenters.", len(presenters))
+			if len(presenters) == 0 {
+				summary = "No saved presenters yet."
+			}
+			result := toolJSON(map[string]any{"presenters": presenters}, summary)
+			previews := 0
+			for _, presenter := range presenters {
+				if len(presenter.Images) == 0 || previews >= 8 {
+					continue
+				}
+				if data, mimeType, err := svc.OpenAPIImagePreview(user.ID, presenter.Images[0].MediaID); err == nil && len(data) > 0 {
+					result.Content = append(result.Content, &mcp.TextContent{Text: "Photo of " + presenter.Name + " (" + presenter.ID + "):"}, &mcp.ImageContent{Data: data, MIMEType: mimeType})
+					previews++
+				}
+			}
+			return result, nil
+		})
+
+	server.AddTool(&mcp.Tool{Name: "save_presenter", Title: "Save presenter",
+		Description: "Save a person (photos and/or voice recording) to the user's own library so they never have to upload them again. Free. A face and a voice are personal: call it only after the user said yes to saving them in this chat, and never for someone in a video they only want to imitate. Without presenter_id it creates a new presenter; with presenter_id it updates that one, and everything left out stays as it was. The user can delete presenters and voices in OmniMuse Studio.",
+		InputSchema: rawSchema(`{"type":"object","properties":{"presenter_id":{"type":"string","description":"From list_presenters, to update a saved presenter."},"name":{"type":"string","maxLength":40,"description":"The name the user chose. Required for a new presenter."},"image_media_ids":{"type":"array","minItems":1,"maxItems":8,"items":{"type":"string"},"description":"Confirmed media_ids of clear photos of the person. On an update they replace the saved photos."},"voice_media_id":{"type":"string","description":"Confirmed media_id of the person's voice recording: one clear voice, 5 to 15 seconds."},"voice_id":{"type":"string","description":"Instead of voice_media_id: one of the user's own voices (voice_type element) from list_voices."}}}`)},
+		func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			user, err := mcpUser(ctx)
+			if err != nil {
+				return nil, err
+			}
+			var in service.SavePresenterInput
+			if err := json.Unmarshal(req.Params.Arguments, &in); err != nil {
+				return toolError(err)
+			}
+			presenter, err := svc.SavePresenter(user, in)
+			if err != nil {
+				return toolError(err)
+			}
+			return toolJSON(presenter, "Saved. Next time list_presenters returns this person; no upload needed."), nil
+		})
+
 	server.AddTool(&mcp.Tool{Name: "jobs_wait", Title: "Wait for jobs",
 		Description: "Long-poll 1-12 generation jobs together. Waits up to timeout_seconds (default 15, max 15) for every job to reach a terminal state, then returns indexed statuses and result URLs. A failed job carries error: the reason in words to tell the user. When all_terminal is false, wait poll_after_seconds before calling again.",
 		InputSchema: rawSchema(`{"type":"object","properties":{"jobs":` + fmt.Sprintf(jobsSchema, 12) + `,"timeout_seconds":{"type":"integer","minimum":0,"maximum":15,"default":15,"description":"Long-poll budget. Use 0 for an immediate snapshot."}},"required":["jobs"]}`)},

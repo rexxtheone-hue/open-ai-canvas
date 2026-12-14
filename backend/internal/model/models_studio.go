@@ -147,8 +147,10 @@ type StudioCharacter struct {
 	Description string    `json:"description" gorm:"type:text"`
 	ImagesJSON  string    `json:"-" gorm:"type:text"`
 	VoiceName   string    `json:"voiceName" gorm:"size:120"`
-	CreatedAt   time.Time `json:"createdAt"`
-	UpdatedAt   time.Time `json:"updatedAt"`
+	// VoiceID 是配给这个人物的「我的声音」（StudioVoice.ID），空的表示没有配。
+	VoiceID   string    `json:"voiceId" gorm:"size:36;not null;default:''"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
 }
 
 // StudioChatSession 是对话模式或导演模式的一段会话；导演会话关联一个故事。
