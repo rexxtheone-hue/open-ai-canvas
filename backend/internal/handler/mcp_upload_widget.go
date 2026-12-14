@@ -12,7 +12,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const mcpUploadWidgetURI = "ui://omnimuse/media-upload-v1.html"
+const mcpUploadWidgetURI = "ui://omnimuse/media-upload-v2.html"
 
 func registerUploadWidget(server *mcp.Server) {
 	server.AddResource(&mcp.Resource{URI: mcpUploadWidgetURI, Name: "omnimuse-media-upload", Title: "Upload media", MIMEType: mcpWidgetMIME},
@@ -37,15 +37,16 @@ func registerUploadWidget(server *mcp.Server) {
 			"openai/toolInvocation/invoked":  "Upload ready",
 		},
 		Annotations: &mcp.ToolAnnotations{OpenWorldHint: ptrBool(true)},
-		Description: "Fallback local-media intake for OmniMuse in Apps UI-capable clients. When the user refers to an attached/local photo, image, video, or audio with no confirmed media_id, first upload it yourself if your code environment can read the file (e.g. /mnt/user-data/uploads): media_upload, curl PUT, media_confirm. Call this widget as the only tool in the turn only when the file is unreadable there or the PUT fails. Do not ask the user to attach the file in Claude chat; remote MCP tools cannot read chat attachments. This widget is the upload surface: the user re-selects one or more files in the browser, the browser uploads them directly to OmniMuse storage, the widget confirms them, then sends the confirmed media_id/media_ids back to the chat for the next generation or analysis tool call. Use type auto with multiple enabled when one request needs mixed media, such as reference images plus a driving video. The widget accepts media only.",
-		InputSchema: rawSchema(`{"type":"object","properties":{"type":{"type":"string","enum":["auto","image","video","audio"],"description":"Expected media type. Use auto when the user has not specified image, video, or audio."},"label":{"type":"string","description":"Optional short label shown in the widget header."},"multiple":{"type":"boolean","description":"Allow selecting multiple files. Defaults to true for image/auto and false for video/audio."},"min_files":{"type":"integer","minimum":1,"maximum":20,"description":"Minimum confirmed uploads before Continue is enabled."},"max_files":{"type":"integer","minimum":1,"maximum":20,"description":"Maximum files accepted by the widget."}}}`)},
+		Description: "Fallback local-media intake for OmniMuse in Apps UI-capable clients. When the user refers to an attached/local photo, image, video, or audio with no confirmed media_id, first upload it yourself if your code environment can read the file (e.g. /mnt/user-data/uploads): media_upload, curl PUT, media_confirm. Call this widget as the only tool in the turn when the file is unreadable there, the PUT fails, or a workflow asks for the upload panel first. Do not ask the user to attach the file in Claude chat; remote MCP tools cannot read chat attachments. This widget is the upload surface: the user re-selects one or more files in the browser, the browser uploads them directly to OmniMuse storage, the widget confirms them, then sends the confirmed media_id/media_ids back to the chat for the next generation or analysis tool call. Use type auto with multiple enabled when one request needs mixed media, such as reference images plus a driving video. The widget accepts media only. Pass skip_label when uploading is optional: a second button with that text tells the chat there is nothing to upload.",
+		InputSchema: rawSchema(`{"type":"object","properties":{"type":{"type":"string","enum":["auto","image","video","audio"],"description":"Expected media type. Use auto when the user has not specified image, video, or audio."},"label":{"type":"string","description":"Optional short label shown in the widget header."},"multiple":{"type":"boolean","description":"Allow selecting multiple files. Defaults to true for image/auto and false for video/audio."},"min_files":{"type":"integer","minimum":1,"maximum":20,"description":"Minimum confirmed uploads before Continue is enabled."},"max_files":{"type":"integer","minimum":1,"maximum":20,"description":"Maximum files accepted by the widget."},"skip_label":{"type":"string","maxLength":60,"description":"When uploading is optional: the text of a skip button, in the user's language."}}}`)},
 		func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			var in struct {
-				Type     string `json:"type"`
-				Label    string `json:"label"`
-				Multiple *bool  `json:"multiple"`
-				MinFiles int    `json:"min_files"`
-				MaxFiles int    `json:"max_files"`
+				Type      string `json:"type"`
+				Label     string `json:"label"`
+				Multiple  *bool  `json:"multiple"`
+				MinFiles  int    `json:"min_files"`
+				MaxFiles  int    `json:"max_files"`
+				SkipLabel string `json:"skip_label"`
 			}
 			_ = json.Unmarshal(req.Params.Arguments, &in)
 			switch in.Type {
@@ -65,11 +66,11 @@ func registerUploadWidget(server *mcp.Server) {
 			}
 			studio := strings.TrimRight(mcpBaseURL(ctx), "/") + "/studio"
 			out := map[string]any{
-				"mode": "media_upload", "type": in.Type, "label": in.Label, "multiple": multiple, "min_files": in.MinFiles, "max_files": in.MaxFiles,
+				"mode": "media_upload", "type": in.Type, "label": in.Label, "multiple": multiple, "min_files": in.MinFiles, "max_files": in.MaxFiles, "skip_label": strings.TrimSpace(in.SkipLabel),
 				"resource_uri": mcpUploadWidgetURI,
 				"fallback":     map[string]any{"message": "If no upload panel is shown, ask the user to upload the files in OmniMuse Studio (" + studio + ") and tell you their file names, then find them with list_assets and use the returned asset ids as media values."},
 			}
-			return toolJSON(out, "The upload panel is shown to the user. Wait for the message with the confirmed media_ids; call no other tool in this turn."), nil
+			return toolJSON(out, "The upload panel is shown to the user. Wait for the message with the confirmed media_ids (or that the user skipped); call no other tool in this turn."), nil
 		})
 }
 
@@ -99,6 +100,7 @@ const mcpUploadWidgetHTML = `<!doctype html>
   li .st.ok { color: var(--ok); } li .st.bad { color: var(--bad); }
   .actions { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
   button { height: 34px; padding: 0 16px; border-radius: 8px; border: 0; background: var(--accent); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+  button.skip { background: transparent; color: var(--fg); border: 1px solid var(--line); }
   button:disabled { opacity: .45; cursor: default; }
   .note { color: var(--muted); font-size: 13px; }
   input[type=file] { display: none; }
@@ -108,13 +110,13 @@ const mcpUploadWidgetHTML = `<!doctype html>
 <div class="head"><span class="brand">OmniMuse</span><span class="label" id="label">Upload media</span></div>
 <label class="drop" id="drop"><strong id="pick">Choose files or drop them here</strong><span class="hint" id="accept">Images, videos or audio</span><input type="file" id="file"></label>
 <ul id="list"></ul>
-<div class="actions"><button id="go" disabled>Continue</button><span class="note" id="note"></span></div>
+<div class="actions"><button id="go" disabled>Continue</button><button id="skip" class="skip" type="button" hidden></button><span class="note" id="note"></span></div>
 <script>
 (function () {
   var opts = { type: "auto", multiple: true, min_files: 1, max_files: 20 };
   var items = [], sent = false, nextId = 1, pending = {};
   var $ = function (id) { return document.getElementById(id); };
-  var input = $("file"), list = $("list"), go = $("go"), note = $("note"), drop = $("drop");
+  var input = $("file"), list = $("list"), go = $("go"), note = $("note"), skip = $("skip"), drop = $("drop");
   var accept = { image: "image/*", video: "video/*", audio: "audio/*", auto: "image/*,video/*,audio/*" };
   var hints = { image: "Images", video: "A video", audio: "An audio file", auto: "Images, videos or audio" };
   function post(msg) { try { window.parent.postMessage(msg, "*"); } catch (e) {} }
@@ -133,6 +135,7 @@ const mcpUploadWidgetHTML = `<!doctype html>
   function applyOptions(data) {
     if (!data || data.mode !== "media_upload") return;
     opts = data;
+    if (data.skip_label) skip.textContent = data.skip_label;
     if (data.label) $("label").textContent = data.label;
     input.accept = accept[data.type] || accept.auto;
     input.multiple = !!data.multiple;
@@ -159,6 +162,7 @@ const mcpUploadWidgetHTML = `<!doctype html>
     var done = items.filter(function (it) { return it.state === "done"; }).length;
     var busy = items.some(function (it) { return it.state === "uploading"; });
     go.disabled = sent || busy || done < (opts.min_files || 1);
+    skip.hidden = !opts.skip_label || items.length > 0; skip.disabled = sent;
     note.textContent = sent ? "Sent to the chat." : busy ? "Uploading…" : done ? done + " uploaded" : "";
     notifySize();
   }
@@ -192,10 +196,14 @@ const mcpUploadWidgetHTML = `<!doctype html>
     var done = items.filter(function (it) { return it.state === "done"; });
     var lines = done.map(function (it) { return "- " + it.file.name + " (" + it.ticket.type + "): media_id " + it.ticket.media_id; });
     var text = "I uploaded " + done.length + " file" + (done.length > 1 ? "s" : "") + " with the OmniMuse upload panel. Confirmed media_ids:\n" + lines.join("\n") + "\nContinue with these.";
+    send(text, "Could not send. Tell the chat these media_ids: " + done.map(function (it) { return it.ticket.media_id; }).join(", "));
+  });
+  skip.addEventListener("click", function () { send("I have no files to upload (" + opts.skip_label + "). Continue without them.", "Could not send. Reply in the chat that you have no files."); });
+  function send(text, failed) {
     sent = true; refresh();
     if (window.openai && window.openai.sendFollowUpMessage) { window.openai.sendFollowUpMessage({ prompt: text }); return; }
-    request("ui/message", { role: "user", content: [{ type: "text", text: text }] }).catch(function () { sent = false; note.textContent = "Could not send. Tell the chat these media_ids: " + done.map(function (it) { return it.ticket.media_id; }).join(", "); });
-  });
+    request("ui/message", { role: "user", content: [{ type: "text", text: text }] }).catch(function () { sent = false; refresh(); note.textContent = failed; });
+  }
   window.addEventListener("message", function (event) {
     if (event.source !== window.parent) return;
     var m = event.data;

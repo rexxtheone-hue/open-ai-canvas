@@ -399,7 +399,7 @@ func newMCPServer(svc *service.Service) *mcp.Server {
 			return mcpText(page.Generations, fmt.Sprintf("%d recent generations. Use get_generation for output URLs.", len(page.Generations))), nil, nil
 		})
 
-	mcp.AddTool(server, &mcp.Tool{Name: "cancel_generation", Title: "Cancel generation", Description: "Cancel a generation that is still queued or running."},
+	mcp.AddTool(server, &mcp.Tool{Name: "cancel_generation", Title: "Cancel generation", Description: "Cancel a generation that is still waiting in the queue; its credits are refunded. Once it has been submitted to the provider it cannot be cancelled: this returns an error, the job finishes and is charged, and the result stays in the user's library. When the user pauses or stops, check every job with get_generation or list_generations first and tell them which ones were already submitted."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in mcpGenerationInput) (*mcp.CallToolResult, any, error) {
 			user, err := mcpUser(ctx)
 			if err != nil {

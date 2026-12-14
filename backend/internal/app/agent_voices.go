@@ -11,6 +11,9 @@ type WorkflowVoice struct {
 	Language   string `json:"language,omitempty"`
 	Scene      string `json:"scene,omitempty"`
 	PreviewURL string `json:"preview_url,omitempty"`
+	// SampleMediaID 是本人声音的原录音：直接放进影片的 audio_references，不用先念一段样本。
+	SampleMediaID string  `json:"sample_media_id,omitempty"`
+	SampleSeconds float64 `json:"sample_seconds,omitempty"`
 	// Model 是这个声音能用的模型（空的是 seed_audio，只有本人声音）；elevenlabs_tts 的声音只能给 ElevenLabs 文字转语音用。
 	Model string `json:"model,omitempty"`
 	// ElevenLabs 为 true 的本人声音已经保留，seed_audio 和 elevenlabs_tts 都能用。
@@ -25,7 +28,7 @@ func (s *Service) WorkflowVoices(userID string) ([]WorkflowVoice, error) {
 	}
 	voices := make([]WorkflowVoice, 0, len(own)+len(elevenLabsVoices))
 	for _, voice := range own {
-		voices = append(voices, WorkflowVoice{ID: voice.ID, Type: "element", Name: voice.Name, Gender: nil, Scene: "我的声音", ElevenLabs: voice.ElevenLabs})
+		voices = append(voices, WorkflowVoice{ID: voice.ID, Type: "element", Name: voice.Name, Gender: nil, Scene: "我的声音", SampleMediaID: voice.ResourceID, SampleSeconds: float64(voice.DurationMs) / 1000, ElevenLabs: voice.ElevenLabs})
 	}
 	voices = append(voices, elevenLabsVoices...)
 	return voices, nil
