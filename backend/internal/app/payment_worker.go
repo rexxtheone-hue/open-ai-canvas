@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"yingce/backend/internal/payment"
+	"yingce/backend/internal/repository"
 )
 
 func (s *Service) startPaymentWorker(ctx context.Context) {
@@ -114,7 +115,7 @@ func (s *Service) queryPendingPaymentOrders(ctx context.Context) {
 		err := s.queryPaymentOrder(operationContext, &orders[index])
 		cancel()
 		if err != nil {
-			log.Printf("payment order compensation query failed: order=%s error_type=%T", orders[index].ID, err)
+			log.Printf("payment order compensation query failed: order=%s error=%s", orders[index].ID, safePaymentError(err))
 		}
 	}
 }
@@ -152,6 +153,12 @@ func safePaymentError(err error) string {
 	var providerErr *payment.ProviderError
 	if errors.As(err, &providerErr) && providerErr.Code != "" {
 		return truncateRunes(providerErr.Code, 1000)
+	}
+	// 本站自己的订单错误不含密钥，直接记原文，后台才看得出为什么卡住。
+	for _, known := range []error{repository.ErrPaymentOrderStateConflict, repository.ErrPaymentEvidenceMismatch, repository.ErrPaymentTradeNoConflict, repository.ErrPaymentCreditOverflow} {
+		if errors.Is(err, known) {
+			return known.Error()
+		}
 	}
 	return truncateRunes(fmt.Sprintf("%T", err), 1000)
 }

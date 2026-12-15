@@ -600,11 +600,18 @@ func (s *Service) paymentRuntimeForOrder(order *model.PaymentOrder) (payment.Pro
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	if config.ProviderID != order.ProviderID || config.PluginID != order.PluginID || (config.PluginVersion != "" && order.PluginVersion != "" && config.PluginVersion != order.PluginVersion) || config.Version != order.ProviderConfigVersion {
+	if !paymentConfigMatchesOrder(config, order) {
 		return nil, nil, nil, repository.ErrPaymentOrderStateConflict
 	}
 	values, err := s.decryptPaymentConfig(config)
 	return provider, config, values, err
+}
+
+// paymentConfigMatchesOrder 判断订单还能不能用这份渠道配置查单、关单、收通知。
+// 不比插件版本：配置记的是保存当时的插件版本，内置插件升级后配置不会重存，比版本会让升级后的所有订单都查不了单、收不到账。
+// 有未完成订单时插件本来就不能升级（payment_plugin_lifecycle）。
+func paymentConfigMatchesOrder(config *model.PaymentProviderConfig, order *model.PaymentOrder) bool {
+	return config.ProviderID == order.ProviderID && config.PluginID == order.PluginID && config.Version == order.ProviderConfigVersion
 }
 
 func paymentOrderView(order model.PaymentOrder) PaymentOrderView {
