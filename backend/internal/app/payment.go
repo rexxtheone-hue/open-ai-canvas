@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/mail"
 	"net/url"
 	"strconv"
 	"strings"
@@ -241,6 +242,7 @@ func (s *Service) CreatePaymentOrder(ctx context.Context, actor *model.User, req
 	checkout, err := provider.CreateOrder(ctx, values, payment.CreateRequest{
 		MerchantOrderNo: order.MerchantOrderNo, Description: checkoutName, Detail: checkoutDetail, AmountFen: order.AmountFen,
 		Currency: order.Currency, ExpiresAt: order.ExpiresAt, Interval: subscriptionInterval(order.ProviderID, order.PlanMonths),
+		CustomerEmail: paymentCustomerEmail(actor),
 		NotifyURL: baseURL + "/api/payments/notify/" + url.PathEscape(order.ProviderID) + "/" + url.PathEscape(config.ID),
 		ReturnURL: baseURL + "/api/payments/return/" + url.PathEscape(order.ProviderID) + "?orderId=" + url.QueryEscape(order.ID),
 	})
@@ -286,6 +288,15 @@ func (s *Service) PaymentCheckout(actor *model.User, id string) (string, error) 
 	return order.CheckoutValue, nil
 }
 
+// paymentCustomerEmail 是付款人的注册邮箱；用手机号注册、没有邮箱时为空。
+func paymentCustomerEmail(user *model.User) string {
+	email := strings.TrimSpace(user.Email)
+	if _, err := mail.ParseAddress(email); err != nil || strings.ContainsAny(email, " <>") {
+		return ""
+	}
+	return email
+}
+
 // RefreshPaymentCheckout reuses the original merchant order number and order
 // snapshot. It always queries the provider before rebuilding a checkout so an
 // ambiguous create response cannot turn into a duplicate payment attempt.
@@ -324,7 +335,7 @@ func (s *Service) RefreshPaymentCheckout(ctx context.Context, actor *model.User,
 	baseURL := strings.TrimRight(values["publicBaseUrl"], "/")
 	checkout, err := provider.CreateOrder(ctx, values, payment.CreateRequest{
 		MerchantOrderNo: order.MerchantOrderNo, Description: order.ProductName, AmountFen: order.AmountFen,
-		Currency: order.Currency, ExpiresAt: order.ExpiresAt,
+		Currency: order.Currency, ExpiresAt: order.ExpiresAt, CustomerEmail: paymentCustomerEmail(actor),
 		NotifyURL: baseURL + "/api/payments/notify/" + url.PathEscape(order.ProviderID) + "/" + url.PathEscape(config.ID),
 		ReturnURL: baseURL + "/api/payments/return/" + url.PathEscape(order.ProviderID) + "?orderId=" + url.QueryEscape(order.ID),
 	})

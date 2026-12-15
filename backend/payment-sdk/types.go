@@ -45,6 +45,8 @@ type CreateRequest struct {
 	ReturnURL string
 	// Interval 非空时创建自动续费订阅（month 或 year），首期付款成功后按周期自动扣款。
 	Interval string `json:",omitempty"`
+	// CustomerEmail 是付款人的邮箱，可为空；渠道支持时用来预填收银台并发送付款收据。
+	CustomerEmail string `json:",omitempty"`
 }
 
 type Checkout struct {

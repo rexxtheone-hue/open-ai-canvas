@@ -70,7 +70,18 @@ func TestStripeCreateOrderBuildsCheckoutSession(t *testing.T) {
 			t.Fatalf("%s = %q, want %q", key, form.Get(key), value)
 		}
 	}
-	if idempotency != "create:m1" || auth != "Bearer sk_test_123" {
+	for _, key := range []string{"customer_email", "payment_intent_data[receipt_email]"} {
+		if form.Has(key) {
+			t.Fatalf("%s sent without an email", key)
+		}
+	}
+	if _, err := provider.CreateOrder(context.Background(), stripeTestConfig(), CreateRequest{MerchantOrderNo: "m4", AmountFen: 9900, Currency: "MYR", ExpiresAt: now.Add(time.Hour), ReturnURL: "https://x", CustomerEmail: "buyer@example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	if form.Get("customer_email") != "buyer@example.com" || form.Get("payment_intent_data[receipt_email]") != "buyer@example.com" {
+		t.Fatalf("receipt email not sent: %v", form)
+	}
+	if idempotency != "create:m4" || auth != "Bearer sk_test_123" {
 		t.Fatalf("headers idempotency=%q auth=%q", idempotency, auth)
 	}
 	if _, err := provider.CreateOrder(context.Background(), stripeTestConfig(), CreateRequest{MerchantOrderNo: "m2", AmountFen: 100, Currency: "CNY", ReturnURL: "https://x"}); err == nil {

@@ -33,3 +33,11 @@ func TestPaymentConfigStillMatchesAfterPluginUpgrade(t *testing.T) {
 		t.Fatalf("unknown errors must not be logged as text, got %q", got)
 	}
 }
+
+func TestPaymentCustomerEmailOnlyPassesRealAddresses(t *testing.T) {
+	for email, want := range map[string]string{"buyer@example.com": "buyer@example.com", " a@b.co ": "a@b.co", "": "", "not-an-email": "", "Name <x@y.com>": ""} {
+		if got := paymentCustomerEmail(&model.User{Email: email}); got != want {
+			t.Fatalf("%q: got %q, want %q", email, got, want)
+		}
+	}
+}

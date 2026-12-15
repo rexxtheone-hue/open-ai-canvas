@@ -262,6 +262,13 @@ func (p *StripeProvider) CreateOrder(ctx context.Context, config Config, request
 	for index, method := range methods {
 		form.Set(fmt.Sprintf("payment_method_types[%d]", index), method)
 	}
+	// 带上注册邮箱：收银台预填邮箱，正式环境付款成功后 Stripe 一定发收据（不受后台邮件设置影响）。
+	if email := strings.TrimSpace(request.CustomerEmail); email != "" {
+		form.Set("customer_email", email)
+		if interval == "" {
+			form.Set("payment_intent_data[receipt_email]", email)
+		}
+	}
 	form.Set("success_url", request.ReturnURL)
 	form.Set("cancel_url", request.ReturnURL)
 	form.Set("expires_at", strconv.FormatInt(expiresAt.Unix(), 10))
