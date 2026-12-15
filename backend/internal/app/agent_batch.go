@@ -153,7 +153,7 @@ type WorkflowJob struct {
 
 // workflowRequest 把一项 Higgsfield 格式的 params 变成本站的生成请求。
 func (s *Service) workflowRequest(ctx context.Context, user *model.User, kind string, params map[string]any) (OpenAPIGenerationRequest, []WorkflowRefRead, error) {
-	req := OpenAPIGenerationRequest{Client: "mcp", Count: 1}
+	req := OpenAPIGenerationRequest{Client: "mcp", Count: 1, RaiseShortDuration: true}
 	reads := []WorkflowRefRead{}
 	modelName, _ := params["model"].(string)
 	if strings.TrimSpace(modelName) == "" {

@@ -78,6 +78,8 @@ type OpenAPIGenerationRequest struct {
 	App string `json:"-"`
 	// Metadata 由服务端附加到任务（例如 MCP 短剧的 dramaAdsId）。
 	Metadata map[string]any `json:"-"`
+	// RaiseShortDuration：工作流手册里比模型最短时长还短的片段改成最短时长（按最短时长收费），不直接拒绝。
+	RaiseShortDuration bool `json:"-"`
 }
 
 type OpenAPIOutput struct {
@@ -448,6 +450,18 @@ func guessMediaKindFromURL(url string) string {
 	return ""
 }
 
+// openAPIRequestDuration 是请求的秒数：没给用默认值；工作流的片段比模型最短时长还短时改成最短时长。
+func openAPIRequestDuration(m *OpenAPIModel, req OpenAPIGenerationRequest) int {
+	duration := req.Duration
+	if duration == 0 {
+		duration = m.DefaultDuration
+	}
+	if req.RaiseShortDuration && m.MinDuration > 0 && duration > 0 && duration < m.MinDuration && len(m.Durations) == 0 {
+		duration = m.MinDuration
+	}
+	return duration
+}
+
 // openAPITaskRequest 把简化参数翻译成和 Studio 网页一致的任务请求。
 func (s *Service) openAPITaskRequest(ctx context.Context, userID string, req OpenAPIGenerationRequest) (CreateTaskRequest, *OpenAPIModel, error) {
 	m, err := s.openAPIModel(ctx, req.Model)
@@ -519,10 +533,7 @@ func (s *Service) openAPITaskRequest(ctx context.Context, userID string, req Ope
 		if resolution != "" {
 			config["vquality"] = strings.TrimSuffix(strings.ToLower(resolution), "p")
 		}
-		duration := req.Duration
-		if duration == 0 {
-			duration = m.DefaultDuration
-		}
+		duration := openAPIRequestDuration(m, req)
 		if duration > 0 {
 			if len(m.Durations) > 0 && !containsInt(m.Durations, duration) {
 				return CreateTaskRequest{}, nil, BadAuthRequest(fmt.Sprintf("%s 的时长只能选 %s 秒", m.Name, joinInts(m.Durations)))
