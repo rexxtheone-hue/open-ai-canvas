@@ -24,6 +24,12 @@
         border-radius: 999px;
     }
 
+    .ant-table-wrapper .ant-table-content,
+    .ant-table-wrapper .ant-table-body {
+        scrollbar-color: color-mix(in srgb, var(--foreground) 22%, transparent) transparent;
+        scrollbar-width: thin;
+    }
+
     .storyboard-scrollbar {
         overscroll-behavior: contain;
         scrollbar-color: rgba(148, 163, 184, 0.72) rgba(120, 113, 108, 0.14);

@@ -170,7 +170,7 @@ export default function AgenciesPage() {
 
     return (
         <AdminPageFrame
-            title="代理商"
+            title="Whitelabel"
             description="开设与停用代理商，查看网址、批发池与本月用量"
             actions={
                 <>

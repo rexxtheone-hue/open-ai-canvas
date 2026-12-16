@@ -69,7 +69,7 @@ export default function AgencyDiscountsPage() {
 
     return (
         <AdminPageFrame
-            title="代理商折扣"
+            title="Whitelabel 折扣"
             description="按模型设置代理商拿货折扣：折扣越高，代理商客户生成时批发池扣得越少"
             actions={
                 <Button icon={<RefreshCw className="size-4" />} loading={query.isFetching} onClick={() => void query.refetch()}>

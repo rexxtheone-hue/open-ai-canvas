@@ -126,8 +126,8 @@ const adminNavigation: Array<{ label: string; items: AdminNavigationItem[] }> = 
         label: "代理商",
         items: [
             { path: "/admin/agency-clients", label: "代理公司（马币）", description: "马币余额、每秒售价、渠道与月结单", icon: <Wallet className="size-4" /> },
-            { path: "/admin/agencies", label: "代理商", description: "开设、网址、批发池与月结", icon: <Building2 className="size-4" /> },
-            { path: "/admin/agency-discounts", label: "代理商折扣", description: "按模型设置拿货折扣", icon: <Percent className="size-4" /> },
+            { path: "/admin/agencies", label: "Whitelabel", description: "开设、网址、批发池与月结", icon: <Building2 className="size-4" /> },
+            { path: "/admin/agency-discounts", label: "Whitelabel 折扣", description: "按模型设置拿货折扣", icon: <Percent className="size-4" /> },
         ],
     },
     {
