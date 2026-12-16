@@ -180,3 +180,81 @@ func TestTack2aiVideoKling(t *testing.T) {
 		}
 	}
 }
+
+func TestTack2aiVideoWan3(t *testing.T) {
+	adapter := loadTack2aiVideoAdapter(t)
+	first := MediaReference{URL: "https://cdn.example/a.jpg", Role: "first_frame", Order: 1}
+	last := MediaReference{URL: "https://cdn.example/b.jpg", Role: "last_frame", Order: 2}
+	ref := MediaReference{URL: "https://cdn.example/r.jpg", Role: "reference_image"}
+	clip := MediaReference{URL: "https://cdn.example/m.mp4"}
+	voice := MediaReference{URL: "https://cdn.example/v.mp3"}
+	for _, modelKey := range []string{"wan3.0-video", "wan3.0-video-prime"} {
+		for name, tc := range map[string]struct {
+			request GenerationRequest
+			mode    string
+			types   []string
+		}{
+			"text":       {GenerationRequest{Duration: 2}, "text_to_video", nil},
+			"first":      {GenerationRequest{Duration: 30, Images: []MediaReference{first}}, "image_to_video", []string{"reference_image"}},
+			"first+last": {GenerationRequest{Duration: 5, Images: []MediaReference{first, last}}, "first_last_frame", []string{"first_frame", "last_frame"}},
+			"refs":       {GenerationRequest{Duration: 5, Images: []MediaReference{ref}, Videos: []MediaReference{clip}, Audios: []MediaReference{voice}}, "multi_ref", []string{"reference_image", "reference_video", "reference_audio"}},
+		} {
+			tc.request.Model, tc.request.Prompt, tc.request.Resolution, tc.request.GenerateAudio = modelKey, "p", "1080p", true
+			create, err := adapter.BuildCreate(context.Background(), RequestContext{Request: tc.request})
+			if err != nil {
+				t.Fatalf("%s %s: %v", modelKey, name, err)
+			}
+			body := create.Body.(map[string]any)
+			if body["mode"] != tc.mode || body["resolution"] != "1080P" || body["ratio"] != "adaptive" || body["duration"] != tc.request.Duration {
+				t.Fatalf("%s %s: body = %#v", modelKey, name, body)
+			}
+			parameters, hasParameters := body["parameters"].(map[string]any)
+			if modelKey == "wan3.0-video" && parameters["audio"] != true {
+				t.Fatalf("%s: 应发送 audio：%#v", name, body)
+			}
+			if _, exists := body["parameters"]; modelKey == "wan3.0-video-prime" && (hasParameters || exists) {
+				t.Fatalf("%s: Prime 不能带 parameters：%#v", name, body)
+			}
+			input, _ := body["input"].(map[string]any)
+			media, _ := input["media"].([]any)
+			if len(media) != len(tc.types) {
+				t.Fatalf("%s: media = %#v", name, media)
+			}
+			for i, kind := range tc.types {
+				if media[i].(map[string]any)["type"] != kind {
+					t.Fatalf("%s: media = %#v", name, media)
+				}
+			}
+		}
+		for name, request := range map[string]GenerationRequest{
+			"style transfer": {Operation: "style_transfer", Videos: []MediaReference{clip}},
+			"last only":      {Images: []MediaReference{last}},
+			"first+ref":      {Images: []MediaReference{first, ref}},
+			"frames+video":   {Images: []MediaReference{first, last}, Videos: []MediaReference{clip}},
+		} {
+			request.Model, request.Prompt, request.Duration, request.GenerateAudio = modelKey, "p", 5, true
+			if _, err := adapter.BuildCreate(context.Background(), RequestContext{Request: request}); err == nil {
+				t.Fatalf("%s 应拒绝 %s", modelKey, name)
+			}
+		}
+	}
+	create, err := adapter.BuildCreate(context.Background(), RequestContext{Request: GenerationRequest{Model: "wan3.0-video", Prompt: "p", Duration: 5, AspectRatio: "9:16"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := create.Body.(map[string]any)
+	if parameters, _ := body["parameters"].(map[string]any); parameters["audio"] != false || body["ratio"] != "9:16" {
+		t.Fatalf("关闭声音时要发送 audio=false：%#v", body)
+	}
+	if _, err := adapter.BuildCreate(context.Background(), RequestContext{Request: GenerationRequest{Model: "wan3.0-video-prime", Prompt: "p", Duration: 5}}); err == nil {
+		t.Fatal("Prime 关闭声音应拒绝")
+	}
+	create, err = adapter.BuildCreate(context.Background(), RequestContext{Request: GenerationRequest{Model: "seedance-2.5 OR-s", Prompt: "p", Duration: 5}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body = create.Body.(map[string]any)
+	if _, exists := body["parameters"]; exists || body["ratio"] != "16:9" || body["resolution"] != "720p" {
+		t.Fatalf("Seedance 请求不应改变：%#v", body)
+	}
+}

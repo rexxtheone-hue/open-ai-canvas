@@ -27,6 +27,14 @@
 - 素材上限：图片 ≤ 30、视频 ≤ 10、音频 ≤ 10；OR-s 总数 ≤ 30，stable 总数 ≤ 50。
 - `parameters` 不接受任何字段。
 
+Wan 3.0（`wan3.0-video`、`wan3.0-video-prime`）的差别：
+
+- `mode` 另有 `first_last_frame`（正好一张 `first_frame` 和一张 `last_frame`）。
+- `duration`：2–30 整数秒。`ratio` 默认 adaptive。`resolution` 必须大写：480P / 720P / 1080P。
+- 素材上限：图片 ≤ 10、视频 ≤ 5、音频 ≤ 5；参考视频、参考音频单段 1–15 秒，各累计 ≤ 15 秒。
+- `wan3.0-video` 收 `parameters`（audio / prompt_extend / seed / watermark），插件只发 audio；`wan3.0-video-prime` 不收 `parameters`，固定带声音。
+- 视频编辑类操作、首帧与其他素材混用、Prime 关闭声音，插件会拒绝，由渠道路由交给备用线路。
+
 响应：`{"id": "...", "object": "video", "model": "...", "status": "queued", "progress": 0, "created_at": 1732780800, "error": {...}}`
 
 ## 查询任务
@@ -75,9 +83,9 @@
   "apiVersion": "yingce.plugin/v2",
   "id": "tack2ai-video",
   "name": "tack2ai 视频、图片与语音（TD 协议）",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "author": "Rexx",
-  "description": "源点动力 tack2ai 网关的 TD 公共视频协议插件（POST /v1/videos + X-TD-Contract: td.video.v1，异步轮询，结果从 /v1/videos/{id}/content 下载），适配 seedance-2.5 OR-s、seedance-2.5 stable 等 Seedance 2.5 模型；另含 TD 图片协议（POST /v1/images/generations 或 /v1/images/edits + X-TD-Contract: td.image.v1，同步返回），适配 doubao-seedream-5-5、doubao-seedream-5-0-pro、nano-banana-3、seedream-5.5、seedream-5-pro、banana-2.1、midjourney-v8.2、midjourney-v9；另含 TD 语音协议（POST /v1/audio/tasks + X-TD-Contract: td.audio.v1，异步任务，轮询 /v1/tasks/{id}，从 /v1/tasks/{id}/artifacts 取音频），适配 seed-audio-1.0 OR（参考音频最多 3 段或参考图 1 张，不收音色 ID）。",
+  "description": "源点动力 tack2ai 网关的 TD 公共视频协议插件（POST /v1/videos + X-TD-Contract: td.video.v1，异步轮询，结果从 /v1/videos/{id}/content 下载），适配 seedance-2.5 OR-s、seedance-2.5 stable 等 Seedance 2.5 模型，以及 kling-4.0、kling-4.0-flash、wan3.0-video、wan3.0-video-prime；另含 TD 图片协议（POST /v1/images/generations 或 /v1/images/edits + X-TD-Contract: td.image.v1，同步返回），适配 doubao-seedream-5-5、doubao-seedream-5-0-pro、nano-banana-3、seedream-5.5、seedream-5-pro、banana-2.1、midjourney-v8.2、midjourney-v9；另含 TD 语音协议（POST /v1/audio/tasks + X-TD-Contract: td.audio.v1，异步任务，轮询 /v1/tasks/{id}，从 /v1/tasks/{id}/artifacts 取音频），适配 seed-audio-1.0 OR（参考音频最多 3 段或参考图 1 张，不收音色 ID）。",
   "permissions": [
     "generation.run",
     "media.read"
@@ -134,7 +142,9 @@
                     },
                     [
                       "kling-4.0",
-                      "kling-4.0-flash"
+                      "kling-4.0-flash",
+                      "wan3.0-video",
+                      "wan3.0-video-prime"
                     ]
                   ]
                 },
@@ -190,7 +200,9 @@
                       },
                       [
                         "kling-4.0",
-                        "kling-4.0-flash"
+                        "kling-4.0-flash",
+                        "wan3.0-video",
+                        "wan3.0-video-prime"
                       ]
                     ]
                   }
@@ -241,7 +253,9 @@
                         },
                         [
                           "kling-4.0",
-                          "kling-4.0-flash"
+                          "kling-4.0-flash",
+                          "wan3.0-video",
+                          "wan3.0-video-prime"
                         ]
                       ]
                     },
@@ -345,7 +359,7 @@
                 }
               ]
             },
-            "message": "Kling 4.0 用尾帧时要放一张首帧和一张尾帧，不能再加其他素材。"
+            "message": "用尾帧时要放一张首帧和一张尾帧，不能再加其他素材。"
           },
           {
             "assert": {
@@ -470,6 +484,211 @@
               ]
             },
             "message": "Kling 4.0 Flash 这条线路最长 20 秒。"
+          },
+          {
+            "assert": {
+              "$or": [
+                {
+                  "$not": {
+                    "$in": [
+                      {
+                        "$lower": {
+                          "$trim": {
+                            "$coalesce": [
+                              {
+                                "$ref": "request.model"
+                              },
+                              ""
+                            ]
+                          }
+                        }
+                      },
+                      [
+                        "wan3.0-video",
+                        "wan3.0-video-prime"
+                      ]
+                    ]
+                  }
+                },
+                {
+                  "$not": {
+                    "$in": [
+                      {
+                        "$coalesce": [
+                          {
+                            "$ref": "request.operation"
+                          },
+                          ""
+                        ]
+                      },
+                      [
+                        "inpaint",
+                        "replace_element",
+                        "style_transfer",
+                        "camera_motion"
+                      ]
+                    ]
+                  }
+                }
+              ]
+            },
+            "message": "Wan 3.0 这条线路不支持视频编辑类操作。"
+          },
+          {
+            "assert": {
+              "$or": [
+                {
+                  "$not": {
+                    "$in": [
+                      {
+                        "$lower": {
+                          "$trim": {
+                            "$coalesce": [
+                              {
+                                "$ref": "request.model"
+                              },
+                              ""
+                            ]
+                          }
+                        }
+                      },
+                      [
+                        "wan3.0-video",
+                        "wan3.0-video-prime"
+                      ]
+                    ]
+                  }
+                },
+                {
+                  "$not": {
+                    "$in": [
+                      "first_frame",
+                      {
+                        "$map": {
+                          "from": {
+                            "$coalesce": [
+                              {
+                                "$ref": "request.images"
+                              },
+                              []
+                            ]
+                          },
+                          "as": "media",
+                          "in": {
+                            "$coalesce": [
+                              {
+                                "$ref": "media.role"
+                              },
+                              ""
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "$in": [
+                    "last_frame",
+                    {
+                      "$map": {
+                        "from": {
+                          "$coalesce": [
+                            {
+                              "$ref": "request.images"
+                            },
+                            []
+                          ]
+                        },
+                        "as": "media",
+                        "in": {
+                          "$coalesce": [
+                            {
+                              "$ref": "media.role"
+                            },
+                            ""
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "$eq": [
+                    {
+                      "$add": [
+                        {
+                          "$len": {
+                            "$coalesce": [
+                              {
+                                "$ref": "request.images"
+                              },
+                              []
+                            ]
+                          }
+                        },
+                        {
+                          "$len": {
+                            "$coalesce": [
+                              {
+                                "$ref": "request.videos"
+                              },
+                              []
+                            ]
+                          }
+                        },
+                        {
+                          "$len": {
+                            "$coalesce": [
+                              {
+                                "$ref": "request.audios"
+                              },
+                              []
+                            ]
+                          }
+                        }
+                      ]
+                    },
+                    1
+                  ]
+                }
+              ]
+            },
+            "message": "Wan 3.0 这条线路用首帧时不能再加其他参考素材。"
+          },
+          {
+            "assert": {
+              "$or": [
+                {
+                  "$not": {
+                    "$eq": [
+                      {
+                        "$lower": {
+                          "$trim": {
+                            "$coalesce": [
+                              {
+                                "$ref": "request.model"
+                              },
+                              ""
+                            ]
+                          }
+                        }
+                      },
+                      "wan3.0-video-prime"
+                    ]
+                  }
+                },
+                {
+                  "$eq": [
+                    {
+                      "$ref": "request.generateAudio"
+                    },
+                    true
+                  ]
+                }
+              ]
+            },
+            "message": "Wan 3.0 Prime 这条线路不能关闭声音。"
           }
         ],
         "parameters": [
@@ -492,7 +711,7 @@
             "type": "media[]",
             "required": false,
             "mapping": "input.media[type=reference_image]",
-            "description": "一张首帧图走 image_to_video，其余情况全部作为多参考素材（multi_ref）。 kling-4.0、kling-4.0-flash 支持首尾帧（first_last_frame）。"
+            "description": "一张首帧图走 image_to_video，其余情况全部作为多参考素材（multi_ref）。 kling-4.0、kling-4.0-flash、wan3.0-video、wan3.0-video-prime 支持首尾帧（first_last_frame）。"
           },
           {
             "name": "videos",
@@ -513,21 +732,28 @@
             "type": "integer",
             "required": false,
             "mapping": "duration",
-            "description": "输出时长秒数，4–30；kling-4.0 为 3–30，kling-4.0-flash 为 3–20。"
+            "description": "输出时长秒数，4–30；kling-4.0 为 3–30，kling-4.0-flash 为 3–20，wan3.0-video 与 wan3.0-video-prime 为 2–30。"
           },
           {
             "name": "aspectRatio",
             "type": "string",
             "required": false,
             "mapping": "ratio",
-            "description": "画幅比例：16:9 / 1:1 / 21:9 / 3:4 / 4:3 / 9:16。"
+            "description": "画幅比例：16:9 / 1:1 / 21:9 / 3:4 / 4:3 / 9:16。Wan 3.0 不填时用 adaptive。"
           },
           {
             "name": "resolution",
             "type": "string",
             "required": false,
             "mapping": "resolution",
-            "description": "480p / 720p / 1080p / 4k，统一转小写发送。"
+            "description": "480p / 720p / 1080p / 4k，统一转小写发送。Wan 3.0 只有 480P / 720P / 1080P，转大写发送。"
+          },
+          {
+            "name": "generateAudio",
+            "type": "boolean",
+            "required": false,
+            "mapping": "parameters.audio",
+            "description": "只对 wan3.0-video 发送；wan3.0-video-prime 固定带声音，关闭声音时拒绝。"
           }
         ],
         "create": {
@@ -608,7 +834,9 @@
                             },
                             [
                               "kling-4.0",
-                              "kling-4.0-flash"
+                              "kling-4.0-flash",
+                              "wan3.0-video",
+                              "wan3.0-video-prime"
                             ]
                           ]
                         },
@@ -832,7 +1060,9 @@
                                         },
                                         [
                                           "kling-4.0",
-                                          "kling-4.0-flash"
+                                          "kling-4.0-flash",
+                                          "wan3.0-video",
+                                          "wan3.0-video-prime"
                                         ]
                                       ]
                                     },
@@ -1002,37 +1232,58 @@
                 {
                   "$ref": "request.aspectRatio"
                 },
-                "16:9"
-              ]
-            },
-            "resolution": {
-              "$switch": {
-                "cases": [
-                  {
-                    "when": {
+                {
+                  "$if": {
+                    "condition": {
                       "$in": [
                         {
                           "$lower": {
-                            "$coalesce": [
-                              {
-                                "$ref": "request.resolution"
-                              },
-                              "720p"
-                            ]
+                            "$trim": {
+                              "$coalesce": [
+                                {
+                                  "$ref": "request.model"
+                                },
+                                ""
+                              ]
+                            }
                           }
                         },
                         [
-                          "4k",
-                          "2160p",
-                          "2160"
+                          "wan3.0-video",
+                          "wan3.0-video-prime"
                         ]
                       ]
                     },
-                    "then": "4k"
+                    "then": "adaptive",
+                    "else": "16:9"
                   }
-                ],
-                "default": {
-                  "$lower": {
+                }
+              ]
+            },
+            "resolution": {
+              "$if": {
+                "condition": {
+                  "$in": [
+                    {
+                      "$lower": {
+                        "$trim": {
+                          "$coalesce": [
+                            {
+                              "$ref": "request.model"
+                            },
+                            ""
+                          ]
+                        }
+                      }
+                    },
+                    [
+                      "wan3.0-video",
+                      "wan3.0-video-prime"
+                    ]
+                  ]
+                },
+                "then": {
+                  "$upper": {
                     "$coalesce": [
                       {
                         "$ref": "request.resolution"
@@ -1040,7 +1291,72 @@
                       "720p"
                     ]
                   }
+                },
+                "else": {
+                  "$switch": {
+                    "cases": [
+                      {
+                        "when": {
+                          "$in": [
+                            {
+                              "$lower": {
+                                "$coalesce": [
+                                  {
+                                    "$ref": "request.resolution"
+                                  },
+                                  "720p"
+                                ]
+                              }
+                            },
+                            [
+                              "4k",
+                              "2160p",
+                              "2160"
+                            ]
+                          ]
+                        },
+                        "then": "4k"
+                      }
+                    ],
+                    "default": {
+                      "$lower": {
+                        "$coalesce": [
+                          {
+                            "$ref": "request.resolution"
+                          },
+                          "720p"
+                        ]
+                      }
+                    }
+                  }
                 }
+              }
+            },
+            "parameters": {
+              "$if": {
+                "condition": {
+                  "$eq": [
+                    {
+                      "$lower": {
+                        "$trim": {
+                          "$coalesce": [
+                            {
+                              "$ref": "request.model"
+                            },
+                            ""
+                          ]
+                        }
+                      }
+                    },
+                    "wan3.0-video"
+                  ]
+                },
+                "then": {
+                  "audio": {
+                    "$ref": "request.generateAudio"
+                  }
+                },
+                "else": null
               }
             }
           }
