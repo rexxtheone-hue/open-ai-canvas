@@ -292,3 +292,22 @@ func (r *Repository) AgencyMemberLedger(clientID, userID string, limit, offset i
 	err := query.Order("created_at desc").Limit(limit).Offset(offset).Find(&items).Error
 	return items, total, err
 }
+
+// countActiveTasks 数排队和运行中的任务：普通用户数自己的，代理公司成员数全公司的。
+func countActiveTasks(tx *gorm.DB, userID string) (int64, error) {
+	colleagues := tx.Session(&gorm.Session{NewDB: true}).Model(&model.AgencyClientMember{}).Select("user_id").
+		Where("client_id = (SELECT client_id FROM agency_client_members WHERE user_id = ?)", userID)
+	var count int64
+	err := tx.Model(&model.Task{}).Where("(user_id = ? OR user_id IN (?)) AND status IN ?", userID, colleagues, []model.TaskStatus{model.TaskStatusQueued, model.TaskStatusRunning}).Count(&count).Error
+	return count, err
+}
+
+// lockAgencyOfUser 让同一家公司的成员逐个通过并发检查，免得几个人同时提交时一起超过上限。
+func lockAgencyOfUser(tx *gorm.DB, userID string) error {
+	if tx.Dialector.Name() != "postgres" {
+		return nil
+	}
+	var ids []string
+	return tx.Model(&model.AgencyClient{}).Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("id = (SELECT client_id FROM agency_client_members WHERE user_id = ?)", userID).Pluck("id", &ids).Error
+}

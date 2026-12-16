@@ -189,8 +189,11 @@ func (r *Repository) RetryTaskWithBilling(userID string, prepared *model.Task, o
 }
 
 func enforceActiveTaskLimit(tx *gorm.DB, userID string, activeTaskLimit int) error {
-	var count int64
-	if err := tx.Model(&model.Task{}).Where("user_id = ? AND status IN ?", userID, []model.TaskStatus{model.TaskStatusQueued, model.TaskStatusRunning}).Count(&count).Error; err != nil {
+	if err := lockAgencyOfUser(tx, userID); err != nil {
+		return err
+	}
+	count, err := countActiveTasks(tx, userID)
+	if err != nil {
 		return err
 	}
 	if count >= int64(activeTaskLimit) {

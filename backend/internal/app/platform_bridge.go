@@ -91,6 +91,15 @@ func (s *Service) runtimeConcurrencySetting() (RuntimeTaskPolicy, error) {
 	return s.platformDomain().RuntimeConcurrencySetting()
 }
 
+// RuntimeLimitsForUser 把全站默认换成这个账号真正的并发上限，画布批量生成按它排队。
+func (s *Service) RuntimeLimitsForUser(userID string) (*PublicRuntimeLimits, error) {
+	limits, err := s.PublicRuntimeLimits()
+	if err == nil {
+		limits.ActiveTaskLimit = s.activeTaskLimitForUser(userID, limits.ActiveTaskLimit)
+	}
+	return limits, err
+}
+
 func (s *Service) PublicRuntimeLimits() (*PublicRuntimeLimits, error) {
 	return s.platformDomain().PublicRuntimeLimits()
 }

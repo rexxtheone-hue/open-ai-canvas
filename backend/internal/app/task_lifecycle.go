@@ -95,12 +95,12 @@ func (w *taskLifecycleCoordinator) retryTask(userID string, id string) (*model.T
 	if err := s.ensureTaskProjectActive(userID, task.ProjectID); err != nil {
 		return nil, err
 	}
-	task, err = s.repo.RetryTaskWithBilling(userID, task, billingOrder, policy.Task.ActiveTaskLimit)
+	task, err = s.repo.RetryTaskWithBilling(userID, task, billingOrder, s.activeTaskLimitForUser(userID, policy.Task.ActiveTaskLimit))
 	if errors.Is(err, repository.ErrInsufficientCredits) {
 		return nil, insufficientCreditsError(billingOrder)
 	}
 	if errors.Is(err, repository.ErrActiveTaskLimit) {
-		return nil, activeTaskLimitError(policy.Task.ActiveTaskLimit)
+		return nil, s.activeTaskLimitReached(userID, policy)
 	}
 	if errors.Is(err, repository.ErrTaskNotRetryable) {
 		return nil, BadAuthRequest("任务已被其他请求重新入队，请勿重复重试")

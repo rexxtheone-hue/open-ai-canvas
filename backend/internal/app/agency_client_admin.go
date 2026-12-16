@@ -50,6 +50,7 @@ func (s *Service) agencyClientSummary(client model.AgencyClient) (*AgencyClientS
 	if err != nil {
 		return nil, err
 	}
+	client.ActiveTaskLimit = client.TaskLimit()
 	summary := &AgencyClientSummary{AgencyClient: client, AvailableMicrocredits: account.AvailableMicrocredits, ReservedMicrocredits: account.ReservedMicrocredits, Members: members}
 	for _, spent := range spending {
 		summary.MonthSpentMicrocredits += spent
@@ -121,10 +122,14 @@ func normalizeAgencyClient(client *model.AgencyClient, req AgencyClientRequest) 
 	if len([]rune(client.Note)) > 200 {
 		return BadAuthRequest("备注不能超过 200 字")
 	}
-	if req.ActiveTaskLimit < 0 || req.ActiveTaskLimit > 100 {
-		return BadAuthRequest("同时生成数量必须为 0 到 100")
-	}
+	// 没填就是起点 10 个。
 	client.ActiveTaskLimit = req.ActiveTaskLimit
+	if client.ActiveTaskLimit == 0 {
+		client.ActiveTaskLimit = model.AgencyMinTaskLimit
+	}
+	if client.ActiveTaskLimit < model.AgencyMinTaskLimit || client.ActiveTaskLimit > 100 {
+		return BadAuthRequest("公司同时生成数量必须为 10 到 100")
+	}
 	client.Status = firstNonEmpty(req.Status, client.Status, model.AgencyClientActive)
 	if client.Status != model.AgencyClientActive && client.Status != model.AgencyClientDisabled {
 		return BadAuthRequest("状态只能是 active 或 disabled")

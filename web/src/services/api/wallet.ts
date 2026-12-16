@@ -39,7 +39,7 @@ export type WalletSummary = {
         checkedInToday: boolean;
     };
     /** 代理公司成员才有：余额是公司的，员工看不到。 */
-    agency?: { clientId: string; name: string; role: "owner" | "staff"; active: boolean; balanceHidden: boolean; monthSpentMicrocredits: number; monthlyLimitMicrocredits: number };
+    agency?: { clientId: string; name: string; role: "owner" | "staff"; active: boolean; balanceHidden: boolean; monthSpentMicrocredits: number; monthlyLimitMicrocredits: number; activeTasks: number; activeTaskLimit: number };
 };
 
 export type CreditPolicy = {

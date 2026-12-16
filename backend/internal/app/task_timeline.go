@@ -230,7 +230,7 @@ func (s *Service) CreateTimelineTranscriptionTask(userID string, req TimelineTra
 	}
 	if err := s.createTaskWithinStorageQuota(&task, nil, policy); err != nil {
 		if errors.Is(err, repository.ErrActiveTaskLimit) {
-			return nil, activeTaskLimitError(policy.Task.ActiveTaskLimit)
+			return nil, s.activeTaskLimitReached(userID, policy)
 		}
 		return nil, err
 	}
@@ -284,7 +284,7 @@ func (s *Service) CreateTimelineRenderTask(userID string, req TimelineRenderCrea
 	}
 	if err := s.createTaskWithinStorageQuota(&task, nil, policy); err != nil {
 		if errors.Is(err, repository.ErrActiveTaskLimit) {
-			return nil, activeTaskLimitError(policy.Task.ActiveTaskLimit)
+			return nil, s.activeTaskLimitReached(userID, policy)
 		}
 		return nil, err
 	}

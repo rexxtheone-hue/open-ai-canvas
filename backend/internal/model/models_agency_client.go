@@ -23,11 +23,16 @@ type AgencyClient struct {
 	Name   string `json:"name" gorm:"size:120;not null"`
 	Note   string `json:"note" gorm:"size:500;not null;default:''"`
 	Status string `json:"status" gorm:"size:16;not null;default:'active'"`
-	// ActiveTaskLimit 是每个成员同时进行的任务上限，只会提高、不会低于全站默认。
+	// ActiveTaskLimit 是整家公司（所有成员合计）同时进行的任务上限，读取一律走 TaskLimit。
 	ActiveTaskLimit int       `json:"activeTaskLimit" gorm:"not null;default:0"`
 	CreatedAt       time.Time `json:"createdAt"`
 	UpdatedAt       time.Time `json:"updatedAt"`
 }
+
+// AgencyMinTaskLimit 是每家公司并发的起点，也是默认值。
+const AgencyMinTaskLimit = 10
+
+func (c AgencyClient) TaskLimit() int { return max(c.ActiveTaskLimit, AgencyMinTaskLimit) }
 
 // AgencyClientMember 以用户为主键：一个账号最多属于一家代理公司。
 type AgencyClientMember struct {

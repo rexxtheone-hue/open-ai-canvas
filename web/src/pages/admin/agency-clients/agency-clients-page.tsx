@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Alert, App, Button, Form, Input, Select } from "antd";
+import { Alert, App, Button, Form, Input, InputNumber, Select } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { Plus, RefreshCw, Search } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -14,7 +14,7 @@ import "../agencies/agencies.css";
 
 export const agencyClientsQueryKey = ["admin", "agency-clients"] as const;
 
-type CreateValues = { name: string; ownerAccount?: string; copyFrom?: string; note?: string };
+type CreateValues = { name: string; ownerAccount?: string; copyFrom?: string; note?: string; activeTaskLimit?: number };
 
 function CreateModal({ open, clients, onClose, onCreated }: { open: boolean; clients: AgencyClient[]; onClose: () => void; onCreated: (id: string) => void }) {
     const { message } = App.useApp();
@@ -29,7 +29,7 @@ function CreateModal({ open, clients, onClose, onCreated }: { open: boolean; cli
                 onFinish={async (values) => {
                     setSaving(true);
                     try {
-                        const { client } = await createAgencyClient({ name: values.name.trim(), note: values.note?.trim() || "", activeTaskLimit: 0, copyFrom: values.copyFrom || "", ownerAccount: values.ownerAccount?.trim() || "" });
+                        const { client } = await createAgencyClient({ name: values.name.trim(), note: values.note?.trim() || "", activeTaskLimit: values.activeTaskLimit || 10, copyFrom: values.copyFrom || "", ownerAccount: values.ownerAccount?.trim() || "" });
                         message.success("代理公司已新增");
                         onCreated(client.id);
                     } catch (error) {
@@ -50,6 +50,9 @@ function CreateModal({ open, clients, onClose, onCreated }: { open: boolean; cli
                         <Select allowClear placeholder="不复制，从空白开始" options={clients.map((client) => ({ value: client.id, label: client.name }))} />
                     </Form.Item>
                 ) : null}
+                <Form.Item name="activeTaskLimit" label="整家公司同时生成几个" initialValue={10} extra="全公司的人合计，10 个起，之后可以调高。">
+                    <InputNumber min={10} max={100} precision={0} style={{ width: 130 }} />
+                </Form.Item>
                 <Form.Item name="note" label="备注（只有后台看到）">
                     <Input autoComplete="off" maxLength={200} />
                 </Form.Item>

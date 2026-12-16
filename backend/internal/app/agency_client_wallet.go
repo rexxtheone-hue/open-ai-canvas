@@ -24,6 +24,9 @@ type AgencyWalletView struct {
 	BalanceHidden            bool   `json:"balanceHidden"`
 	MonthSpentMicrocredits   int64  `json:"monthSpentMicrocredits"`
 	MonthlyLimitMicrocredits int64  `json:"monthlyLimitMicrocredits"`
+	// ActiveTasks 和 ActiveTaskLimit 都是全公司合计。
+	ActiveTasks     int64 `json:"activeTasks"`
+	ActiveTaskLimit int   `json:"activeTaskLimit"`
 }
 
 // AgencySession 放在登录会话里，页面据此把金额换成 RM、收起积分入口。
@@ -53,9 +56,14 @@ func (s *Service) agencyWalletView(user *model.User) (*AgencyWalletView, error) 
 	if err != nil {
 		return nil, err
 	}
+	activeTasks, err := s.repo.ActiveTaskCountForUser(user.ID)
+	if err != nil {
+		return nil, err
+	}
 	return &AgencyWalletView{
 		ClientID: client.ID, Name: client.Name, Role: member.Role, Active: client.Status == model.AgencyClientActive,
 		BalanceHidden: member.Role != model.AgencyMemberOwner, MonthSpentMicrocredits: spending[user.ID], MonthlyLimitMicrocredits: member.MonthlyLimitMicrocredits,
+		ActiveTasks: activeTasks, ActiveTaskLimit: client.TaskLimit(),
 	}, nil
 }
 

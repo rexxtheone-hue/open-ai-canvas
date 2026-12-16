@@ -187,14 +187,15 @@ func effectiveActiveTaskLimit(base int, plan *model.StudioPlan) int {
 
 const adminActiveTaskLimit = 20
 
+// activeTaskLimitForUser：代理公司成员共用公司的上限，其他人按账号算。
 func (s *Service) activeTaskLimitForUser(userID string, base int) int {
+	if client, _, err := s.repo.AgencyMembership(userID); err == nil && client != nil {
+		return client.TaskLimit()
+	}
 	if base < adminActiveTaskLimit {
 		if user, err := s.repo.User(userID); err == nil && user != nil && user.Role == model.UserRoleAdmin {
 			base = adminActiveTaskLimit
 		}
-	}
-	if client, _, err := s.repo.AgencyMembership(userID); err == nil && client != nil && client.ActiveTaskLimit > base {
-		base = client.ActiveTaskLimit
 	}
 	_, plan, err := s.activeStudioPlan(userID, time.Now())
 	if err != nil {

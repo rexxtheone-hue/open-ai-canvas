@@ -126,8 +126,8 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 	if err != nil {
 		return nil, err
 	}
-	if limit := s.activeTaskLimitForUser(userID, policy.Task.ActiveTaskLimit); activeTasks >= int64(limit) {
-		return nil, activeTaskLimitError(limit)
+	if activeTasks >= int64(s.activeTaskLimitForUser(userID, policy.Task.ActiveTaskLimit)) {
+		return nil, s.activeTaskLimitReached(userID, policy)
 	}
 	// 媒体任务在扣费和调用上游前确认账号文件容量，避免容量已满仍然计费却无法回存产物。
 	// 调用方已持锁时走不加锁的版本；这里不能再抢同一把 storageMu。
@@ -223,7 +223,7 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 	}
 	err = s.createTaskWithinStorageQuota(&task, billingOrder, policy)
 	if errors.Is(err, repository.ErrActiveTaskLimit) {
-		return nil, activeTaskLimitError(policy.Task.ActiveTaskLimit)
+		return nil, s.activeTaskLimitReached(userID, policy)
 	}
 	if errors.Is(err, repository.ErrInsufficientCredits) {
 		return nil, insufficientCreditsError(billingOrder)
@@ -835,6 +835,15 @@ func studioKindFromTaskInput(input map[string]any, taskType string) string {
 		}
 	}
 	return ""
+}
+
+// activeTaskLimitReached 说明是谁的上限满了：代理公司成员看到的是公司合计。
+func (s *Service) activeTaskLimitReached(userID string, policy RuntimePolicySetting) *AppError {
+	err := activeTaskLimitError(s.activeTaskLimitForUser(userID, policy.Task.ActiveTaskLimit))
+	if client, _, lookupErr := s.repo.AgencyMembership(userID); lookupErr == nil && client != nil {
+		err.Message = fmt.Sprintf("你的公司同时最多生成 %d 个，现在已经满了，请等前面的完成", client.TaskLimit())
+	}
+	return err
 }
 
 // activeTaskLimitError 带上 details.activeTaskLimit，客户端（如 AI 导演批量生成）据此排队重试，不依赖界面语言。

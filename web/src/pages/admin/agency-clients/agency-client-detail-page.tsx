@@ -176,15 +176,15 @@ function SettingsTab({ client, onChanged }: { client: AgencyClient; onChanged: (
     return (
         <div className="admin-agency-stack">
             <SettingsSectionCard title="基本资料" layout="stacked">
-                <Form<{ name: string; note?: string; activeTaskLimit: number | null }> layout="vertical" requiredMark={false} className="admin-agency-inline-form" initialValues={base} onFinish={(values) => save({ name: values.name.trim(), note: values.note?.trim() || "", activeTaskLimit: values.activeTaskLimit || 0 }, "资料已保存")}>
+                <Form<{ name: string; note?: string; activeTaskLimit: number | null }> layout="vertical" requiredMark={false} className="admin-agency-inline-form" initialValues={base} onFinish={(values) => save({ name: values.name.trim(), note: values.note?.trim() || "", activeTaskLimit: values.activeTaskLimit || 10 }, "资料已保存")}>
                     <Form.Item name="name" label="公司名称" rules={[{ required: true, message: "请填写公司名称" }]}>
                         <Input maxLength={60} style={{ width: 260 }} />
                     </Form.Item>
                     <Form.Item name="note" label="备注（只有后台看到）">
                         <Input maxLength={200} style={{ width: 320 }} />
                     </Form.Item>
-                    <Form.Item name="activeTaskLimit" label="每人同时生成几个（0 = 跟全站一样）">
-                        <InputNumber min={0} max={100} precision={0} style={{ width: 130 }} />
+                    <Form.Item name="activeTaskLimit" label="整家公司同时生成几个（10 起）">
+                        <InputNumber min={10} max={100} precision={0} style={{ width: 130 }} />
                     </Form.Item>
                     <Button htmlType="submit" loading={saving}>保存</Button>
                 </Form>

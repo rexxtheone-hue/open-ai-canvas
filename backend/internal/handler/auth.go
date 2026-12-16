@@ -188,7 +188,7 @@ func RegisterAuthRoutes(r *gin.RouterGroup, svc *service.Service) {
 			failService(c, err)
 			return
 		}
-		limits, err := svc.PublicRuntimeLimits()
+		limits, err := svc.RuntimeLimitsForUser(user.ID)
 		if err != nil {
 			failService(c, err)
 			return

@@ -2,11 +2,13 @@ package app
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
 
 	"yingce/backend/internal/model"
+	"yingce/backend/internal/repository"
 
 	"gorm.io/gorm"
 )
@@ -581,5 +583,61 @@ func TestAgencyOwnerInvitesStaff(t *testing.T) {
 	must(err)
 	if len(team.Invites) != 0 {
 		t.Fatalf("invites = %#v", team.Invites)
+	}
+}
+
+func TestAgencyTaskLimitIsSharedByCompany(t *testing.T) {
+	f := newAgencyFixture(t)
+	task := func(userID string) error {
+		return f.svc.repo.CreateTaskWithActiveLimit(&model.Task{ID: newID(), UserID: userID, Type: "canvas_video", Status: model.TaskStatusQueued}, f.svc.activeTaskLimitForUser(userID, 5))
+	}
+	if limit := f.svc.activeTaskLimitForUser("staff", 50); limit != 10 {
+		t.Fatalf("company limit = %d, want 10", limit)
+	}
+	// 一个人就能用满公司的 10 个，不再受每人 5 个限制。
+	for index := range 10 {
+		user := "staff"
+		if index >= 7 {
+			user = "owner"
+		}
+		if err := task(user); err != nil {
+			t.Fatalf("task %d: %v", index, err)
+		}
+	}
+	for _, user := range []string{"staff", "owner"} {
+		if err := task(user); !errors.Is(err, repository.ErrActiveTaskLimit) {
+			t.Fatalf("%s must share the company limit: %v", user, err)
+		}
+	}
+	policy, err := f.svc.RuntimePolicy()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reached := f.svc.activeTaskLimitReached("staff", policy); !strings.Contains(reached.Message, "公司") || reached.Details["activeTaskLimit"] != 10 {
+		t.Fatalf("limit error = %#v", reached)
+	}
+	// 普通用户还是按自己的账号算。
+	if err := task("plain"); err != nil {
+		t.Fatalf("other users must not be affected: %v", err)
+	}
+	if count, _ := f.svc.repo.ActiveTaskCountForUser("plain"); count != 1 {
+		t.Fatalf("plain active = %d", count)
+	}
+	if _, err := f.svc.AdminUpdateAgencyClient(f.admin, f.client.ID, AgencyClientRequest{Name: "ACME", ActiveTaskLimit: 9}); err == nil {
+		t.Fatal("company limit starts at 10")
+	}
+	if _, err := f.svc.AdminUpdateAgencyClient(f.admin, f.client.ID, AgencyClientRequest{Name: "ACME", ActiveTaskLimit: 12}); err != nil {
+		t.Fatal(err)
+	}
+	if err := task("staff"); err != nil {
+		t.Fatalf("raised limit must apply: %v", err)
+	}
+	view, err := f.svc.agencyWalletView(f.owner)
+	if err != nil || view.ActiveTasks != 11 || view.ActiveTaskLimit != 12 {
+		t.Fatalf("wallet view = %#v %v", view, err)
+	}
+	limits, err := f.svc.RuntimeLimitsForUser("staff")
+	if err != nil || limits.ActiveTaskLimit != 12 {
+		t.Fatalf("session limit = %#v %v", limits, err)
 	}
 }

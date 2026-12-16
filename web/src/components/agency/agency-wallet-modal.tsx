@@ -45,6 +45,7 @@ export function AgencyWalletModal({ agency, open, onClose }: { agency: AgencyMem
                         <span>{owner ? "可用余额" : "我这个月用了"}</span>
                         <strong>{owner ? (account ? ringgitText(account.availableMicrocredits, 2) : "--") : mine ? ringgitText(mine.monthSpentMicrocredits, 2) : "--"}</strong>
                         <small>{owner ? `生成中 ${account ? ringgitText(account.reservedMicrocredits, 2) : "--"}` : mine?.monthlyLimitMicrocredits ? `每月上限 ${ringgitText(mine.monthlyLimitMicrocredits, 2)}` : "没有上限"}</small>
+                        {mine ? <small>公司正在生成 {mine.activeTasks} / {mine.activeTaskLimit} 个</small> : null}
                     </div>
                 </header>
                 <div className="workspace-wallet-tabs" role="tablist" aria-label="公司账户">

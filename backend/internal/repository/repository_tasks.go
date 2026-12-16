@@ -33,9 +33,7 @@ func (r *Repository) TaskForUser(userID string, id string) (*model.Task, error) 
 }
 
 func (r *Repository) ActiveTaskCountForUser(userID string) (int64, error) {
-	var count int64
-	err := r.db.Model(&model.Task{}).Where("user_id = ? AND status IN ?", userID, []model.TaskStatus{model.TaskStatusQueued, model.TaskStatusRunning}).Count(&count).Error
-	return count, err
+	return countActiveTasks(r.db, userID)
 }
 
 func (r *Repository) ActiveTaskCountForProjectIDs(userID string, projectIDs []string) (int64, error) {
