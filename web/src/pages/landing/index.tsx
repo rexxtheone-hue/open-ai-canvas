@@ -4,14 +4,11 @@ import ClaudeLogo from "@lobehub/icons/es/Claude/components/Mono";
 import CursorLogo from "@lobehub/icons/es/Cursor/components/Mono";
 import McpLogo from "@lobehub/icons/es/MCP/components/Mono";
 import ByteDanceLogo from "@lobehub/icons/es/ByteDance/components/Mono";
-import DeepMindLogo from "@lobehub/icons/es/DeepMind/components/Mono";
 import GeminiLogo from "@lobehub/icons/es/Gemini/components/Mono";
-import GrokLogo from "@lobehub/icons/es/Grok/components/Mono";
 import KlingLogo from "@lobehub/icons/es/Kling/components/Mono";
 import MidjourneyLogo from "@lobehub/icons/es/Midjourney/components/Mono";
 import MinimaxLogo from "@lobehub/icons/es/Minimax/components/Mono";
 import OpenAILogo from "@lobehub/icons/es/OpenAI/components/Mono";
-import ViduLogo from "@lobehub/icons/es/Vidu/components/Mono";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Check, Copy, Hand, ImageIcon, Languages, Menu, MousePointer2, Plus, SquareTerminal, Type, Video, X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
@@ -37,7 +34,7 @@ const HERO_REEL = [
 ];
 
 const VIDEO_TOOLS = [
-    { cover: "create-video", title: "生成视频", text: "文字、图片、视频、音频任意组合作为参考，Seedance、Veo、Wan、Kling 随时切换", path: "/studio/create-video" },
+    { cover: "create-video", title: "生成视频", text: "文字、图片、视频、音频任意组合作为参考，Seedance、Wan、Kling、MiniMax 随时切换", path: "/studio/create-video" },
     { cover: "replace-character", title: "换角色", text: "把视频里的人换成你的模特或代言人", path: "/studio/video" },
     { cover: "lip-sync", title: "对口型", text: "上传配音，人物开口说你的台词", path: "/studio/video" },
     { cover: "edit-video", title: "编辑视频", text: "一句话换背景、换衣服、去掉杂物", path: "/studio/video" },
@@ -82,11 +79,10 @@ const GALLERY_RATIOS = ["9/16", "9/16", "9/16", "9/16", "3/4", "3/4", "16/9", "1
 const GALLERY_SLOTS = GALLERY_RATIOS.map((ratio, index) => ({ slot: `site-gallery-${index + 1}`, ratio }));
 const GALLERY_IMAGES = Array.from({ length: 24 }, (_, index) => ({ src: `/auth/showcase/w${String(index + 1).padStart(2, "0")}.webp`, ratio: "1/1" }));
 
-/** 同一句提示词交给四个模型，并排播放；视频由后台 site-compare-* 栏位提供。 */
+/** 同一句提示词交给三个模型，并排播放；视频由后台 site-compare-* 栏位提供。 */
 const COMPARE_PROMPT = "槟城海边的傍晚，一位穿白色亚麻衬衫的女生赤脚走在湿沙滩上，手里拿着一杯冰拉茶，海浪冲上脚踝，她回头对镜头微笑。";
 const COMPARE_MODELS = [
     { slot: "site-compare-seedance", name: "Seedance 2.5" },
-    { slot: "site-compare-veo", name: "Veo 3.1" },
     { slot: "site-compare-kling", name: "Kling 4" },
     { slot: "site-compare-wan", name: "Wan 3.0" },
 ];
@@ -103,12 +99,9 @@ const AGENT_APPS = [
 /** 模型条：厂商标志用单色版本，跟着文字颜色显示成白色。 */
 const MODELS = [
     { name: "Seedance 2.5", logo: ByteDanceLogo },
-    { name: "Veo 3.1", logo: DeepMindLogo },
     { name: "Kling 4", logo: KlingLogo },
     { name: "Wan 3.0", logo: AlibabaLogo },
     { name: "MiniMax H3", logo: MinimaxLogo },
-    { name: "Vidu Q4", logo: ViduLogo },
-    { name: "Grok Imagine", logo: GrokLogo },
     { name: "Nano Banana 2.1", logo: GeminiLogo },
     { name: "GPT Image 2.6", logo: OpenAILogo },
     { name: "Midjourney V8", logo: MidjourneyLogo },
@@ -583,7 +576,7 @@ export default function LandingPage() {
                             <span>一句话，</span>
                             <span>拍出你的广告大片</span>
                         </h1>
-                        <p className="landing-hero-lead">Seedance、Veo、Kling、Nano Banana 等顶级模型都在一个账号里。产品广告、真人口播、看房视频、短剧，说一句话就开拍。</p>
+                        <p className="landing-hero-lead">Seedance、Kling、Wan、Nano Banana 等顶级模型都在一个账号里。产品广告、真人口播、看房视频、短剧，说一句话就开拍。</p>
                         <form className="landing-prompt" onSubmit={submitPrompt}>
                             <label htmlFor="landing-prompt-input" className="landing-sr-only">
                                 描述你想做的视频
@@ -658,7 +651,7 @@ export default function LandingPage() {
                         {COMPARE_MODELS.some((model) => covers[model.slot]) ? (
                             <section id="models" className="landing-section">
                                 <div className="landing-wrap">
-                                    <SectionHead index="05 · 模型" title="同一句话，四个模型" text="不同模型各有所长。一个账号全部能用，挑最合适的那个，不用另外订阅。" action={{ to: register("/studio/create-video"), label: "自己试一句" }} />
+                                    <SectionHead index="05 · 模型" title="同一句话，三个模型" text="不同模型各有所长。一个账号全部能用，挑最合适的那个，不用另外订阅。" action={{ to: register("/studio/create-video"), label: "自己试一句" }} />
                                     <p className="landing-compare-prompt">
                                         <span className="landing-meta">提示词</span>
                                         {COMPARE_PROMPT}

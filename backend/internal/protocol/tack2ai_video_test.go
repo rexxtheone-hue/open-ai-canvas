@@ -258,3 +258,80 @@ func TestTack2aiVideoWan3(t *testing.T) {
 		t.Fatalf("Seedance 请求不应改变：%#v", body)
 	}
 }
+
+func TestTack2aiVideoH3AndSeedanceJM(t *testing.T) {
+	adapter := loadTack2aiVideoAdapter(t)
+	first := MediaReference{URL: "https://cdn.example/a.jpg", Role: "first_frame", Order: 1}
+	last := MediaReference{URL: "https://cdn.example/b.jpg", Role: "last_frame", Order: 2}
+	ref := MediaReference{URL: "https://cdn.example/r.jpg", Role: "reference_image"}
+	clip := MediaReference{URL: "https://cdn.example/m.mp4"}
+	build := func(request GenerationRequest) (map[string]any, error) {
+		request.Prompt, request.Duration = "p", 5
+		create, err := adapter.BuildCreate(context.Background(), RequestContext{Request: request})
+		if err != nil {
+			return nil, err
+		}
+		return create.Body.(map[string]any), nil
+	}
+	jm := []string{"seedance-2.5 jm", "seedance-2.0 jm", "seedance-2.0-fast jm", "seedance-2.0-mini jm"}
+	for _, modelKey := range append([]string{"minimax h3"}, jm...) {
+		for name, tc := range map[string]struct {
+			images []MediaReference
+			videos []MediaReference
+			mode   string
+			ratio  string
+		}{
+			"text":       {nil, nil, "text_to_video", "9:16"},
+			"first":      {[]MediaReference{first}, nil, "image_to_video", "adaptive"},
+			"first+last": {[]MediaReference{first, last}, nil, "first_last_frame", "adaptive"},
+			"refs":       {[]MediaReference{ref}, []MediaReference{clip}, "multi_ref", "9:16"},
+		} {
+			body, err := build(GenerationRequest{Model: modelKey, AspectRatio: "9:16", Resolution: "480p", GenerateAudio: true, Images: tc.images, Videos: tc.videos})
+			if err != nil {
+				t.Fatalf("%s %s: %v", modelKey, name, err)
+			}
+			if body["mode"] != tc.mode || body["ratio"] != tc.ratio {
+				t.Fatalf("%s %s: body = %#v", modelKey, name, body)
+			}
+			parameters, exists := body["parameters"].(map[string]any)
+			if modelKey == "minimax h3" {
+				if exists || body["resolution"] != "480P" {
+					t.Fatalf("%s %s: body = %#v", modelKey, name, body)
+				}
+			} else if parameters["generate_audio"] != true || body["resolution"] != "480p" {
+				t.Fatalf("%s %s: body = %#v", modelKey, name, body)
+			}
+		}
+		if _, err := build(GenerationRequest{Model: modelKey, GenerateAudio: true, Images: []MediaReference{last}}); err == nil {
+			t.Fatalf("%s 应拒绝只有尾帧", modelKey)
+		}
+	}
+	for input, want := range map[string]string{"768P": "768P", "768p": "768P", "1080p": "1080P", "1440p": "2K", "2K": "2K"} {
+		body, err := build(GenerationRequest{Model: "minimax h3", Resolution: input})
+		if err != nil || body["resolution"] != want {
+			t.Fatalf("H3 %s: %#v %v", input, body, err)
+		}
+	}
+	for _, modelKey := range jm {
+		body, err := build(GenerationRequest{Model: modelKey, Resolution: "2160p"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if parameters, _ := body["parameters"].(map[string]any); parameters["generate_audio"] != false || body["resolution"] != "4k" {
+			t.Fatalf("%s: body = %#v", modelKey, body)
+		}
+		if _, err := build(GenerationRequest{Model: modelKey, Operation: "inpaint", GenerateAudio: true, Videos: []MediaReference{clip}}); err == nil {
+			t.Fatalf("%s 应拒绝视频编辑", modelKey)
+		}
+	}
+	body, err := build(GenerationRequest{Model: "seedance-2.5-flash OR-s", AspectRatio: "9:16", Resolution: "720p", GenerateAudio: true, Images: []MediaReference{first}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, exists := body["parameters"]; exists || body["mode"] != "image_to_video" || body["ratio"] != "9:16" {
+		t.Fatalf("Flash body = %#v", body)
+	}
+	if _, err := build(GenerationRequest{Model: "seedance-2.5-flash OR-s"}); err == nil {
+		t.Fatal("Flash 关闭声音应拒绝")
+	}
+}

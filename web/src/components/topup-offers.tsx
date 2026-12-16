@@ -7,7 +7,7 @@ const SEEDANCE_CREDITS = 1817;
 const SEEDANCE_RESERVE_CREDITS = 1908;
 const OTHER_MODELS = [
     { label: "Wan 3.0 · 30 秒", unit: "支视频", credits: 624 },
-    { label: "Veo 3.1 Fast · 8 秒", unit: "支视频", credits: 151.2 },
+    { label: "Seedance 2.0 Mini · 8 秒", unit: "支视频", credits: 158.88 },
     { label: "Nano Banana 2.1 图片", unit: "张图片", credits: 30 },
 ];
 const TIER_NAMES = ["入门包", "标准包", "专业包", "团队包", "企业包"];

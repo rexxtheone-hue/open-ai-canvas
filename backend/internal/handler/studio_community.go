@@ -173,7 +173,7 @@ func RegisterStudioCommunityRoutes(r *gin.RouterGroup, svc *service.Service) {
 		page := map[string]string{"Brand": brand, "URL": origin + "/"}
 		if appearance.IsPlatform {
 			page["Title"] = brand + " · AI video and image studio"
-			page["Description"] = "Make product ads, UGC presenter videos, property tours and short dramas from one sentence. Seedance, Veo, Kling and Nano Banana in one account, priced in MYR."
+			page["Description"] = "Make product ads, UGC presenter videos, property tours and short dramas from one sentence. Seedance, Kling, Wan and Nano Banana in one account, priced in MYR."
 			page["Image"] = origin + "/brand/og-image.jpg?v=3"
 		} else {
 			// 代理商网站只用自己的品牌名，不出现平台的卖点和预览图。

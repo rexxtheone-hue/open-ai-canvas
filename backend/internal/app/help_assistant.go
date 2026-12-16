@@ -307,7 +307,7 @@ func helpAssistantTools() []map[string]interface{} {
 	return []map[string]interface{}{
 		tool("get_model_prices", "查询本站当前上架的生成模型和积分价格。可按类型和关键词筛选。", map[string]any{
 			"capability": map[string]any{"type": "string", "enum": []string{"image", "video", "audio", "all"}, "description": "模型类型"},
-			"keyword":    map[string]any{"type": "string", "description": "模型名称关键词，例如 Seedance、Veo；不填返回该类型全部"},
+			"keyword":    map[string]any{"type": "string", "description": "模型名称关键词，例如 Seedance、Kling；不填返回该类型全部"},
 		}, []string{"capability"}),
 		tool("get_my_account", "查询当前用户的积分余额、最近的积分记录和最近的生成任务（含失败原因）。", map[string]any{}, nil),
 		tool("create_ticket", "把问题转给人工客服（管理员后台会收到）。仅在用户同意后调用。", map[string]any{

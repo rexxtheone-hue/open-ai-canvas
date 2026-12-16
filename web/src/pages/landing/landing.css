@@ -684,7 +684,7 @@
     inset: 0;
 }
 
-/* 模型对比：同一句提示词，四段并排 */
+/* 模型对比：同一句提示词，三段并排 */
 .landing .landing-compare-prompt {
     display: grid;
     gap: 8px;
@@ -700,7 +700,7 @@
 }
 .landing-compare {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 16px;
 }
 .landing .landing-compare-item {
@@ -1177,6 +1177,9 @@
     .landing-cases,
     .landing-compare {
         gap: 12px;
+    }
+    .landing-compare {
+        grid-template-columns: minmax(0, 1fr);
     }
     .landing-cases .landing-tile.is-wide {
         aspect-ratio: 3 / 4;
