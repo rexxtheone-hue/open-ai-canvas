@@ -611,7 +611,7 @@ func registerWorkflowTools(server *mcp.Server, svc *service.Service) {
 				if err != nil {
 					return toolError(err)
 				}
-				return toolJSON(quote, fmt.Sprintf("Estimated %v credits.", quote["credits"])), nil
+				return toolJSON(quote, quoteCostText(quote)), nil
 			})
 	}
 

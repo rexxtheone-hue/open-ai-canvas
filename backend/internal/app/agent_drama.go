@@ -46,14 +46,16 @@ type DramaQuoteItem struct {
 }
 
 type DramaQuote struct {
-	DramaAdsID   string             `json:"drama_ads_id"`
-	Purpose      string             `json:"purpose"`
-	Totals       map[string]float64 `json:"totals,omitempty"`
-	Total        *float64           `json:"total,omitempty"`
-	Items        []DramaQuoteItem   `json:"items"`
-	Approximate  bool               `json:"approximate,omitempty"`
-	NotIncluded  []string           `json:"not_included,omitempty"`
-	Instructions string             `json:"instructions,omitempty"`
+	DramaAdsID string             `json:"drama_ads_id"`
+	Purpose    string             `json:"purpose"`
+	Totals     map[string]float64 `json:"totals,omitempty"`
+	Total      *float64           `json:"total,omitempty"`
+	// TotalsMYR 只给代理公司成员：和 Totals（或 Total）同一组金额的马币写法。
+	TotalsMYR    map[string]string `json:"totalsMYR,omitempty"`
+	Items        []DramaQuoteItem  `json:"items"`
+	Approximate  bool              `json:"approximate,omitempty"`
+	NotIncluded  []string          `json:"not_included,omitempty"`
+	Instructions string            `json:"instructions,omitempty"`
 }
 
 var dramaStyles3D2D = map[string]bool{"feature-3d": true, "hyperreal-3d": true, "doll-3d": true, "crochet": true, "claymation": true, "paper-diorama": true, "pixel-art": true, "paper-collage": true, "ink-cartoon": true}
@@ -172,6 +174,9 @@ func (s *Service) EstimateWorkflowCost(ctx context.Context, user *model.User, ki
 	if unavailable != "" {
 		out["unavailable"] = unavailable
 	}
+	if s.viewerPaysRinggit(user.ID) {
+		addRinggitPrice(out, int64(math.Round(each*float64(CreditScale))), int(count))
+	}
 	return out, nil
 }
 
@@ -264,13 +269,20 @@ func (s *Service) QuoteDrama(ctx context.Context, user *model.User, input DramaQ
 			key := firstNonEmpty(resolution, "total")
 			out.Totals[key] = roundCredits(total)
 		}
-		if len(out.Totals) == 1 {
-			for _, value := range out.Totals {
-				v := value
-				out.Total = &v
-			}
-			out.Totals = nil
+	}
+	if s.viewerPaysRinggit(user.ID) {
+		out.TotalsMYR = make(map[string]string, len(out.Totals))
+		for key, value := range out.Totals {
+			out.TotalsMYR[key] = formatRinggit(int64(math.Round(value * float64(CreditScale))))
 		}
+		out.Instructions = strings.TrimSpace(out.Instructions + " " + agencyPriceNote + " Use totalsMYR.")
+	}
+	if input.Purpose != "film" && len(out.Totals) == 1 {
+		for _, value := range out.Totals {
+			v := value
+			out.Total = &v
+		}
+		out.Totals = nil
 	}
 	data, _ := json.Marshal(out)
 	run.QuotesJSON = appendQuoteLog(run.QuotesJSON, string(data))

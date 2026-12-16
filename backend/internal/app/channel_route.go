@@ -282,6 +282,21 @@ func resetChannelRouteConfig(input map[string]any) bool {
 	return true
 }
 
+// replaceTaskRoute 只换掉任务正文里的执行顺序，其余（包括已加密的字段）原样保留。
+func replaceTaskRoute(raw string, targets any) (string, error) {
+	var input map[string]any
+	if err := json.Unmarshal([]byte(raw), &input); err != nil {
+		return "", err
+	}
+	config, _ := input["config"].(map[string]any)
+	if config == nil {
+		return raw, nil
+	}
+	config["routeTargets"], config["routeIndex"] = targets, "0"
+	encoded, err := json.Marshal(input)
+	return string(encoded), err
+}
+
 func resetChannelRouteIndex(raw string) string {
 	if !strings.Contains(raw, "routeTargets") {
 		return raw

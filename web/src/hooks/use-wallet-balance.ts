@@ -9,7 +9,8 @@ const WALLET_STALE_TIME_MS = 5 * 60_000;
 const walletBalanceQueryKey = (userId: string) => ["wallet-balance", userId] as const;
 
 export type WalletSnapshot = {
-    availableMicrocredits: number;
+    /** 代理公司员工看不到公司余额，为 null；够不够付由服务端判断。 */
+    availableMicrocredits: number | null;
     policy: WalletSummary["policy"];
 };
 
@@ -23,7 +24,7 @@ export function useWalletBalance(userId?: string, enabled = true) {
         queryFn: async (): Promise<WalletSnapshot> => {
             const wallet = await getWallet(1, 1);
             if (wallet.account.userId !== activeUserId) throw new Error("积分账户与当前用户不一致");
-            return { availableMicrocredits: wallet.account.availableMicrocredits, policy: wallet.policy };
+            return { availableMicrocredits: wallet.agency?.balanceHidden ? null : wallet.account.availableMicrocredits, policy: wallet.policy };
         },
         staleTime: WALLET_STALE_TIME_MS,
         refetchOnWindowFocus: false,

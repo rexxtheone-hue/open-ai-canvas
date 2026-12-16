@@ -295,6 +295,9 @@ func (s *Service) switchTaskToNextRoute(task *model.Task, attempts []model.Route
 	}
 	if err := s.repo.SwitchTaskLogicalRoute(task.ID, previousRouteID, selected.Route.ID, string(encoded), task.BillingOrderID, selected.ChannelModel.ChannelID, selected.ChannelModel.ID, replacement, costOrder.BillingCostSnapshot); err != nil {
 		if errors.Is(err, repository.ErrInsufficientCredits) {
+			if replacement != nil && replacement.WalletID != "" {
+				return nil, insufficientCreditsError(replacement)
+			}
 			return nil, BadAuthRequest("模型服务价格发生变化，当前积分余额不足")
 		}
 		if errors.Is(err, repository.ErrTenantPoolInsufficient) {

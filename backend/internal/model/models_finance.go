@@ -85,6 +85,9 @@ type BillingOrder struct {
 	CreatedAt          time.Time     `json:"createdAt" gorm:"index"`
 	UpdatedAt          time.Time     `json:"updatedAt"`
 
+	// WalletID 是代理公司 ID：非空时从公司的马币钱包扣款，用户自己的积分不动。
+	WalletID string `json:"walletId,omitempty" gorm:"size:36;not null;default:'';index"`
+
 	BillingTenantSnapshot `gorm:"embedded"`
 }
 

@@ -12,6 +12,7 @@ import { useUserStore } from "@/stores/use-user-store";
 
 export function WorkspaceSidebarCheckin({ collapsed }: { collapsed: boolean }) {
     const user = useUserStore((state) => state.user);
+    const agency = useUserStore((state) => state.agency);
     const creditsEnabled = useUserStore((state) => state.features.creditsEnabled);
     const brandName = useAppearanceStore((state) => state.appearance.brandName);
     const { policy, refresh } = useWalletBalance(user?.id, Boolean(user) && creditsEnabled);
@@ -23,7 +24,7 @@ export function WorkspaceSidebarCheckin({ collapsed }: { collapsed: boolean }) {
         checkinBonusMicrocredits: policy?.checkinBonusMicrocredits,
         checkedInToday: policy?.checkedInToday,
     });
-    if (!user || !visible || !policy) return null;
+    if (!user || agency || !visible || !policy) return null;
 
     const amount = formatCredits(policy.checkinBonusMicrocredits, 2);
     const title = sidebarCheckinTitle(brandName);

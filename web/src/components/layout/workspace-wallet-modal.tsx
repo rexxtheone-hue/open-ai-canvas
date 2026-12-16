@@ -3,6 +3,7 @@ import { Check, ChevronLeft, ChevronRight, CircleAlert, Coins, CreditCard, Histo
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 
+import { AgencyWalletModal } from "@/components/agency/agency-wallet-modal";
 import { PaymentCheckoutCode } from "@/components/payment-checkout-code";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { formatCredits } from "@/constant/credits";
@@ -17,6 +18,7 @@ import { useUserStore } from "@/stores/use-user-store";
 type WalletModalTab = "topup" | "redeem" | "history";
 
 export function WorkspaceWalletHost() {
+    const agency = useUserStore((state) => state.agency);
     const creditsEnabled = useUserStore((state) => state.features.creditsEnabled);
     const { pathname, search } = useLocation();
     const navigate = useNavigate();
@@ -54,6 +56,7 @@ export function WorkspaceWalletHost() {
     }, [navigate, pathname, search]);
 
     if (!creditsEnabled) return null;
+    if (agency) return <AgencyWalletModal agency={agency} open={open} onClose={() => setOpen(false)} />;
     return (
         <WorkspaceWalletModal
             open={open}

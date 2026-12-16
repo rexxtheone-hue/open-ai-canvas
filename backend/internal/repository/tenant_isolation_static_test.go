@@ -51,6 +51,11 @@ const (
 
 // tenantIsolationAllowlist 是逐个审阅过、确实不需要（或不能）按租户限定的函数。
 var tenantIsolationAllowlist = map[string]string{
+	// 代理公司（马币钱包）：只在平台租户内，按公司 ID 限定；公司归属由 app 层 AgencyMembership / adminAgencyClient 核对
+	"Repository.AgencyMembers":      "按公司 ID 列出成员，公司由 app 层核对",
+	"Repository.AgencySpending":     "按付款钱包（公司 ID）统计用量",
+	"Repository.AgencyStatement":    "按付款钱包（公司 ID）统计月结单",
+	"Repository.AgencyMemberLedger": "按公司钱包和本人的订单读取流水",
 	// 账号
 	"Repository.CreateAuthSessionForUser": reasonAuthGlobal,
 	"lockProfileUser":                     reasonAuthGlobal,

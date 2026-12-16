@@ -87,6 +87,9 @@ export const defaultFeatureAvailability: FeatureAvailability = {
     videoWorkbenchEnabled: false,
 };
 
+/** 代理公司成员：用公司的马币钱包付款，页面只显示 RM。 */
+export type AgencyMembership = { clientId: string; name: string; role: "owner" | "staff" };
+
 type UserStore = {
     hydrated: boolean;
     user: LocalUser | null;
@@ -95,8 +98,10 @@ type UserStore = {
     features: FeatureAvailability;
     /** 员工角色可访问的管理接口前缀；超级管理员与普通用户为空。 */
     adminAccess: string[];
+    agency: AgencyMembership | null;
     setUser: (user: LocalUser | null) => void;
     setAdminAccess: (access?: string[]) => void;
+    setAgency: (agency?: AgencyMembership | null) => void;
     setRuntimeLimits: (limits?: RuntimeLimits) => void;
     setDrawingEngine: (setting?: CanvasDrawingEngineSetting) => void;
     setFeatures: (features?: FeatureAvailability) => void;
@@ -111,11 +116,13 @@ export const useUserStore = create<UserStore>()((set) => ({
     drawingEngine: { defaultEngine: DEFAULT_DRAWING_ENGINE },
     features: defaultFeatureAvailability,
     adminAccess: [],
+    agency: null,
     setUser: (user) => set({ user }),
     setAdminAccess: (adminAccess) => set({ adminAccess: adminAccess || [] }),
+    setAgency: (agency) => set({ agency: agency || null }),
     setRuntimeLimits: (runtimeLimits) => set({ runtimeLimits: runtimeLimits || { activeTaskLimit: 5, resourceUploadMB: 50, recycleBinRetentionDays: 30 } }),
     setDrawingEngine: (drawingEngine) => set({ drawingEngine: drawingEngine || { defaultEngine: DEFAULT_DRAWING_ENGINE } }),
     setFeatures: (features) => set({ features: features ? { ...defaultFeatureAvailability, ...features } : defaultFeatureAvailability }),
     setHydrated: (hydrated) => set({ hydrated }),
-    clearSession: () => set({ user: null, adminAccess: [], runtimeLimits: { activeTaskLimit: 5, resourceUploadMB: 50, recycleBinRetentionDays: 30 }, drawingEngine: { defaultEngine: DEFAULT_DRAWING_ENGINE }, features: defaultFeatureAvailability }),
+    clearSession: () => set({ user: null, agency: null, adminAccess: [], runtimeLimits: { activeTaskLimit: 5, resourceUploadMB: 50, recycleBinRetentionDays: 30 }, drawingEngine: { defaultEngine: DEFAULT_DRAWING_ENGINE }, features: defaultFeatureAvailability }),
 }));

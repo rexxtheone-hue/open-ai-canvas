@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { App, Popover } from "antd";
+import { creditText } from "@/lib/credit-display";
 import { requireUser } from "@/stores/use-auth-gate-store";
 import { generationStageText } from "@/lib/generation-task-display";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -726,7 +727,7 @@ function ProposalFooter({ action, config, refs, disabled, onConfirm, onSkip }: {
     const reason = studioBlockReason(config, state, model, { loggedIn: Boolean(user), creditsEnabled, availableCredits: availableMicrocredits === null ? null : availableMicrocredits / 1_000_000, cost: credits });
     return (
         <footer>
-            <span className="studio-hint">{model ? modelDisplayName(config, model) || model : "无可用模型"}{creditsEnabled && credits !== null ? ` · 约 ${credits.toLocaleString("zh-CN", { maximumFractionDigits: 2 })} 积分` : ""}</span>
+            <span className="studio-hint">{model ? modelDisplayName(config, model) || model : "无可用模型"}{creditsEnabled && credits !== null ? ` · 约 ${creditText(credits)}` : ""}</span>
             {reason ? <span className="studio-block-reason">{reason}</span> : null}
             <span style={{ flex: 1 }} />
             <button type="button" className="studio-mini-button" disabled={disabled} onClick={onSkip}>跳过</button>

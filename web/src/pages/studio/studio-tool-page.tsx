@@ -3,6 +3,7 @@ import { App, Popover, Switch } from "antd";
 import { ArrowLeftRight, AudioLines, ChevronRight, Crop, Film, ImagePlus, ListVideo, Loader2, Mic, Music, SlidersHorizontal, Sparkles, Video, X } from "./studio-icons";
 import { useSearchParams } from "react-router";
 
+import { creditNumber } from "@/lib/credit-display";
 import { AudioSettingsPanel } from "@/components/audio-settings-panel";
 import { ImageSettingsPanel } from "@/components/image-settings-panel";
 import { VideoSettingsPanel } from "@/components/video-settings-panel";
@@ -747,10 +748,10 @@ export default function StudioToolPage({ toolId }: { toolId: string }) {
                                         }}
                                     >草稿 480p</button>
                                     {upscaleAvailable ? (
-                                        <button type="button" aria-pressed={Boolean(state.video.autoUpscale)} title="生成完成后自动交给视频高清再出一版（另计积分）" onClick={() => studio.updateVideo({ autoUpscale: !state.video.autoUpscale })}>自动高清</button>
+                                        <button type="button" aria-pressed={Boolean(state.video.autoUpscale)} title="生成完成后自动交给视频高清再出一版（另外收费）" onClick={() => studio.updateVideo({ autoUpscale: !state.video.autoUpscale })}>自动高清</button>
                                     ) : null}
                                 </div>
-                                {state.video.autoUpscale && upscaleAvailable ? <p className="studio-hint">完成后会自动提交视频高清，另按高清价格扣积分；需要保持 Studio 页面打开。</p> : null}
+                                {state.video.autoUpscale && upscaleAvailable ? <p className="studio-hint">完成后会自动提交视频高清，另按高清价格收费；需要保持 Studio 页面打开。</p> : null}
                             </div>
                         ) : null}
 
@@ -865,7 +866,7 @@ export default function StudioToolPage({ toolId }: { toolId: string }) {
                             <button type="button" className="studio-generate-button" disabled={Boolean(blockReason) || submitting || uploading || Boolean(slotUploading)} onClick={() => void handleGenerate()}>
                                 <Sparkles aria-hidden />
                                 {submitting ? "提交中…" : specialtySpec?.shotPlan ? "生成视频" : "生成"}
-                                {creditsEnabled && credits !== null ? <span className="studio-cost"><CreditSymbol />{credits.toLocaleString("zh-CN", { maximumFractionDigits: 2 })}</span> : null}
+                                {creditsEnabled && credits !== null ? <span className="studio-cost"><CreditSymbol />{creditNumber(credits)}</span> : null}
                             </button>
                         </div>
                         <p className="studio-block-reason" role="status">

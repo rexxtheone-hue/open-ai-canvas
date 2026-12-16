@@ -23,7 +23,7 @@ import (
 const mcpInstructions = `OmniMuse is an AI image and video studio. Use these tools to generate images and videos with the user's OmniMuse credits.
 Workflow: (1) when you need a model's options (sizes, durations, operations), call list_models; (2) call generate_image or generate_video; (3) videos take minutes, so call get_generation with the returned id until status is "succeeded", then show the output URLs to the user.
 Models: never ask the user which model to use and never offer a list of models to choose from. Leave model empty to use the default, or use the one the playbook names; only when the user names a model themselves, use that one.
-Every generation costs credits. If the request is expensive (video, 4K, multiple outputs), call estimate_cost first and tell the user the price.
+Every generation costs credits. If the request is expensive (video, 4K, multiple outputs), call estimate_cost first and tell the user the price. Company accounts pay in Malaysian ringgit: when a result carries priceMYR, totalsMYR or balanceMYR, show only those RM amounts and never mention credits, even where a playbook says credits.
 References: the user's uploaded images, videos, audio and saved characters live in their OmniMuse library. When the user names a file, character or "the material I used before", call list_assets (search by name) or get_generation (its "references" list) and pass the asset ids in reference_image_urls, first_frame_url, reference_audio_urls and so on. Public https URLs also work. Refer to references in the prompt by order: image 1, image 2, audio 1. If list_assets reports several different files with the same name, ask the user which one to use; files marked sameNameIdentical are the same content, so either is fine.
 Video sound is on by default. Results also appear in the user's OmniMuse Studio library.
 Workflows: OmniMuse has ready-made playbooks (slash commands) for multi-step jobs such as /product-photoshoot, /ugc-ad, /static-ads, /adapt-ad, /hook-variants, /localize-ads, /resize-ads, /festive-campaign and /video-upgrade. When the user writes /<name>, "run /<name>", /help, or asks for one of these results, call get_skill (or list_skills for /help) first and follow the playbook. In Claude these commands also appear with an omnimuse- prefix (for example /omnimuse-promo-reel or /omnimuse-story-animation): treat /omnimuse-<name> exactly like /<name>.
@@ -207,10 +207,26 @@ func withPreviews(svc *service.Service, user *model.User, result *mcp.CallToolRe
 	return result
 }
 
+// generationCostText 是生成完成后的费用：代理公司成员看马币，其他人看积分。
+func generationCostText(g *service.OpenAPIGeneration) string {
+	if g.PriceMYR != "" {
+		return g.PriceMYR
+	}
+	return fmt.Sprintf("%g credits", g.Credits)
+}
+
+// quoteCostText 是报价的一句话说明；代理公司成员只报马币。
+func quoteCostText(quote map[string]any) string {
+	if price, _ := quote["priceMYR"].(string); price != "" {
+		return fmt.Sprintf("Estimated cost: %s. %v", price, quote["priceNote"])
+	}
+	return fmt.Sprintf("Estimated cost: %v credits.", quote["credits"])
+}
+
 func generationSummary(g *service.OpenAPIGeneration) string {
 	switch model.TaskStatus(g.Status) {
 	case model.TaskStatusSucceeded:
-		lines := []string{fmt.Sprintf("Generation %s finished (%g credits).", g.ID, g.Credits)}
+		lines := []string{fmt.Sprintf("Generation %s finished (%s).", g.ID, generationCostText(g))}
 		for _, output := range g.Outputs {
 			lines = append(lines, fmt.Sprintf("%s: %s", output.Type, output.URL))
 			if output.PreviewURL != "" {
@@ -241,6 +257,9 @@ func newMCPServer(svc *service.Service) *mcp.Server {
 			account, err := svc.OpenAPIAccount(ctx, user)
 			if err != nil {
 				return nil, nil, err
+			}
+			if account.BalanceMYR != "" {
+				return mcpText(account, fmt.Sprintf("Signed in as %s of %s: %s. %s", account.Username, account.Company, account.BalanceMYR, account.PriceNote)), nil, nil
 			}
 			return mcpText(account, fmt.Sprintf("Signed in as %s with %g credits available.", account.Username, account.AvailableCredits)), nil, nil
 		})
@@ -313,7 +332,7 @@ func newMCPServer(svc *service.Service) *mcp.Server {
 			if err != nil {
 				return nil, nil, err
 			}
-			return mcpText(quote, fmt.Sprintf("Estimated cost: %v credits.", quote["credits"])), nil, nil
+			return mcpText(quote, quoteCostText(quote)), nil, nil
 		})
 
 	generate := func(kind string) func(context.Context, service.OpenAPIGenerationRequest, time.Duration) (*mcp.CallToolResult, any, error) {

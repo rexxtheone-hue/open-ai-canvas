@@ -5,6 +5,7 @@ import { ArrowLeft, Box, Check, Compass, Globe, ImagePlus, Loader2, Plus, Sparkl
 import { useNavigate } from "react-router";
 import * as THREE from "three";
 
+import { creditNumber } from "@/lib/credit-display";
 import { AppModal } from "@/components/ui/product/app-modal/app-modal";
 import { CreditSymbol } from "@/constant/credits";
 import type { CreationAttachment } from "@/pages/create/creation-assets";
@@ -218,7 +219,7 @@ export function StudioCreateWorldModal({ open, onClose, initialPrompt = "", onCr
             <button type="button" className="studio-world-action" disabled={Boolean(studio.blockReason) || studio.submitting || uploading} onClick={() => void preview()}>
                 <Globe aria-hidden />
                 <span><b>{studio.submitting ? "提交中…" : "预览 360° 全景"}</b><small>预计约 30 秒</small></span>
-                {studio.creditsEnabled && studio.credits !== null ? <em><CreditSymbol />{studio.credits.toLocaleString("zh-CN", { maximumFractionDigits: 2 })}</em> : null}
+                {studio.creditsEnabled && studio.credits !== null ? <em><CreditSymbol />{creditNumber(studio.credits)}</em> : null}
             </button>
             <button type="button" className="studio-world-action" disabled title="后台还没有支持「3D 世界」的模型">
                 <Box aria-hidden />

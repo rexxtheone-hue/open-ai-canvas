@@ -273,6 +273,23 @@ schema v27 为 `channel_model_price_tiers` 和 `billing_orders` 添加 `cost_con
 - `allowCustom` 只开放支持值之外的输入，不新增上游分辨率能力；比例协议未配置对应质量值时不开放该档位。模型声明的精确像素可不满足 16px 对齐；自定义像素仍须满足请求端的 16px 对齐及尺寸限制。
 - 未声明 `presets` 时，界面从已有支持值推导候选；禁用尺寸参数时清除分档配置。发布与回滚均无需数据库迁移，但旧程序不识别分档组合约束，回滚前应核对相关模型配置。
 
+## 代理公司（马币钱包）
+
+schema v93 新增四张表，为 `billing_orders` 增加 `wallet_id`（非空、默认空字符串、有索引），为 `channel_models` 增加 `agency_only`，并把 Cloudwise 上在用的 Seedance 各复制成一个「- NSFW」模型。迁移只新增，不改现有订单、积分、模型和价格；旧程序拒绝连接更高版本的数据库，回退时需同时恢复升级前的数据库备份。
+
+| 表 | 内容 |
+| --- | --- |
+| `agency_clients` | 公司名称、备注、状态、每人同时生成数量。与有自己网址的 `tenants` 无关 |
+| `agency_client_members` | 以 `user_id` 为主键，一个账号最多属于一家公司；`role` 为 `owner` 或 `staff`，`monthly_limit_microcredits` 为 0 表示不限 |
+| `agency_client_prices` | 公司对一个模型规格的售价与线路开关，主键 `(client_id, channel_model_id, selector_key)`；`channels` 为空表示跟随默认线路，空数组表示全部关闭 |
+| `agency_price_references` | 定价时看的官方价与成本，全站共用，只给平台管理员看，不参与扣费 |
+
+- 公司钱包复用 `credit_accounts` 与 `credit_ledger_entries`，`user_id` 填公司 ID。1 积分 = RM0.01，RM1 = 100,000,000 微积分。
+- `wallet_id` 非空的订单从公司钱包预扣、结算和退款，成员自己的积分不动。
+- 视频规格必须有公司售价才开放；没有每秒价的其他模型按积分面值折成马币。促销和倍率不叠加。
+- `channel_models.agency_only` 的模型只有代理公司成员看得到、能下单，管理员也不例外；公司填了价才出现。Seedance 的 NSFW 版就是这样：模型键多 `-nsfw`，上游模型不变，线路只有 Tencent 和 Cloudwise。用这类模型做的作品不能发布到公开社区。
+- 同一渠道里上游模型相同的，官方价与成本一起改。
+
 ## 插件管理
 
 | 表 | 用途 | 关键边界 |

@@ -77,6 +77,8 @@ type ChannelModel struct {
 	RouteOnly  bool                    `json:"routeOnly" gorm:"not null;default:false"`
 	// AdminOnly 的模型只有平台管理员在目录里看得到、能下单，用于上线前测试新线路。
 	AdminOnly bool `json:"adminOnly" gorm:"not null;default:false"`
+	// AgencyOnly 的模型只有代理公司成员看得到、能下单（例如 Seedance 的 NSFW 版），要在公司价目表里填价才开放。
+	AgencyOnly bool `json:"agencyOnly" gorm:"not null;default:false"`
 }
 
 // ChannelModelRouteRule 指定一组分辨率（可再限定时长区间）由哪些渠道模型依次执行。

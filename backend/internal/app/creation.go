@@ -64,7 +64,7 @@ func creationConflict(message string) error {
 }
 func creationError(err error) error {
 	if errors.Is(err, repository.ErrInsufficientCredits) {
-		return BadAuthRequest("积分不足，请充值后重试")
+		return BadAuthRequest("余额不足，请充值后重试")
 	}
 	if errors.Is(err, repository.ErrTenantPoolInsufficient) {
 		return BadAuthRequest(tenantPoolUnavailableMessage)

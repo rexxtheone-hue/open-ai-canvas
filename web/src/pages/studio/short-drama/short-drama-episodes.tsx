@@ -14,6 +14,7 @@ import {
     type ShortDramaPlan,
     type ShortDramaProject,
 } from "@/services/api/short-drama";
+import { creditNumber, creditText, paysRinggit } from "@/lib/credit-display";
 import { translateKnownText } from "@/lib/i18n/runtime";
 import { useUserStore } from "@/stores/use-user-store";
 import { Captions, Check, Music, Scissors, TextSize, ChevronDown, ChevronRight, Copy, Download, Loader2, Maximize2, Play, RefreshCw, Crop, Sparkles, Video, Volume2, WandSparkles, X } from "../studio-icons";
@@ -50,8 +51,9 @@ function takeURL(clip: ShortDramaClip) {
     return clip.take?.status === "succeeded" ? clip.take.results?.[0] : undefined;
 }
 
+/** 图标旁的价格：积分只写数字，马币带 RM。 */
 function money(value: number) {
-    return value.toLocaleString("zh-CN", { maximumFractionDigits: 2 });
+    return paysRinggit() ? creditText(value) : creditNumber(value);
 }
 
 /** 剪辑版本的名字：有配乐时同一号会有两个版本（无配乐 / 配乐）。 */
@@ -762,7 +764,7 @@ function EpisodeView({
     const replan = () =>
         modal.confirm({
             title: "重新排分镜",
-            content: "用现有的角色和场景重新排每一段的分镜和视频描述，不扣积分，大约 3–6 分钟。已经生成的片段会清掉。",
+            content: "用现有的角色和场景重新排每一段的分镜和视频描述，不收费，大约 3–6 分钟。已经生成的片段会清掉。",
             okText: "重新排",
             cancelText: "取消",
             onOk: () => act({ action: "replan" }),
@@ -800,7 +802,7 @@ function EpisodeView({
     const generateAll = () =>
         modal.confirm({
             title: "生成整集",
-            content: `生成 ${pending.length} 段（${settings.quality}${settings.count > 1 ? `，每段 ${settings.count} 个版本` : ""}），约 ${money(pendingCost)} 积分。`,
+            content: `生成 ${pending.length} 段（${settings.quality}${settings.count > 1 ? `，每段 ${settings.count} 个版本` : ""}），约 ${creditText(pendingCost)}。`,
             okText: "生成",
             cancelText: "取消",
             onOk: () => act({ action: "generate" }),
@@ -825,7 +827,7 @@ function EpisodeView({
                             </button>
                         </div>
                     ) : (
-                        <p className="sd-ep-desc">AI 正在设计镜头、对白时间和每段的视频描述，大约 3–6 分钟，这一步不扣积分。</p>
+                        <p className="sd-ep-desc">AI 正在设计镜头、对白时间和每段的视频描述，大约 3–6 分钟，这一步不收费。</p>
                     )}
                 </div>
             </article>
@@ -841,7 +843,7 @@ function EpisodeView({
                     <Loader2 className="sd-spin" aria-hidden />
                     <div>
                         <strong>AI 正在设计镜头、对白时间和每段的视频描述</strong>
-                        <span>大约 3–6 分钟，这一步不扣积分。</span>
+                        <span>大约 3–6 分钟，这一步不收费。</span>
                     </div>
                 </section>
             </main>
@@ -989,7 +991,7 @@ function EpisodeView({
             {current && !editView ? <ClipPanel project={project} episode={number} clip={current} settings={settings} act={(action) => void act(action)} acting={acting} onEditInChat={onEditInChat} /> : null}
             {edit?.status === "failed" ? <p className="sd-ep-error">{translateKnownText(edit.error || "") || "剪辑失败"}</p> : null}
             {edit?.notes?.length ? <p className="sd-ep-notice">{edit.notes.map((note) => translateKnownText(note) || note).join(" ")}</p> : null}
-            {embedded && stale ? <p className="sd-ep-notice">这一集的生成资料不完整，片段生成不了。按「重新排分镜」，会沿用现有的角色和场景重排，不扣积分。</p> : null}
+            {embedded && stale ? <p className="sd-ep-notice">这一集的生成资料不完整，片段生成不了。按「重新排分镜」，会沿用现有的角色和场景重排，不收费。</p> : null}
         </article>
     );
     const player = playing ? (
@@ -1050,7 +1052,7 @@ function EpisodeView({
                     <span className="sd-btn-dd is-static">{project.aspectRatio}</span>
                 </div>
             </div>
-            {stale ? <p className="sd-ep-notice">这一集的生成资料不完整，片段生成不了。按「重新排分镜」，会沿用现有的角色和场景重排，不扣积分。</p> : null}
+            {stale ? <p className="sd-ep-notice">这一集的生成资料不完整，片段生成不了。按「重新排分镜」，会沿用现有的角色和场景重排，不收费。</p> : null}
             {card}
             {player}
         </main>

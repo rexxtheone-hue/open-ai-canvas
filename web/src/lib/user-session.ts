@@ -46,6 +46,7 @@ export async function applyUserSession(payload: AuthSessionPayload) {
     withCanvasStorePersistenceSuppressed(() => withAssetStorePersistenceSuppressed(() => withUserScopedPersistenceSuppressed(() => {
         resetUserScopedMemory();
     })));
+    useUserStore.getState().setAgency(payload.agency);
     useUserStore.getState().setUser(payload.user);
     useUserStore.getState().setRuntimeLimits(payload.runtimeLimits);
     useUserStore.getState().setDrawingEngine(payload.drawingEngine);

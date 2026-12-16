@@ -3,6 +3,7 @@ import { Check, Camera, ChevronDown, Clapperboard, Expand, FileImage, History, I
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 
+import { creditText } from "@/lib/credit-display";
 import { ImageSizePicker } from "@/components/image-size-picker";
 import { MediaPreview } from "@/components/media-preview";
 import { ModelPicker } from "@/components/model-picker";
@@ -20,7 +21,7 @@ import { submitBackendGenerationTask } from "@/services/api/generation-task";
 import { cancelGenerationTask, queryGenerationTask, retryGenerationTask, type GenerationTask } from "@/services/api/task-center";
 import { capabilitySupportedModes, createWorkbenchTask, listWorkbenchTasks, listWorkbenchTools, normalizeWorkbenchGuide, resolveWorkbenchResourceURL, type WorkbenchKind, type WorkbenchPromptPreset, type WorkbenchTool } from "@/services/api/workbench";
 import { resourceStorageKey, resolveResourceUrl, uploadResourceFile } from "@/services/api/resources";
-import { formatCredits, requestCreditCost } from "@/constant/credits";
+import { requestCreditCost } from "@/constant/credits";
 import { useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
 import { logicalModelIDForConfig, modelDisplayName, modelOptionName, resolveModelChannel, selectableModelsByCapability, useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
 import { useUserStore } from "@/stores/use-user-store";
@@ -806,9 +807,9 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
     const estimateLabel = !creditsEnabled
         ? ""
         : estimateCredits !== null
-          ? `${estimateEstimated || estimateTone !== "quote" ? "预估" : "预计"} ${estimateCredits.toLocaleString("zh-CN", { maximumFractionDigits: 6 })} 积分`
+          ? `${estimateEstimated || estimateTone !== "quote" ? "预估" : "预计"} ${creditText(estimateCredits, 6)}`
           : estimateTone === "loading"
-            ? "正在计算积分"
+            ? "正在计算费用"
             : estimateTone === "usage"
               ? "按实际用量结算"
               : "报价暂不可用";
@@ -1245,7 +1246,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
                                     </div>
                                 )}
                                 <div className="workbench-submit-estimate" aria-live="polite">
-                                    <span className="workbench-submit-estimate-label">{estimateLabel || "预估可用积分"}</span>
+                                    <span className="workbench-submit-estimate-label">{estimateLabel || "预估费用"}</span>
                                     {selectedModel ? (
                                         <span className="workbench-submit-estimate-model">使用 {modelDisplayName(config, selectedModel)}</span>
                                     ) : null}
@@ -1451,8 +1452,8 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
                                     <dd>{elapsedLabel(detailTask)}</dd>
                                 </div>
                                 <div>
-                                    <dt>积分</dt>
-                                    <dd>{detailTask.billing ? `${formatCredits(detailTask.billing.amountMicrocredits)} · ${detailTask.billing.status}` : "--"}</dd>
+                                    <dt>费用</dt>
+                                    <dd>{detailTask.billing ? `${creditText(detailTask.billing.amountMicrocredits / 1_000_000, 6)} · ${detailTask.billing.status}` : "--"}</dd>
                                 </div>
                                 <div>
                                     <dt>创建时间</dt>

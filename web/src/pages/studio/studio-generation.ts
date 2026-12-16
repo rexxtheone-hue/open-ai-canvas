@@ -1,3 +1,4 @@
+import { creditText, paysRinggit } from "@/lib/credit-display";
 import { creationAttachmentKind, splitCreationAttachments, type CreationAttachment } from "@/pages/create/creation-assets";
 import { creationVideoConfig } from "@/pages/create/creation-generation-config";
 import { audioGenerationPrompt, isDoubaoAudioConfig } from "@/lib/audio-generation";
@@ -470,7 +471,7 @@ export function studioBlockReason(config: AiConfig, state: StudioToolState, mode
     }
     if (context.creditsEnabled && context.cost !== null && context.availableCredits !== null && context.cost > context.availableCredits) {
         const missing = Math.ceil((context.cost - context.availableCredits) * 100) / 100;
-        return `积分不足，还差 ${missing.toLocaleString("zh-CN", { maximumFractionDigits: 2 })}`;
+        return paysRinggit() ? `公司余额不足，还差 ${creditText(missing)}` : `积分不足，还差 ${missing.toLocaleString("zh-CN", { maximumFractionDigits: 2 })}`;
     }
     return "";
 }

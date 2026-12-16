@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { App } from "antd";
 
+import { creditNumber, creditText, paysRinggit } from "@/lib/credit-display";
 import { actShortDramaCast, startShortDramaCast, type ShortDramaCastAction, type ShortDramaCastEntity, type ShortDramaGen, type ShortDramaPlan, type ShortDramaProject } from "@/services/api/short-drama";
 import { translateKnownText } from "@/lib/i18n/runtime";
 import { ArrowRight, Check, ChevronDown, Download, Film, Filter, Loader2, Maximize2, PenLine, Plus, RefreshCw, RotateCcw, Search, Sparkles, X } from "../studio-icons";
@@ -53,8 +54,9 @@ function entityReady(entity: ShortDramaCastEntity) {
     return done(entity.image);
 }
 
+/** 图标旁的价格：积分只写数字，马币带 RM。 */
 function money(value: number) {
-    return value.toLocaleString("zh-CN", { maximumFractionDigits: 2 });
+    return paysRinggit() ? creditText(value) : creditNumber(value);
 }
 
 function remainingCost(entities: ShortDramaCastEntity[]) {
@@ -459,7 +461,7 @@ export function ShortDramaCastStep({ project, onChange, onContinue, onEditInChat
     const generateAll = () =>
         modal.confirm({
             title: "全部生成",
-            content: `会为每个角色生成 4 张脸给你挑，也会生成所有场景和道具，约 ${money(cost)} 积分。挑好脸之后，服装和设定图会自动生成，每个角色另外约 ${money(PRICE.outfit + PRICE.picture)} 积分。`,
+            content: `会为每个角色生成 4 张脸给你挑，也会生成所有场景和道具，约 ${creditText(cost)}。挑好脸之后，服装和设定图会自动生成，每个角色另外约 ${creditText(PRICE.outfit + PRICE.picture)}。`,
             okText: "生成",
             cancelText: "取消",
             onOk: () => act({ action: "all" }),
@@ -475,7 +477,7 @@ export function ShortDramaCastStep({ project, onChange, onContinue, onEditInChat
                     <Loader2 className="sd-spin" aria-hidden />
                     <div>
                         <strong>AI 正在为每个角色、场景和道具写生成图片的描述</strong>
-                        <span>大约 2–4 分钟，这一步不扣积分。</span>
+                        <span>大约 2–4 分钟，这一步不收费。</span>
                     </div>
                 </section>
             </main>
@@ -490,7 +492,7 @@ export function ShortDramaCastStep({ project, onChange, onContinue, onEditInChat
                 <section className="sd-card sd-cast-prep">
                     <div>
                         <strong>{translateKnownText(cast.error || "") || "出错了"}</strong>
-                        <span>这一步不扣积分，可以直接重新准备。</span>
+                        <span>这一步不收费，可以直接重新准备。</span>
                     </div>
                     <button type="button" className="sd-btn is-accent" disabled={acting} onClick={retryCast}>
                         {acting ? <Loader2 className="sd-spin" aria-hidden /> : <RotateCcw aria-hidden />}

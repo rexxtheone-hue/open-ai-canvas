@@ -1,0 +1,156 @@
+.agency-price-sheet {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 12px;
+    padding-bottom: 24px;
+}
+
+.agency-price-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 24px;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+}
+
+.agency-price-failed {
+    color: var(--admin-status-error);
+}
+
+.agency-price-scroll {
+    min-width: 0;
+    overflow-x: auto;
+    border: 1px solid var(--admin-card-border);
+    border-radius: var(--r-lg);
+    background: var(--admin-layer-1);
+}
+
+.agency-price-table {
+    width: 100%;
+    min-width: 1080px;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+.agency-price-table th,
+.agency-price-table td {
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--admin-divider);
+    text-align: left;
+    vertical-align: top;
+    line-height: 24px;
+}
+
+.agency-price-table tbody:last-child tr:last-child td {
+    border-bottom: 0;
+}
+
+.agency-price-table thead th {
+    color: color-mix(in srgb, var(--foreground) 60%, transparent);
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.agency-price-table .is-model th {
+    background: var(--admin-surface-2);
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.agency-price-table .is-number {
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.agency-price-sub,
+.agency-price-note {
+    color: color-mix(in srgb, var(--foreground) 55%, transparent);
+    font-size: 12px;
+}
+
+.agency-price-note {
+    max-width: 860px;
+    margin: 0;
+    line-height: 1.7;
+}
+
+.agency-price-channel {
+    display: flex;
+    width: 248px;
+    height: 28px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    margin-left: auto;
+}
+
+.agency-price-channel.is-off .ant-checkbox-wrapper,
+.agency-price-channel.is-off .agency-price-edit {
+    color: color-mix(in srgb, var(--foreground) 45%, transparent);
+    text-decoration: line-through;
+}
+
+.agency-price-line {
+    height: 28px;
+    line-height: 28px;
+}
+
+.agency-price-edit {
+    min-width: 56px;
+    padding: 0 6px;
+    border-radius: var(--admin-radius);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    cursor: pointer;
+}
+
+.agency-price-edit:hover,
+.agency-price-edit:focus-visible {
+    background: var(--admin-surface-2);
+    text-decoration: underline dotted;
+    text-underline-offset: 3px;
+}
+
+.agency-price-input.ant-input-number {
+    width: 104px;
+}
+
+.agency-price-input input {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    text-align: right !important;
+}
+
+.agency-price-input.is-filled.ant-input-number {
+    border-color: var(--admin-status-success);
+}
+
+.agency-price-discount {
+    font-weight: 600;
+}
+
+.agency-price-tag {
+    padding: 2px 6px;
+    border-radius: 4px;
+}
+
+.agency-price-tag.is-loss {
+    background: color-mix(in srgb, var(--admin-status-error) 12%, transparent);
+    color: var(--admin-status-error);
+}
+
+.agency-price-tag.is-thin {
+    background: color-mix(in srgb, var(--admin-status-warning) 14%, transparent);
+    color: var(--admin-status-warning);
+}
+
+.agency-price-hidden summary {
+    padding: 8px 0;
+    color: color-mix(in srgb, var(--foreground) 65%, transparent);
+    font-size: 13px;
+    cursor: pointer;
+}

@@ -35,6 +35,7 @@ type ChannelModelRequest struct {
 	RouteRules *[]model.ChannelModelRouteRule `json:"routeRules"`
 	RouteOnly  *bool                          `json:"routeOnly"`
 	AdminOnly  *bool                          `json:"adminOnly"`
+	AgencyOnly *bool                          `json:"agencyOnly"`
 }
 
 const maxAdminChannelModelBatchDeleteCount = 100
@@ -284,6 +285,9 @@ func (s *Service) SaveAdminChannelModel(actor *model.User, channelID string, id 
 	}
 	if req.AdminOnly != nil {
 		item.AdminOnly = *req.AdminOnly
+	}
+	if req.AgencyOnly != nil {
+		item.AgencyOnly = *req.AgencyOnly
 	}
 	if req.RouteRules != nil {
 		rules, ruleErr := s.normalizeChannelModelRouteRules(item, *req.RouteRules)

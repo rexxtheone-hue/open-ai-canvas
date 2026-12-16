@@ -142,6 +142,9 @@ func (s *Service) CreatePaymentOrder(ctx context.Context, actor *model.User, req
 	if err := s.RequireFeature(FeatureCredits); err != nil {
 		return nil, err
 	}
+	if err := s.rejectAgencyMember(actor.ID); err != nil {
+		return nil, err
+	}
 	idempotencyKey := strings.TrimSpace(request.IdempotencyKey)
 	if idempotencyKey == "" {
 		return nil, BadAuthRequest("支付幂等标识不能为空")

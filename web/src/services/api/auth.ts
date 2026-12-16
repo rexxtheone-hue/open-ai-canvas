@@ -1,3 +1,4 @@
+import type { AgencyMembership } from "@/stores/use-user-store";
 import type { ModelChannel } from "@/stores/use-config-store";
 import type { BillingOrder, CreditLedgerEntry } from "@/services/api/wallet";
 import type { GenerationTask, TaskStatus } from "@/services/api/task-center";
@@ -47,6 +48,7 @@ export type AuthSessionPayload = {
     drawingEngine?: CanvasDrawingEngineSetting;
     features?: FeatureAvailability;
     adminAccess?: string[];
+    agency?: AgencyMembership | null;
 };
 
 export type RuntimeLimits = {

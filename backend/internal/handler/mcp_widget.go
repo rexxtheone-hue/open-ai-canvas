@@ -38,7 +38,7 @@ func mcpWidgetData(generations ...*service.OpenAPIGeneration) map[string]any {
 		for _, output := range g.Outputs {
 			outputs = append(outputs, map[string]any{"type": output.Type, "url": output.URL, "previewUrl": output.PreviewURL, "width": output.Width, "height": output.Height, "durationMs": output.DurationMs})
 		}
-		items = append(items, map[string]any{"id": g.ID, "kind": g.Kind, "status": g.Status, "progress": g.Progress, "model": g.Model, "prompt": g.Prompt, "credits": g.Credits, "error": g.Error, "outputs": outputs, "webUrl": g.WebURL})
+		items = append(items, map[string]any{"id": g.ID, "kind": g.Kind, "status": g.Status, "progress": g.Progress, "model": g.Model, "prompt": g.Prompt, "credits": g.Credits, "priceMYR": g.PriceMYR, "error": g.Error, "outputs": outputs, "webUrl": g.WebURL})
 	}
 	return map[string]any{"generations": items}
 }
@@ -99,7 +99,7 @@ const mcpWidgetHTML = `<!doctype html>
       head.appendChild(el("span", "brand", "OmniMuse"));
       var label = g.status === "succeeded" ? "Done" : g.status === "failed" ? "Failed" : g.status === "cancelled" ? "Cancelled" : "In progress";
       head.appendChild(el("span", "chip" + (g.status === "succeeded" ? " ok" : g.status === "failed" ? " bad" : ""), label));
-      if (g.credits) head.appendChild(el("span", "chip", g.credits + " credits"));
+      if (g.priceMYR || g.credits) head.appendChild(el("span", "chip", g.priceMYR || g.credits + " credits"));
       box.appendChild(head);
       var outs = Array.isArray(g.outputs) ? g.outputs : [];
       if (g.status === "succeeded" && outs.length) {

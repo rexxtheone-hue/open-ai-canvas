@@ -143,6 +143,9 @@ func (s *Service) CheckinCredits(user *model.User) (*model.CreditAccount, bool, 
 	if err := s.RequireFeature(FeatureCredits); err != nil {
 		return nil, false, err
 	}
+	if err := s.rejectAgencyMember(user.ID); err != nil {
+		return nil, false, err
+	}
 	policy, err := s.creditPolicy()
 	if err != nil {
 		return nil, false, err

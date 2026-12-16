@@ -104,6 +104,12 @@ func (s *Service) PublishStudioWork(userID, taskID string, input StudioPublishIn
 	if task.Status != model.TaskStatusSucceeded {
 		return StudioPostView{}, BadAuthRequest("作品完成后才能发布")
 	}
+	// 社区发布后立刻公开、没有审核：只给代理公司的模型（NSFW 版）做的作品不能发布。
+	if channelID, modelKey, ok := strings.Cut(task.Model, "::"); ok {
+		if item, err := s.repo.ChannelModelByKey(channelID, modelKey); err == nil && item.AgencyOnly {
+			return StudioPostView{}, BadAuthRequest("用 NSFW 模型做的作品不能发布到社区")
+		}
+	}
 	media := make([]StudioMedia, 0)
 	for _, item := range studioMediaFromResult(task.ResultJSON) {
 		if strings.HasPrefix(item.StorageKey, "resource:") {

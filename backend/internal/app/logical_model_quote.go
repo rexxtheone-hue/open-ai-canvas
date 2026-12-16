@@ -26,6 +26,8 @@ type ChannelModelQuoteRequest struct {
 	Intent    ModelRequestIntent `json:"intent"`
 	// TenantID 由服务端按网址填入；代理商网址上报的是代理商零售价。
 	TenantID string `json:"-"`
+	// ViewerID 由服务端填入登录用户；代理公司成员上报的是公司价。
+	ViewerID string `json:"-"`
 }
 
 // QuoteChannelModel uses the same admission/defaults/SKU selection as task
@@ -52,6 +54,9 @@ func (s *Service) QuoteChannelModel(req ChannelModelQuoteRequest) (*LogicalModel
 		return nil, err
 	}
 	if err := s.tenantQuoteOrder(req.TenantID, order); err != nil {
+		return nil, err
+	}
+	if err := s.quoteAgencyOrder(req.ViewerID, order, input); err != nil {
 		return nil, err
 	}
 	return quoteFromOrder("", order, estimate), nil

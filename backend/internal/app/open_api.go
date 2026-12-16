@@ -95,15 +95,17 @@ type OpenAPIOutput struct {
 }
 
 type OpenAPIGeneration struct {
-	ID       string          `json:"id"`
-	Kind     string          `json:"kind"`
-	Status   string          `json:"status"`
-	Stage    string          `json:"stage,omitempty"`
-	Progress int             `json:"progress"`
-	Model    string          `json:"model,omitempty"`
-	Prompt   string          `json:"prompt,omitempty"`
-	Error    string          `json:"error,omitempty"`
-	Credits  float64         `json:"credits,omitempty"`
+	ID       string  `json:"id"`
+	Kind     string  `json:"kind"`
+	Status   string  `json:"status"`
+	Stage    string  `json:"stage,omitempty"`
+	Progress int     `json:"progress"`
+	Model    string  `json:"model,omitempty"`
+	Prompt   string  `json:"prompt,omitempty"`
+	Error    string  `json:"error,omitempty"`
+	Credits  float64 `json:"credits,omitempty"`
+	// PriceMYR 只给代理公司成员：他们用马币付款。
+	PriceMYR string          `json:"priceMYR,omitempty"`
 	Outputs  []OpenAPIOutput `json:"outputs,omitempty"`
 	// References 是这次生成用过的素材库素材，可以原样传回 generate_* 重复使用。
 	References []OpenAPIUsedReference `json:"references,omitempty"`
@@ -125,6 +127,10 @@ type OpenAPIAccount struct {
 	AvailableCredits float64 `json:"availableCredits"`
 	ReservedCredits  float64 `json:"reservedCredits"`
 	StudioURL        string  `json:"studioUrl,omitempty"`
+	// 代理公司成员用公司马币钱包付款，不看积分。
+	Company    string `json:"company,omitempty"`
+	BalanceMYR string `json:"balanceMYR,omitempty"`
+	PriceNote  string `json:"priceNote,omitempty"`
 }
 
 func microcreditsToCredits(value int64) float64 {
@@ -132,6 +138,9 @@ func microcreditsToCredits(value int64) float64 {
 }
 
 func (s *Service) OpenAPIAccount(ctx context.Context, user *model.User) (*OpenAPIAccount, error) {
+	if result, err := s.agencyOpenAPIAccount(ctx, user); err != nil || result != nil {
+		return result, err
+	}
 	account, err := s.repo.CreditAccount(user.ID)
 	if err != nil {
 		return nil, err
@@ -181,6 +190,8 @@ type OpenAPIPrice struct {
 	Tier    string  `json:"tier"`
 	Unit    string  `json:"unit"`
 	Credits float64 `json:"credits,omitempty"`
+	// PriceMYR 只给代理公司成员。
+	PriceMYR string `json:"priceMYR,omitempty"`
 }
 
 var openAPISelectorLabels = map[string]map[string]string{
@@ -287,10 +298,11 @@ func openAPIModelFromCatalog(channel PublicChannelCatalog, m PublicChannelModel)
 
 // openAPICatalog 列出开放接口的模型；withProcessing 为 true 时也包含只做视频处理（抠像、配音效等）的模型。
 func (s *Service) openAPICatalog(ctx context.Context, withProcessing bool) ([]OpenAPIModel, error) {
-	catalog, err := s.ModelCatalogForTenant(TenantFromContext(ctx).ID, nil, ViewerIsAdmin(ctx))
+	catalog, err := s.ModelCatalogForViewer(TenantFromContext(ctx).ID, nil, ViewerIsAdmin(ctx), ViewerID(ctx))
 	if err != nil {
 		return nil, err
 	}
+	ringgit := s.viewerPaysRinggit(ViewerID(ctx))
 	models := []OpenAPIModel{}
 	for _, channel := range catalog.Channels {
 		for _, m := range channel.Models {
@@ -298,7 +310,11 @@ func (s *Service) openAPICatalog(ctx context.Context, withProcessing bool) ([]Op
 			if !m.Available || (kind != "image" && kind != "video" && kind != "audio") || !withProcessing && openAPIProcessingOnly(m) {
 				continue
 			}
-			models = append(models, openAPIModelFromCatalog(channel, m))
+			entry := openAPIModelFromCatalog(channel, m)
+			if ringgit {
+				entry.Prices = ringgitPrices(m.PriceTiers)
+			}
+			models = append(models, entry)
 		}
 	}
 	return models, nil
@@ -663,7 +679,7 @@ func (s *Service) QuoteOpenAPIGeneration(ctx context.Context, user *model.User, 
 		return nil, err
 	}
 	intent := ModelRequestIntentFromTaskInput(taskReq.Input, taskReq.Type, taskReq.Operation)
-	quote, err := s.QuoteChannelModel(ChannelModelQuoteRequest{ChannelID: m.channelID, ModelKey: m.modelKey, Intent: intent, TenantID: TenantFromContext(ctx).ID})
+	quote, err := s.QuoteChannelModel(ChannelModelQuoteRequest{ChannelID: m.channelID, ModelKey: m.modelKey, Intent: intent, TenantID: TenantFromContext(ctx).ID, ViewerID: user.ID})
 	if err != nil {
 		return nil, err
 	}
@@ -674,6 +690,9 @@ func (s *Service) QuoteOpenAPIGeneration(ctx context.Context, user *model.User, 
 	}
 	if quote.minChargeMicrocredits > 0 {
 		out["minCredits"] = microcreditsToCredits(quote.minChargeMicrocredits)
+	}
+	if s.viewerPaysRinggit(user.ID) {
+		addRinggitPrice(out, quote.AmountMicrocredits, count)
 	}
 	return out, nil
 }
@@ -761,7 +780,12 @@ func (s *Service) openAPIGeneration(ctx context.Context, userID string, task *mo
 	}
 	if task.BillingOrderID != "" {
 		if order, err := s.repo.BillingOrder(task.BillingOrderID); err == nil {
-			g.Credits = microcreditsToCredits(order.AmountMicrocredits - order.RefundedAmountMicrocredits)
+			net := order.AmountMicrocredits - order.RefundedAmountMicrocredits
+			if order.WalletID != "" {
+				g.PriceMYR = formatRinggit(net)
+			} else {
+				g.Credits = microcreditsToCredits(net)
+			}
 		}
 	}
 	if base := s.tenantSiteURL(TenantFromContext(ctx)); base != nil {

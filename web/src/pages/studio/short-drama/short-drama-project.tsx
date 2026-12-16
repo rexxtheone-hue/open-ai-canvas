@@ -3,6 +3,7 @@ import { App } from "antd";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
 
+import { creditNumber, creditText, paysRinggit } from "@/lib/credit-display";
 import { analyzeShortDramaProject, getShortDramaProject, startShortDramaCast, startShortDramaEpisodes, updateShortDramaProject, type ShortDramaEpisode, type ShortDramaProject } from "@/services/api/short-drama";
 import { readScriptFile, SCRIPT_ACCEPT } from "@/lib/short-drama/script-import";
 import { useUserStore } from "@/stores/use-user-store";
@@ -25,7 +26,7 @@ const STEPS = [
 
 function credits(micro: number) {
     const value = micro / 1_000_000;
-    return value.toLocaleString("zh-CN", { maximumFractionDigits: 2 });
+    return paysRinggit() ? creditText(value) : creditNumber(value);
 }
 
 function RatioIcon({ ratio }: { ratio: string }) {
@@ -83,7 +84,7 @@ function Header({ project, step, reached, onStep, onExport }: { project: ShortDr
                 ))}
             </nav>
             <div className="sd-header-right">
-                <button type="button" className="sd-usage" title="这个项目到目前花了多少积分">
+                <button type="button" className="sd-usage" title="这个项目到目前花了多少">
                     <Layers aria-hidden />
                     用量 <b>{credits(project.usageMicrocredits)}</b>
                 </button>

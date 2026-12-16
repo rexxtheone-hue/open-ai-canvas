@@ -203,7 +203,12 @@ func RegisterAuthRoutes(r *gin.RouterGroup, svc *service.Service) {
 			failService(c, err)
 			return
 		}
-		ok(c, gin.H{"user": publicUser, "runtimeLimits": limits, "drawingEngine": drawingEngine, "features": features, "adminAccess": service.StaffNavigation(user.Role)})
+		agency, err := svc.AgencySession(user)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, gin.H{"user": publicUser, "agency": agency, "runtimeLimits": limits, "drawingEngine": drawingEngine, "features": features, "adminAccess": service.StaffNavigation(user.Role)})
 	})
 	r.GET("/channels/system", func(c *gin.Context) {
 		actor, err := currentUser(c, svc)

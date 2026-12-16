@@ -19,7 +19,7 @@ func RegisterModelCatalogRoutes(r *gin.RouterGroup, svc *service.Service) {
 			fail(c, http.StatusBadRequest, errors.New("模型报价请求格式错误"))
 			return
 		}
-		req.TenantID = requestTenant(c).ID
+		req.TenantID, req.ViewerID = requestTenant(c).ID, viewerID(c, svc)
 		quote, err := svc.QuoteChannelModel(req)
 		if err != nil {
 			failService(c, err)
@@ -28,7 +28,7 @@ func RegisterModelCatalogRoutes(r *gin.RouterGroup, svc *service.Service) {
 		ok(c, gin.H{"quote": quote})
 	})
 	r.GET("/model-catalog", func(c *gin.Context) {
-		catalog, err := svc.ModelCatalogForTenant(requestTenant(c).ID, nil, viewerIsAdmin(c, svc))
+		catalog, err := svc.ModelCatalogForViewer(requestTenant(c).ID, nil, viewerIsAdmin(c, svc), viewerID(c, svc))
 		if err != nil {
 			failService(c, err)
 			return
@@ -42,7 +42,7 @@ func RegisterModelCatalogRoutes(r *gin.RouterGroup, svc *service.Service) {
 			fail(c, http.StatusBadRequest, errors.New("模型能力请求格式错误"))
 			return
 		}
-		catalog, err := svc.ModelCatalogForTenant(requestTenant(c).ID, &intent, viewerIsAdmin(c, svc))
+		catalog, err := svc.ModelCatalogForViewer(requestTenant(c).ID, &intent, viewerIsAdmin(c, svc), viewerID(c, svc))
 		if err != nil {
 			failService(c, err)
 			return
@@ -50,6 +50,13 @@ func RegisterModelCatalogRoutes(r *gin.RouterGroup, svc *service.Service) {
 		ok(c, catalog)
 	})
 
+}
+
+func viewerID(c *gin.Context, svc *service.Service) string {
+	if user, err := currentUser(c, svc); err == nil {
+		return user.ID
+	}
+	return ""
 }
 
 func viewerIsAdmin(c *gin.Context, svc *service.Service) bool {

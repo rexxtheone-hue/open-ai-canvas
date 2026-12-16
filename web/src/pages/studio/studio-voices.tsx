@@ -3,6 +3,7 @@ import { App, Input, Switch } from "antd";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, AudioLines, Check, Mic, Pause, Pencil, Play, Plus, Search, Sparkles, Trash2, Upload, Wand2 } from "./studio-icons";
 
+import { creditText } from "@/lib/credit-display";
 import { AppModal } from "@/components/ui/product/app-modal/app-modal";
 import { ELEVENLABS_MY_VOICE_PREFIX, audioVoiceOptionsForConfig, isDoubaoAudioConfig, isElevenLabsAudioConfig, normalizeAudioVoiceForConfig } from "@/lib/audio-generation";
 import { isSeedAudio15Model } from "@/lib/model-selection";
@@ -328,7 +329,7 @@ export function StudioVoiceLibraryModal({ open, onClose, config, onPick, model =
     const cloneModel = studioCloneVoiceModel(config, model);
     const elevenLabsModel = studioElevenLabsVoiceModel(config);
     const keepMicrocredits = voicesQuery.data?.elevenLabsKeepMicrocredits;
-    const keepCredits = keepMicrocredits === undefined ? "" : (keepMicrocredits / 1_000_000).toLocaleString("en-US", { maximumFractionDigits: 2 });
+    const keepCredits = keepMicrocredits === undefined ? "" : creditText(keepMicrocredits / 1_000_000);
 
     useEffect(() => {
         if (open) setTab(initialTab);
@@ -362,8 +363,8 @@ export function StudioVoiceLibraryModal({ open, onClose, config, onPick, model =
     const keep = (voice: StudioVoice) => {
         modal.confirm({
             title: `把「${voice.name}」保留到 ElevenLabs？`,
-            content: <><p>一次性收 {keepCredits} 积分，之后可以一直用这个声音做 ElevenLabs 文字转语音，念文案照常按秒计费。</p><p>只能保留你自己的声音，或已经得到本人同意的声音。克隆失败会自动退回积分；成功后删除声音不退款。</p></>,
-            okText: `确认，收 ${keepCredits} 积分`,
+            content: <><p>一次性收 {keepCredits}，之后可以一直用这个声音做 ElevenLabs 文字转语音，念文案照常按秒计费。</p><p>只能保留你自己的声音，或已经得到本人同意的声音。克隆失败会自动退款；成功后删除声音不退款。</p></>,
+            okText: `确认，收 ${keepCredits}`,
             cancelText: "取消",
             rootClassName: "studio-modal",
             onOk: async () => {
@@ -383,7 +384,7 @@ export function StudioVoiceLibraryModal({ open, onClose, config, onPick, model =
     const remove = (voice: StudioVoice) => {
         modal.confirm({
             title: `删除「${voice.name}」？`,
-            content: voice.elevenLabs ? "这个声音已付费保留到 ElevenLabs，删除后不能恢复，也不退回积分。已经生成的配音不受影响。" : "删除后不能恢复，已经生成的配音不受影响。",
+            content: voice.elevenLabs ? "这个声音已付费保留到 ElevenLabs，删除后不能恢复，也不退款。已经生成的配音不受影响。" : "删除后不能恢复，已经生成的配音不受影响。",
             okText: "删除",
             okButtonProps: { danger: true },
             cancelText: "取消",
@@ -455,7 +456,7 @@ export function StudioVoiceLibraryModal({ open, onClose, config, onPick, model =
                                         </>
                                     ) : (
                                         <>
-                                            {keepCredits && elevenLabsModel ? <button type="button" className="studio-mini-button" title="一次性收费，之后可以用 ElevenLabs 念文案" onClick={() => keep(voice)}>保留到 ElevenLabs · {keepCredits} 积分</button> : null}
+                                            {keepCredits && elevenLabsModel ? <button type="button" className="studio-mini-button" title="一次性收费，之后可以用 ElevenLabs 念文案" onClick={() => keep(voice)}>保留到 ElevenLabs · {keepCredits}</button> : null}
                                             <button type="button" className="studio-mini-button is-primary" onClick={() => pickMine(voice)}><Check aria-hidden />使用</button>
                                         </>
                                     )}

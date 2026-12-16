@@ -11,7 +11,7 @@ import (
 	"gorm.io/gorm"
 )
 
-const CurrentSchemaVersion int64 = 92
+const CurrentSchemaVersion int64 = 93
 
 const baselineSchemaChecksum = "sha256:open-ai-canvas-schema-v1-20260830"
 const schemaMigrationAppliedAtIndexChecksum = "sha256:schema-migrations-applied-at-index-v2-20260830"
@@ -330,6 +330,7 @@ var schemaMigrations = []migration{
 	{version: 92, name: "studio_character_voice", checksum: "sha256:studio-character-voice-v92-20261214", apply: func(tx *gorm.DB) error {
 		return tx.AutoMigrate(&model.StudioCharacter{})
 	}},
+	{version: 93, name: "agency_clients", checksum: agencyClientsChecksum, apply: migrateAgencyClients},
 }
 
 // migrateTenantScopedAccounts 让用户名、邮箱、手机号、第三方身份改为「每个租户各自唯一」，

@@ -1,3 +1,4 @@
+import { creditRangeText, creditText } from "@/lib/credit-display";
 import { modelRequestOptions, resolveVideoOperation, type ModelRequirements } from "@/lib/model-selection";
 import { videoResolutionComparisonKey } from "@/lib/video-generation-options";
 import { imagePriceSelector, normalizeImagePriceSelector } from "@/lib/image-pricing";
@@ -83,21 +84,14 @@ export function priceTierSummaryLabel(tiers: ModelPriceTier[], capability?: Mode
     const perSecondValues = unitPrices("per_second");
     const tokenValues = tiers.filter((tier) => tier.billingMode === "token").map((tier) => tier.outputTokenPriceMicrocredits / 1_000_000).filter((value) => Number.isFinite(value) && value >= 0);
     return [
-        fixedRequestValues.length ? formatPriceRange(fixedRequestValues, "积分") : "",
-        perSecondValues.length ? formatPriceRange(perSecondValues, "积分/秒") : "",
-        tokenValues.length ? `${capability === "video" ? "" : "输出 "}${formatPriceRange(tokenValues, capability === "video" ? "积分/百万视频 Token" : "积分/百万 Token")}` : "",
+        fixedRequestValues.length ? creditRangeText(fixedRequestValues, "积分") : "",
+        perSecondValues.length ? creditRangeText(perSecondValues, "积分/秒") : "",
+        tokenValues.length ? `${capability === "video" ? "" : "输出 "}${creditRangeText(tokenValues, capability === "video" ? "积分/百万视频 Token" : "积分/百万 Token")}` : "",
     ].filter(Boolean).join(" · ") || "未配置";
 }
 
-export function formatPriceRange(values: number[], suffix: string) {
-    const unique = Array.from(new Set(values)).sort((left, right) => left - right);
-    const format = (value: number) => value.toLocaleString("zh-CN", { maximumFractionDigits: 6 });
-    return unique.length === 1 ? `${format(unique[0])} ${suffix}` : `${format(unique[0])}-${format(unique[unique.length - 1])} ${suffix}`;
-}
-
 export function modelQuoteDescription(quote: LogicalModelQuote) {
-    const amount = (quote.amountMicrocredits / 1_000_000).toLocaleString("zh-CN", { maximumFractionDigits: 6 });
-    const descriptions = [`${quote.estimated ? "预计" : "本次"}消耗 ${amount} 积分`];
+    const descriptions = [`${quote.estimated ? "预计" : "本次"}消耗 ${creditText(quote.amountMicrocredits / 1_000_000, 6)}`];
     const estimate = quote.videoTokenEstimate;
     if (estimate) {
         descriptions.push(`公式预估 ${estimate.formulaTokens.toLocaleString("zh-CN")} 视频 Token，平台额外预留 ${estimate.reservationMarginPercent}%（共 ${estimate.reservedTokens.toLocaleString("zh-CN")} Token）`);

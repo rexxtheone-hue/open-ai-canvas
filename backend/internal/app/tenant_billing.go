@@ -76,13 +76,19 @@ func (s *Service) agencyTenant(tenantID string) (*model.Tenant, error) {
 	return tenant, nil
 }
 
-// applyTenantBilling 给代理商客户的订单套上零售价与批发池扣减；平台用户的订单原样返回。
+// applyTenantBilling 给代理商客户的订单套上零售价与批发池扣减；平台用户里属于代理公司的换成公司价，其余原样返回。
 func (s *Service) applyTenantBilling(order *model.BillingOrder, userID string) error {
 	if order == nil {
 		return nil
 	}
 	tenant, err := s.agencyTenantForUser(userID)
-	if err != nil || tenant == nil {
+	if err != nil {
+		return err
+	}
+	if tenant == nil {
+		return s.applyAgencyClientBilling(order, userID)
+	}
+	if err := s.rejectAgencyOnlyModel(order); err != nil {
 		return err
 	}
 	return s.applyTenantPricing(order, tenant.ID)
@@ -210,7 +216,11 @@ func PrepareAgencyTenant(tenant *model.Tenant, now time.Time) {
 // ModelCatalogForTenant 是按网址租户展示的模型目录：代理商网址隐藏被代理商关掉的模型，并显示零售价。
 // admin 为 true 时包含只给管理员看的模型。
 func (s *Service) ModelCatalogForTenant(tenantID string, intent *ModelRequestIntent, admin bool) (*ModelCatalogResponse, error) {
-	response, err := s.modelCatalog(intent, admin)
+	return s.modelCatalogForTenant(tenantID, intent, admin, false)
+}
+
+func (s *Service) modelCatalogForTenant(tenantID string, intent *ModelRequestIntent, admin, agency bool) (*ModelCatalogResponse, error) {
+	response, err := s.modelCatalog(intent, admin, agency)
 	if err != nil {
 		return nil, err
 	}

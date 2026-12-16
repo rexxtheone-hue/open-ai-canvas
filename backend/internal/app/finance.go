@@ -27,6 +27,8 @@ type WalletSummary struct {
 	Page    int                       `json:"page"`
 	Limit   int                       `json:"pageSize"`
 	Policy  PublicCreditPolicy        `json:"policy"`
+	// Agency 只在用户属于代理公司时有值：余额和流水是公司钱包的，金额按马币显示。
+	Agency *AgencyWalletView `json:"agency,omitempty"`
 }
 
 type RedeemBatchPage struct {
@@ -128,6 +130,9 @@ func (s *Service) Wallet(user *model.User, entryType string, page int, limit int
 	if limit <= 0 || limit > 100 {
 		limit = 30
 	}
+	if wallet, err := s.agencyWallet(user, entryType, page, limit); err != nil || wallet != nil {
+		return wallet, err
+	}
 	account, err := s.repo.CreditAccount(user.ID)
 	if err != nil {
 		return nil, err
@@ -148,6 +153,9 @@ func (s *Service) RedeemCredits(user *model.User, code string, redeemedIP string
 		return nil, Unauthorized("请先登录")
 	}
 	if err := s.RequireFeature(FeatureCredits); err != nil {
+		return nil, err
+	}
+	if err := s.rejectAgencyMember(user.ID); err != nil {
 		return nil, err
 	}
 	code = strings.ToLower(strings.TrimSpace(code))
@@ -442,7 +450,10 @@ func (s *Service) taskBillingOrder(userID string, task *model.Task, input map[st
 	if err != nil || order == nil {
 		return order, err
 	}
-	return order, s.applyTenantBilling(order, userID)
+	if err := s.applyTenantBilling(order, userID); err != nil {
+		return order, err
+	}
+	return order, s.applyAgencyRoute(order, input)
 }
 
 // platformTaskBillingOrder 按平台价生成任务订单；代理商零售价由 taskBillingOrder 再套上。
@@ -594,7 +605,7 @@ func (s *Service) ReserveProxyBillingWithBody(userID string, channelID string, m
 	}
 	if err := s.repo.ReserveBillingOrder(order); err != nil {
 		if errors.Is(err, repository.ErrInsufficientCredits) {
-			return nil, BadAuthRequest("积分不足，请先使用兑换码充值")
+			return nil, insufficientCreditsError(order)
 		}
 		return nil, tenantBillingError(err)
 	}

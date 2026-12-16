@@ -1,6 +1,7 @@
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { Link, useLocation } from "react-router";
 
+import { balanceNumber } from "@/lib/credit-display";
 import { SystemAnnouncementCenter } from "@/components/layout/system-announcement-center";
 import { WorkspaceAccountMenu } from "@/components/layout/workspace-account-menu";
 import { WorkspaceCreditGiftMark } from "@/components/layout/workspace-credit-gift-mark";
@@ -31,11 +32,12 @@ export function WorkspaceTopBar({ sidebarOpen, onToggleSidebar }: { sidebarOpen:
     const setTheme = useThemeStore((state) => state.setTheme);
     const user = useUserStore((state) => state.user);
     const creditsEnabled = useUserStore((state) => state.features.creditsEnabled);
+    const agency = useUserStore((state) => state.agency);
     const { availableMicrocredits } = useWalletBalance(user?.id, creditsEnabled);
     const { pathname } = useLocation();
     const slug = pathname.split("/").filter(Boolean)[0];
     const pageTitle = slug ? PAGE_TITLES[slug] || brandName : PAGE_TITLES.home;
-    const balance = availableMicrocredits === null ? "--" : (availableMicrocredits / 1_000_000).toLocaleString("zh-CN", { maximumFractionDigits: 2 });
+    const balance = balanceNumber(availableMicrocredits);
 
     return (
         <header className="app-workspace-topbar">
@@ -49,10 +51,10 @@ export function WorkspaceTopBar({ sidebarOpen, onToggleSidebar }: { sidebarOpen:
             </nav>
             <WorkspaceTopBarExtensionSlot />
             <div className="app-workspace-topbar-actions">
-                {creditsEnabled ? <button type="button" className="app-workspace-topbar-credit-pill" aria-label={`打开积分中心，可用 ${balance} 积分`} onClick={() => openWorkspaceWallet()}>
+                {creditsEnabled ? <button type="button" className="app-workspace-topbar-credit-pill" aria-label={agency ? "打开公司账户" : `打开积分中心，可用 ${balance} 积分`} onClick={() => openWorkspaceWallet()}>
                     <WorkspaceCreditGiftMark />
-                    <span>积分</span>
-                    <strong>{balance}</strong>
+                    <span>{agency ? (agency.role === "owner" ? "公司余额" : "公司账户") : "积分"}</span>
+                    {agency?.role === "staff" ? null : <strong>{balance}</strong>}
                 </button> : null}
                 {user ? <SystemAnnouncementCenter userId={user.id} className="app-workspace-topbar-icon-button" autoOpen /> : null}
                 <AnimatedThemeToggler className="app-workspace-topbar-icon-button" theme={theme} onThemeChange={setTheme} aria-label="切换主题" />

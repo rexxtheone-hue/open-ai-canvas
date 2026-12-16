@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowUp, AudioLines, Check, Clapperboard, Download, Film, Image as ImageIcon, LayoutGrid, Loader2, Music, Pencil, RefreshCw, Sparkles, Type, Upload, X } from "./studio-icons";
 import { Link, useParams, useSearchParams } from "react-router";
 
+import { creditText } from "@/lib/credit-display";
 import { AIMessageMarkdown } from "@/components/ai/ai-message-markdown";
 import { AppModal } from "@/components/ui/product/app-modal/app-modal";
 import { useGenerationCredits } from "@/hooks/use-generation-credits";
@@ -1164,7 +1165,7 @@ function RunCard({ action, story, config, disabled, assetCount, onConfirm, onSki
             {action.status === "proposed" ? (
                 <footer>
                     {action.step === "render"
-                        ? <span className="studio-hint">合成不消耗积分</span>
+                        ? <span className="studio-hint">合成不收费</span>
                         : boardStep
                             ? <SegmentEstimate kind={action.step === "videos" ? "video" : "image"} segments={segmentTargets} story={story} config={config} />
                             : <StepEstimate step={action.step === "boards" ? "images" : action.step} story={story} config={config} shots={targets} />}
@@ -1184,7 +1185,7 @@ function AssetEstimate({ count, story, config }: { count: number; story: StudioS
     if (!count) return <span className="studio-hint">人物三视图和场景图都已经生成好了</span>;
     return (
         <span className="studio-hint">
-            {count} 张{creditsEnabled && total !== null ? ` · 约 ${formatCredits(total)} 积分` : ""}
+            {count} 张{creditsEnabled && total !== null ? ` · 约 ${creditText(total)}` : ""}
             <table hidden><tbody><CostLine id="assets" label="" kind="image" ratio={story.ratio} seconds={5} count={count} board config={config} onValue={onValue} /></tbody></table>
         </span>
     );
@@ -1200,7 +1201,7 @@ function StepEstimate({ step, story, config, shots }: { step: GenerateStep; stor
     const groups: Array<[number, number]> = kind === "video" ? groupBySeconds(shots, (shot) => shot.durationSeconds) : [[5, shots.length]];
     return (
         <span className="studio-hint">
-            {shots.length} 个镜头 · {model ? modelDisplayName(config, model) || model : "无可用模型"}{creditsEnabled && total !== null ? ` · 约 ${formatCredits(total)} 积分` : ""}
+            {shots.length} 个镜头 · {model ? modelDisplayName(config, model) || model : "无可用模型"}{creditsEnabled && total !== null ? ` · 约 ${creditText(total)}` : ""}
             <table hidden>
                 <tbody>
                     {groups.map(([seconds, count]) => <CostLine key={`${kind}-${seconds}`} id={`${kind}-${seconds}`} label="" kind={kind} ratio={story.ratio} seconds={seconds} count={count} board={false} config={config} onValue={onValue} />)}
@@ -1223,10 +1224,6 @@ function useUnitCredits(config: AiConfig, kind: StudioKind, ratio: string, secon
     return { credits, model };
 }
 
-function formatCredits(value: number) {
-    return value.toLocaleString("zh-CN", { maximumFractionDigits: 2 });
-}
-
 type CostLineProps = { id: string; label: string; kind: StudioKind; ratio: string; seconds: number; count: number; board: boolean; config: AiConfig; onValue: (id: string, value: number | null | undefined) => void };
 
 /** 报价单的一行：同一模型、同一时长的若干次生成。 */
@@ -1243,7 +1240,7 @@ function CostLine({ id, label, kind, ratio, seconds, count, board, config, onVal
             <td>{label}</td>
             <td>{model ? modelDisplayName(config, model) || model : "无可用模型"}</td>
             <td>× {count}</td>
-            <td>{creditsEnabled ? (value === null ? "—" : `${formatCredits(value)} 积分`) : "—"}</td>
+            <td>{creditsEnabled ? (value === null ? "—" : creditText(value)) : "—"}</td>
         </tr>
     );
 }
@@ -1279,7 +1276,7 @@ function SegmentEstimate({ kind, segments, story, config }: { kind: "image" | "v
     const groups: Array<[number, number]> = kind === "image" ? [[5, segments.length]] : groupBySeconds(segments, (segment) => segment.seconds);
     return (
         <span className="studio-hint">
-            {segments.length} 段{kind === "image" ? "分镜板" : "视频"}{creditsEnabled && total !== null ? ` · 约 ${formatCredits(total)} 积分` : ""}
+            {segments.length} 段{kind === "image" ? "分镜板" : "视频"}{creditsEnabled && total !== null ? ` · 约 ${creditText(total)}` : ""}
             <table hidden>
                 <tbody>
                     {groups.map(([seconds, count]) => <CostLine key={`${kind}-${seconds}`} id={`${kind}-${seconds}`} label="" kind={kind} ratio={story.ratio} seconds={seconds} count={count} board config={config} onValue={onValue} />)}
@@ -1312,22 +1309,22 @@ function ProductionQuoteBody({ story, config, mode, assetCount, voiceover, onClo
     const voiceCount = voiceover ? directorStepTargets(story, "voice").length : 0;
     const nothing = !assetCount && !visualCount && !videoGroups.length && !voiceCount;
     return (
-        <AppModal rootClassName="studio-modal" open title="一键制作 · 积分报价" okText={nothing ? "直接合成" : "确认制作"} cancelText="取消" onCancel={onClose} onOk={onConfirm}>
+        <AppModal rootClassName="studio-modal" open title="一键制作 · 报价" okText={nothing ? "直接合成" : "确认制作"} cancelText="取消" onCancel={onClose} onOk={onConfirm}>
             <div className="studio-popup studio-form-stack">
                 <p className="studio-hint">{board ? (voiceover ? `分镜板模式：先生成人物三视图和场景图，再把 ${segments.length} 段各出一张分镜板、按分镜板一次生成整段视频，最后加上配音、字幕和音乐合成成片。` : `分镜板模式：先生成人物三视图和场景图，再把 ${segments.length} 段各出一张分镜板、按分镜板一次生成整段视频（角色在片中亲口说台词），最后加上字幕和音乐合成成片。`) : "标准流程：先生成人物三视图和场景图，再以它们为参考为每个镜头生成关键帧，把关键帧做成视频，最后合成成片。"}</p>
                 {nothing ? <p className="studio-hint">画面、视频和配音都已经生成好了，确认后直接合成成片。</p> : (
                     <table className="studio-quote-table">
-                        <thead><tr><th>项目</th><th>模型</th><th>数量</th><th>积分</th></tr></thead>
+                        <thead><tr><th>项目</th><th>模型</th><th>数量</th><th>费用</th></tr></thead>
                         <tbody>
                             {assetCount ? <CostLine id="assets" label="人物三视图和场景图" kind="image" ratio={story.ratio} seconds={5} count={assetCount} board config={config} onValue={onValue} /> : null}
                             {visualCount ? <CostLine id="visual" label={board ? "分镜板" : "关键帧"} kind="image" ratio={story.ratio} seconds={5} count={visualCount} board={board} config={config} onValue={onValue} /> : null}
                             {videoGroups.map(([seconds, count]) => <CostLine key={`video-${seconds}`} id={`video-${seconds}`} label={`${board ? "整段视频" : "镜头视频"} ${seconds} 秒`} kind="video" ratio={story.ratio} seconds={seconds} count={count} board={board} config={config} onValue={onValue} />)}
                             {voiceCount ? <CostLine id="voice" label="旁白配音" kind="audio" ratio={story.ratio} seconds={5} count={voiceCount} board={false} config={config} onValue={onValue} /> : null}
                         </tbody>
-                        {creditsEnabled ? <tfoot><tr><td colSpan={3}>合计</td><td>{total === null ? "计算中…" : `约 ${formatCredits(total)} 积分`}</td></tr></tfoot> : null}
+                        {creditsEnabled ? <tfoot><tr><td colSpan={3}>合计</td><td>{total === null ? "计算中…" : `约 ${creditText(total)}`}</td></tr></tfoot> : null}
                     </table>
                 )}
-                <p className="studio-hint">合成成片不消耗积分；导演对话按实际用量另计。生成失败的部分会退回积分。</p>
+                <p className="studio-hint">合成成片不收费；导演对话按实际用量另计。生成失败的部分会自动退款。</p>
             </div>
         </AppModal>
     );

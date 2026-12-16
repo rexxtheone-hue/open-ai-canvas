@@ -1,0 +1,83 @@
+.agency-statement {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.agency-statement-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+}
+
+.agency-statement-bar p {
+    flex: 1;
+    margin: 0;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+}
+
+.agency-statement-bar p span,
+.agency-empty,
+.agency-hint {
+    color: color-mix(in srgb, var(--foreground) 60%, transparent);
+}
+
+.agency-empty {
+    margin: 0;
+    padding: 32px 0;
+    font-size: 13px;
+    text-align: center;
+}
+
+.agency-hint {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.agency-table-scroll {
+    min-width: 0;
+    overflow-x: auto;
+}
+
+.agency-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+.agency-table th,
+.agency-table td {
+    padding: 10px 12px;
+    border-bottom: 1px solid color-mix(in srgb, var(--foreground) 10%, transparent);
+    text-align: left;
+    vertical-align: middle;
+}
+
+.agency-table th {
+    color: color-mix(in srgb, var(--foreground) 60%, transparent);
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.agency-table .is-number {
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.agency-over {
+    color: var(--destructive);
+}
+
+.agency-income {
+    color: var(--status-success);
+}
+
+.workspace-wallet-content.is-agency {
+    align-content: start;
+}

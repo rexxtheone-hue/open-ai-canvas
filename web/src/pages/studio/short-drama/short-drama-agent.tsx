@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { App } from "antd";
 
+import { creditNumber, creditText, paysRinggit } from "@/lib/credit-display";
 import { decideShortDramaChat, sendShortDramaChat, type ShortDramaChatMessage, type ShortDramaProject } from "@/services/api/short-drama";
 import { translateKnownText } from "@/lib/i18n/runtime";
 import { BrandLogo } from "@/components/brand/brand-logo";
@@ -11,8 +12,9 @@ export type ShortDramaChatTarget = { entity: string; name: string; image?: strin
 
 const SUGGESTIONS = ["生成第一集已经准备好的部分", "还有哪些剧集缺角色？", "先把缺的角色做好"];
 
+/** 图标旁的价格：积分只写数字，马币带 RM。 */
 function money(value: number) {
-    return value.toLocaleString("zh-CN", { maximumFractionDigits: 2 });
+    return paysRinggit() ? creditText(value) : creditNumber(value);
 }
 
 function seconds(value?: number) {
@@ -79,7 +81,7 @@ function Message({ message, entityName, project, onChange }: { message: ShortDra
             {action ? (
                 <div className={`sd-action-card is-${action.status}`}>
                     <div className="sd-action-title">
-                        {action.title}。费用：{money(action.cost)} 积分。
+                        {action.title}。费用：{creditText(action.cost)}。
                     </div>
                     {action.detail ? <div className="sd-action-detail">{action.detail}</div> : null}
                     <div className="sd-action-row">

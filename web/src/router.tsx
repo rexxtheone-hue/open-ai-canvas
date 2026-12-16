@@ -43,6 +43,8 @@ const StoryboardPromptsPage = lazy(() => import("@/pages/admin/storyboard-prompt
 const UsersPage = lazy(() => import("@/pages/admin/users/users-page"));
 const AgenciesPage = lazy(() => import("@/pages/admin/agencies/agencies-page"));
 const AgencyDetailPage = lazy(() => import("@/pages/admin/agencies/agency-detail-page"));
+const AgencyClientsPage = lazy(() => import("@/pages/admin/agency-clients/agency-clients-page"));
+const AgencyClientDetailPage = lazy(() => import("@/pages/admin/agency-clients/agency-client-detail-page"));
 const AgencyDiscountsPage = lazy(() => import("@/pages/admin/agencies/agency-discounts-page"));
 const AgencyPricesPage = lazy(() => import("@/pages/admin/agencies/agency-prices-page"));
 const AgencyPoolPage = lazy(() => import("@/pages/admin/agencies/agency-own-pages").then((module) => ({ default: module.AgencyPoolPage })));
@@ -317,6 +319,8 @@ export const router = createBrowserRouter([
                     { path: "users", element: <UsersPage /> },
                     { path: "agencies", element: <AgenciesPage /> },
                     { path: "agencies/:id", element: <AgencyDetailPage /> },
+                    { path: "agency-clients", element: <AgencyClientsPage /> },
+                    { path: "agency-clients/:id", element: <AgencyClientDetailPage /> },
                     { path: "agency-discounts", element: <AgencyDiscountsPage /> },
                     { path: "agency/pool", element: <AgencyPoolPage /> },
                     { path: "agency/prices", element: <AgencyPricesPage /> },

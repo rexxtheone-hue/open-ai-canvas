@@ -193,6 +193,9 @@ func (s *Service) activeTaskLimitForUser(userID string, base int) int {
 			base = adminActiveTaskLimit
 		}
 	}
+	if client, _, err := s.repo.AgencyMembership(userID); err == nil && client != nil && client.ActiveTaskLimit > base {
+		base = client.ActiveTaskLimit
+	}
 	_, plan, err := s.activeStudioPlan(userID, time.Now())
 	if err != nil {
 		return base

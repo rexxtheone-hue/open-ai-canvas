@@ -156,7 +156,7 @@ export function StudioLibrary({ kind, onUseAsReference, onReuseSettings, onAddTo
     const confirmDelete = (ids: string[]) => {
         modal.confirm({
             title: ids.length > 1 ? `永久删除 ${ids.length} 个作品？` : "永久删除这个作品？",
-            content: `作品和它的图片、视频文件会被彻底删除，画布资产里也不能再还原；用到它的画布节点会失效。${works.some((work) => ids.includes(work.id) && studioWorkCardIndexes(work).length > 1) ? "同一次生成的多张图会一起删除。" : ""}已扣的积分和账单记录不受影响。`,
+            content: `作品和它的图片、视频文件会被彻底删除，画布资产里也不能再还原；用到它的画布节点会失效。${works.some((work) => ids.includes(work.id) && studioWorkCardIndexes(work).length > 1) ? "同一次生成的多张图会一起删除。" : ""}已扣的费用和账单记录不受影响。`,
             okText: "删除",
             okButtonProps: { danger: true },
             cancelText: "取消",

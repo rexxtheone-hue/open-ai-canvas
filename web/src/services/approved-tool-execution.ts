@@ -2,6 +2,7 @@ import { nanoid } from "nanoid";
 import { creationRuns, type CreationRun, type CreationSubmission } from "./api/creation-runs";
 import { prepareBackendToolGenerationTask, parseBackendGenerationResult, runBackendToolGenerationTask } from "./api/generation-task";
 import { waitForGenerationTask } from "./api/task-center";
+import { creditText } from "@/lib/credit-display";
 import type { CreativeQuote } from "@/lib/creation/creative-agent-contract";
 import { getActiveUserScope } from "@/lib/user-scope";
 import { logicalModelIDForConfig, resolveModelRequestConfig } from "@/stores/use-config-store";
@@ -142,8 +143,8 @@ export class ApprovedToolExecution {
         const estimated = items.some((item) => item.quote.estimated);
         this.options.onState({ busy: this.busy, error: this.error, quote: items.length ? {
             id: items.map((item) => item.id).join(":"), title: "确认本批分析费用",
-            items: items.map((item) => ({ id: item.id, label: stageLabel(item.stage), model: item.quote.model, quantity: item.quote.quantity, specification: `${item.quote.estimated ? "预计" : ""} ${item.quote.amountMicrocredits / 1_000_000} 积分` })),
-            amountLabel: `${externalBilling ? "平台 " : ""}${estimated ? "预计 " : ""}${items.reduce((sum, item) => sum + item.quote.amountMicrocredits, 0) / 1_000_000} 积分${externalBilling ? " + 外部渠道费用" : ""}`,
+            items: items.map((item) => ({ id: item.id, label: stageLabel(item.stage), model: item.quote.model, quantity: item.quote.quantity, specification: `${item.quote.estimated ? "预计" : ""} ${creditText(item.quote.amountMicrocredits / 1_000_000, 6)}` })),
+            amountLabel: `${externalBilling ? "平台 " : ""}${estimated ? "预计 " : ""}${creditText(items.reduce((sum, item) => sum + item.quote.amountMicrocredits, 0) / 1_000_000, 6)}${externalBilling ? " + 外部渠道费用" : ""}`,
             externalBilling,
             basis: "仅批准本批列出的模型调用；按用量计费时按实际结算，估算不是费用上限。后续阶段根据分析结果另行报价。",
             expiresAt: items.map((item) => item.quote.expiresAt).sort()[0],

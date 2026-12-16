@@ -5,6 +5,7 @@ import { ChatFill, ChevronDown, ChevronRight, Clapperboard, Compass, Crown, Fold
 
 import "@fontsource-variable/space-grotesk/index.css";
 
+import { balanceNumber } from "@/lib/credit-display";
 import { WorkspaceAccountMenu } from "@/components/layout/workspace-account-menu";
 import { StudioGiftCenter, StudioHelpMenu } from "./studio-help";
 import { StudioAssistantButton, StudioHelpAssistant } from "./studio-help-assistant";
@@ -75,8 +76,9 @@ export function StudioShell({ title, subtitle, children }: { title?: string; sub
     const user = useUserStore((state) => state.user);
     const openAuth = useAuthGateStore((state) => state.openAuth);
     const creditsEnabled = useUserStore((state) => state.features.creditsEnabled);
+    const agency = useUserStore((state) => state.agency);
     const { availableMicrocredits } = useWalletBalance(user?.id, creditsEnabled);
-    const balance = availableMicrocredits === null ? "--" : (availableMicrocredits / 1_000_000).toLocaleString("zh-CN", { maximumFractionDigits: 2 });
+    const balance = balanceNumber(availableMicrocredits);
     const [collapsed, setCollapsed] = useState(() => readJSON(COLLAPSE_KEY, false));
     // 弹窗、下拉、提示消息挂在 body 上，不在 .studio-root 里；进入 Studio 时整页切到 OpenArt 的系统字体。
     useEffect(() => {
@@ -219,8 +221,8 @@ export function StudioShell({ title, subtitle, children }: { title?: string; sub
                                 {link("/studio/inspire", "灵感社区", Compass)}
                                 {link("/studio/creators", "创作者", Users)}
                                 {link("/studio/profile", "我的主页", UserPen)}
-                                {link("/studio/pricing", "充值", Crown)}
-                                {link("/studio/partner", "认证与推广", Megaphone)}
+                                {agency ? null : link("/studio/pricing", "充值", Crown)}
+                                {agency ? null : link("/studio/partner", "认证与推广", Megaphone)}
                             </div>,
                         )}
                         {section(
@@ -267,14 +269,14 @@ export function StudioShell({ title, subtitle, children }: { title?: string; sub
                     {user ? (
                         <>
                             <StudioAssistantButton />
-                            <StudioGiftCenter />
+                            {agency ? null : <StudioGiftCenter />}
                             {creditsEnabled ? (
-                                <button type="button" className="studio-credit-pill" aria-label={`打开积分中心，可用 ${balance} 积分`} onClick={() => openWorkspaceWallet()}>
-                                    <CreditSymbol />
-                                    <strong>{balance}</strong>
+                                <button type="button" className="studio-credit-pill" aria-label={agency ? "打开公司账户" : `打开积分中心，可用 ${balance} 积分`} onClick={() => openWorkspaceWallet()}>
+                                    {agency ? null : <CreditSymbol />}
+                                    <strong>{agency?.role === "staff" ? agency.name : balance}</strong>
                                 </button>
                             ) : null}
-                            {creditsEnabled ? (
+                            {creditsEnabled && !agency ? (
                                 <Link to="/studio/pricing" className="studio-upgrade-button">
                                     充值
                                 </Link>
@@ -292,7 +294,7 @@ export function StudioShell({ title, subtitle, children }: { title?: string; sub
                         </>
                     )}
                 </header>
-                {user && creditsEnabled ? <StudioCreditExpiryNotice userId={user.id} /> : null}
+                {user && creditsEnabled && !agency ? <StudioCreditExpiryNotice userId={user.id} /> : null}
                 <div className="studio-content">{children}</div>
             </div>
             {user ? <StudioHelpAssistant /> : null}

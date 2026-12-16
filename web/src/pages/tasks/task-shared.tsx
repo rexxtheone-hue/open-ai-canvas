@@ -1,6 +1,6 @@
 import { Coins } from "lucide-react";
 
-import { formatCredits } from "@/constant/credits";
+import { creditNumber, paysRinggit } from "@/lib/credit-display";
 import { CONTENT_MODERATION_ERROR_CODE, generationErrorMessage, isContentModerationError } from "@/lib/generation-error";
 import { mediaDeliverySummary } from "@/lib/generation-task-display";
 import type { GenerationTask, TaskStatus } from "@/services/api/task-center";
@@ -28,13 +28,13 @@ export function taskAttentionReason(task: GenerationTask) {
 
 export function providerCancelStatusLabel(task: GenerationTask) {
     if (task.providerCancelStatus === "requested") return "已请求上游取消，正在等待确认";
-    if (task.providerCancelStatus === "confirmed") return "上游已确认取消，积分已退回";
+    if (task.providerCancelStatus === "confirmed") return "上游已确认取消，费用已退回";
     if (task.providerCancelStatus === "uncertain") {
         if (task.billing?.status === "settled") return "上游未能取消，费用已结算";
-        if (task.billing?.status === "refunded") return "上游取消结果未确认，积分已退回";
+        if (task.billing?.status === "refunded") return "上游取消结果未确认，费用已退回";
         return task.providerCancelError || "上游无法确认取消，费用待核对";
     }
-    return task.billing?.status === "refunded" ? "任务在调用上游前取消，积分已退回" : "任务已取消，可按原输入重新提交";
+    return task.billing?.status === "refunded" ? "任务在调用上游前取消，费用已退回" : "任务已取消，可按原输入重新提交";
 }
 
 export function statusDotClassName(status: TaskStatus) {
@@ -66,11 +66,11 @@ export function TaskDate({ value }: { value?: string }) {
 
 export function TaskBilling({ billing }: { billing?: GenerationTask["billing"] }) {
     if (!billing) return <span className="task-record-billing-empty text-xs text-foreground/30">-</span>;
-    const amount = formatCredits(billing.amountMicrocredits);
+    const amount = creditNumber(billing.amountMicrocredits / 1_000_000, 6);
     const note = billing.status === "settled" ? "已结算" : billing.status === "refunded" ? "已退回" : billing.status === "uncertain" ? "待核对" : "预计";
     return (
-        <div className={`task-record-billing ${billing.status === "uncertain" ? "is-uncertain" : ""}`} title={`积分${note}`}>
-            <Coins className="size-4" />
+        <div className={`task-record-billing ${billing.status === "uncertain" ? "is-uncertain" : ""}`} title={`费用${note}`}>
+            {paysRinggit() ? <span aria-hidden>RM</span> : <Coins className="size-4" />}
             <span>
                 <strong>{amount}</strong>
                 <small>{note}</small>

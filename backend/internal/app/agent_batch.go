@@ -385,6 +385,7 @@ type WorkflowJobStatus struct {
 	Type     string   `json:"type,omitempty"`
 	Error    string   `json:"error,omitempty"`
 	Credits  float64  `json:"credits,omitempty"`
+	PriceMYR string   `json:"priceMYR,omitempty"`
 	Terminal bool     `json:"terminal"`
 }
 
@@ -412,7 +413,7 @@ func (s *Service) WorkflowJobStatuses(ctx context.Context, user *model.User, job
 		}
 		status.Status = generation.Status
 		status.Error = generation.Error
-		status.Credits = generation.Credits
+		status.Credits, status.PriceMYR = generation.Credits, generation.PriceMYR
 		switch model.TaskStatus(generation.Status) {
 		case model.TaskStatusSucceeded, model.TaskStatusFailed, model.TaskStatusCancelled:
 			status.Terminal = true

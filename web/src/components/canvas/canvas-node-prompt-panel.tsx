@@ -1,4 +1,5 @@
 import { App, Button, InputNumber, Modal } from "antd";
+import { creditNumber, creditText, paysRinggit } from "@/lib/credit-display";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { ArrowUp, ChevronDown, FileText, ImagePlus, LayoutList, LoaderCircle, Maximize2, Music2, SlidersHorizontal, Video, WandSparkles, X } from "lucide-react";
@@ -349,7 +350,7 @@ export function CanvasNodePromptPanel({ projectId, node, isRunning, onPromptChan
             return false;
         }
         if (creditShortfall > 0) {
-            toast.warning(`积分不足，这次需要 ${credits?.toLocaleString("zh-CN", { maximumFractionDigits: 6 })}，还差 ${(Math.ceil(creditShortfall * 100) / 100).toLocaleString("zh-CN", { maximumFractionDigits: 2 })}，请先充值`);
+            toast.warning(`${paysRinggit() ? "余额" : "积分"}不足，这次需要 ${creditText(credits || 0, 6)}，还差 ${creditText(Math.ceil(creditShortfall * 100) / 100)}，请先充值`);
             openWorkspaceWallet();
             return false;
         }
@@ -444,8 +445,9 @@ export function CanvasNodePromptPanel({ projectId, node, isRunning, onPromptChan
 
     const renderSubmitButton = (expanded: boolean) => {
         const showCost = creditsEnabled && credits !== null;
-        const formattedCredits = credits?.toLocaleString("zh-CN", { maximumFractionDigits: 6 });
-        const actionLabel = isRunning ? "生成中" : creditShortfall > 0 ? `积分不足，需要 ${formattedCredits} 积分，点击充值` : showCost ? `${routeQuote?.estimated ? "预估" : "消耗"} ${formattedCredits} 积分，生成` : "生成";
+        const formattedCredits = credits === null ? "" : creditNumber(credits, 6);
+        const costText = credits === null ? "" : creditText(credits, 6);
+        const actionLabel = isRunning ? "生成中" : creditShortfall > 0 ? `余额不足，需要 ${costText}，点击充值` : showCost ? `${routeQuote?.estimated ? "预估" : "消耗"} ${costText}，生成` : "生成";
         return (
             <Button
                 type="text"

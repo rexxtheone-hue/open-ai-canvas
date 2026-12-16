@@ -307,7 +307,7 @@ func (r *Repository) SwitchTaskLogicalRoute(taskID string, expectedRouteID strin
 		updates["cost_quantity"] = cost.CostQuantity
 		updates["cost_video_formula_tokens"] = cost.CostVideoFormulaTokens
 		if replacement != nil {
-			if replacement.UserID != order.UserID || replacement.TaskID != taskID || replacement.AmountMicrocredits <= 0 {
+			if replacement.UserID != order.UserID || replacement.WalletID != order.WalletID || replacement.TaskID != taskID || replacement.AmountMicrocredits <= 0 {
 				return ErrBillingStateConflict
 			}
 			// The new supplier price cannot expand the user's original authorization.
@@ -321,7 +321,7 @@ func (r *Repository) SwitchTaskLogicalRoute(taskID string, expectedRouteID strin
 			}
 			delta := replacement.AmountMicrocredits - reserved
 			accountUpdates := map[string]any{"version": gorm.Expr("version + 1"), "updated_at": now}
-			accountQuery := tx.Model(&model.CreditAccount{}).Where("user_id = ?", order.UserID)
+			accountQuery := tx.Model(&model.CreditAccount{}).Where("user_id = ?", order.WalletUserID())
 			if delta > 0 {
 				accountQuery = accountQuery.Where("available_microcredits >= ?", delta)
 				accountUpdates["available_microcredits"] = gorm.Expr("available_microcredits - ?", delta)
@@ -344,7 +344,7 @@ func (r *Repository) SwitchTaskLogicalRoute(taskID string, expectedRouteID strin
 					return errors.New("reserved credit balance is inconsistent")
 				}
 				var account model.CreditAccount
-				if err := tx.First(&account, "user_id = ?", order.UserID).Error; err != nil {
+				if err := tx.First(&account, "user_id = ?", order.WalletUserID()).Error; err != nil {
 					return err
 				}
 				entryType := model.CreditLedgerReserve
@@ -352,7 +352,7 @@ func (r *Repository) SwitchTaskLogicalRoute(taskID string, expectedRouteID strin
 					entryType = model.CreditLedgerRefund
 				}
 				if err := tx.Create(&model.CreditLedgerEntry{
-					ID: newRepositoryID(), UserID: order.UserID, Type: entryType,
+					ID: newRepositoryID(), UserID: order.WalletUserID(), Type: entryType,
 					AvailableDeltaMicrocredits: -delta, ReservedDeltaMicrocredits: delta,
 					AvailableAfterMicrocredits: account.AvailableMicrocredits, ReservedAfterMicrocredits: account.ReservedMicrocredits,
 					BillingOrderID: order.ID, Model: order.Model, ChannelID: channelID, Scene: order.Scene,
