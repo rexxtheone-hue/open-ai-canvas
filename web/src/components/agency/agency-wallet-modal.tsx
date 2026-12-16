@@ -1,12 +1,12 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { App, Skeleton } from "antd";
+import { App, Button, Input, Popconfirm, Skeleton } from "antd";
 import { Building2, ChevronLeft, ChevronRight, FileText, History, UsersRound } from "lucide-react";
 import { useState } from "react";
 
 import { AppModal } from "@/components/ui/product/app-modal";
 import { ringgitText } from "@/lib/agency-money";
 import { cn } from "@/lib/utils";
-import { listMyAgencyMembers, setMyAgencyMemberLimit } from "@/services/api/agency-clients";
+import { cancelAgencyInvite, getMyAgencyTeam, inviteAgencyStaff, removeMyAgencyStaff, setMyAgencyMemberLimit, type AgencyTeam } from "@/services/api/agency-clients";
 import { getWallet, type CreditLedgerEntry } from "@/services/api/wallet";
 import type { AgencyMembership } from "@/stores/use-user-store";
 import { AgencyLimitInput, AgencyMemberUsage } from "./agency-members";
@@ -122,12 +122,39 @@ function MembersTab({ clientId }: { clientId: string }) {
     const { message } = App.useApp();
     const queryClient = useQueryClient();
     const key = ["agency-members", clientId];
-    const query = useQuery({ queryKey: key, queryFn: async ({ signal }) => (await listMyAgencyMembers(signal)).members });
+    const [email, setEmail] = useState("");
+    const [inviting, setInviting] = useState(false);
+    const query = useQuery({ queryKey: key, queryFn: ({ signal }) => getMyAgencyTeam(signal) });
     if (query.error) return <p className="agency-empty" role="alert">成员读取失败：{query.error instanceof Error ? query.error.message : String(query.error)}</p>;
     if (!query.data) return <Skeleton active paragraph={{ rows: 4 }} />;
+    const save = async (work: Promise<AgencyTeam>, done: string, failed: string) => {
+        try {
+            queryClient.setQueryData(key, await work);
+            message.success(done);
+        } catch (error) {
+            message.error(error instanceof Error ? error.message : failed);
+            throw error;
+        }
+    };
+    const invite = async () => {
+        if (!email.trim() || inviting) return;
+        setInviting(true);
+        try {
+            await save(inviteAgencyStaff(email.trim()), "已邀请，请通知对方登录网站点「加入公司」", "没有邀请成功");
+            setEmail("");
+        } catch {
+            // 失败原因已经提示，保留填好的邮箱。
+        } finally {
+            setInviting(false);
+        }
+    };
     return (
         <div className="agency-statement">
-            <p className="agency-hint">上限留空就是不限。到了上限，这位成员这个月不能再生成，下个月 1 号重新算。要加人或移除成员，请联系我们。</p>
+            <form className="agency-invite" onSubmit={(event) => { event.preventDefault(); void invite(); }}>
+                <Input type="email" aria-label="员工邮箱" placeholder="员工的邮箱" autoComplete="off" value={email} onChange={(event) => setEmail(event.target.value)} />
+                <Button type="primary" htmlType="submit" loading={inviting} disabled={!email.trim()}>邀请员工</Button>
+            </form>
+            <p className="agency-hint">我们不会发邮件，请自己通知对方：用这个邮箱在网站注册或登录，再点「加入公司」。员工花的钱从公司余额扣。上限留空就是不限，到了上限这个月不能再生成，下个月 1 号重新算。</p>
             <div className="agency-table-scroll thin-scrollbar">
                 <table className="agency-table">
                     <thead>
@@ -136,29 +163,30 @@ function MembersTab({ clientId }: { clientId: string }) {
                             <th>身份</th>
                             <th className="is-number">这个月用了</th>
                             <th>每月上限</th>
+                            <th aria-label="操作" />
                         </tr>
                     </thead>
                     <tbody>
-                        {query.data.map((member) => (
+                        {query.data.members.map((member) => (
                             <tr key={member.userId}>
-                                <td>{member.displayName || member.username}</td>
+                                <td><span className="agency-member">{member.displayName || member.username}<small>{member.email}</small></span></td>
                                 <td>{member.role === "owner" ? "负责人" : "员工"}</td>
                                 <td className="is-number"><AgencyMemberUsage member={member} /></td>
-                                <td>
-                                    <AgencyLimitInput
-                                        member={member}
-                                        onSave={async (limit) => {
-                                            try {
-                                                const result = await setMyAgencyMemberLimit(member.userId, limit);
-                                                queryClient.setQueryData(key, result.members);
-                                                message.success("上限已保存");
-                                            } catch (error) {
-                                                message.error(error instanceof Error ? error.message : "上限没有保存到");
-                                                throw error;
-                                            }
-                                        }}
-                                    />
+                                <td><AgencyLimitInput member={member} onSave={(limit) => save(setMyAgencyMemberLimit(member.userId, limit), "上限已保存", "上限没有保存到")} /></td>
+                                <td className="is-action">
+                                    {member.role === "staff" ? (
+                                        <Popconfirm title={`移除 ${member.displayName || member.username}？`} description="对方马上不能再用公司余额，已经生成的作品还在他自己的账号里。" okText="移除" cancelText="取消" okButtonProps={{ danger: true }} onConfirm={() => save(removeMyAgencyStaff(member.userId), "已移除", "没有移除成功").catch(() => undefined)}>
+                                            <Button size="small">移除</Button>
+                                        </Popconfirm>
+                                    ) : null}
                                 </td>
+                            </tr>
+                        ))}
+                        {query.data.invites.map((item) => (
+                            <tr key={item.id}>
+                                <td>{item.email}</td>
+                                <td colSpan={3} className="agency-pending">等对方加入</td>
+                                <td className="is-action"><Button size="small" onClick={() => void save(cancelAgencyInvite(item.id), "邀请已撤回", "没有撤回成功").catch(() => undefined)}>撤回</Button></td>
                             </tr>
                         ))}
                     </tbody>

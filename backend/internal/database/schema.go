@@ -52,6 +52,7 @@ func Models() []any {
 		&model.CreditLedgerEntry{},
 		&model.AgencyClient{},
 		&model.AgencyClientMember{},
+		&model.AgencyClientInvite{},
 		&model.AgencyClientPrice{},
 		&model.AgencyPriceReference{},
 		&model.BillingOrder{},

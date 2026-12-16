@@ -3,6 +3,7 @@ import { Check, ChevronLeft, ChevronRight, CircleAlert, Coins, CreditCard, Histo
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 
+import { AgencyInvitePrompt } from "@/components/agency/agency-invite-prompt";
 import { AgencyWalletModal } from "@/components/agency/agency-wallet-modal";
 import { PaymentCheckoutCode } from "@/components/payment-checkout-code";
 import { AppModal } from "@/components/ui/product/app-modal";
@@ -58,19 +59,22 @@ export function WorkspaceWalletHost() {
     if (!creditsEnabled) return null;
     if (agency) return <AgencyWalletModal agency={agency} open={open} onClose={() => setOpen(false)} />;
     return (
-        <WorkspaceWalletModal
-            open={open}
-            pendingPaymentOrderId={pendingPaymentOrderId}
-            paymentInvalid={paymentInvalid}
-            preferredProductId={preferredProductId}
-            initialTab={initialTab}
-            onClose={() => {
-                setOpen(false);
-                setPendingPaymentOrderId("");
-                setPaymentInvalid(false);
-                setPreferredProductId("");
-            }}
-        />
+        <>
+            <AgencyInvitePrompt />
+            <WorkspaceWalletModal
+                open={open}
+                pendingPaymentOrderId={pendingPaymentOrderId}
+                paymentInvalid={paymentInvalid}
+                preferredProductId={preferredProductId}
+                initialTab={initialTab}
+                onClose={() => {
+                    setOpen(false);
+                    setPendingPaymentOrderId("");
+                    setPaymentInvalid(false);
+                    setPreferredProductId("");
+                }}
+            />
+        </>
     );
 }
 

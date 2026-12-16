@@ -125,7 +125,7 @@ func (s *Service) agencyOpenAPIAccount(ctx context.Context, user *model.User) (*
 func helpAssistantAgencyPrompt(agency *AgencySession) string {
 	rule := "这位用户是公司员工，看不到公司余额；问到余额时请对方问公司负责人。"
 	if agency.Role == model.AgencyMemberOwner {
-		rule = "这位用户是公司负责人，可以看公司余额、月结单，并给员工设每月上限。"
+		rule = "这位用户是公司负责人，可以看公司余额、月结单，并给员工设每月上限；在公司账户的「成员与上限」里填员工邮箱可以邀请，也可以移除员工，员工登录后要自己答应才算加入。"
 	}
 	return fmt.Sprintf("\n## 这位用户属于代理公司「%s」（优先于上面和知识库里的积分规则）\n- 用公司的马币钱包付款，价格和余额一律说 RM，不要提积分、充值包、兑换码、签到、会员、推广或任何优惠活动。\n- 加余额：公司转账给平台后由管理员入账，不能在网站上自己充值。生成失败会自动退回马币。\n- 余额、用量和月结单都在右上角的公司账户里。%s\n", agency.Name, rule)
 }
@@ -272,16 +272,8 @@ func (s *Service) MyAgencyStatement(user *model.User, month string) (*AgencyStat
 	return s.agencyStatement(*client, userID, month)
 }
 
-func (s *Service) MyAgencyMembers(user *model.User) ([]repository.AgencyMemberRow, error) {
-	client, err := s.requireAgencyOwner(user)
-	if err != nil {
-		return nil, err
-	}
-	return s.agencyMembers(client.ID)
-}
-
 // SetMyAgencyMemberLimit 让负责人给员工设每月上限；角色只能由平台改。
-func (s *Service) SetMyAgencyMemberLimit(user *model.User, memberID string, limit int64) ([]repository.AgencyMemberRow, error) {
+func (s *Service) SetMyAgencyMemberLimit(user *model.User, memberID string, limit int64) (*AgencyTeam, error) {
 	client, err := s.requireAgencyOwner(user)
 	if err != nil {
 		return nil, err
@@ -301,7 +293,7 @@ func (s *Service) SetMyAgencyMemberLimit(user *model.User, memberID string, limi
 	if _, err := s.repo.UpdateAgencyMember(client.ID, memberID, role, limit); err != nil {
 		return nil, err
 	}
-	return s.agencyMembers(client.ID)
+	return s.agencyTeam(client.ID)
 }
 
 func AgencyStatementCSV(statement *AgencyStatement) ([]byte, error) {

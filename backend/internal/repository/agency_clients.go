@@ -3,6 +3,7 @@
 package repository
 
 import (
+	"errors"
 	"time"
 
 	"yingce/backend/internal/model"
@@ -91,6 +92,61 @@ func (r *Repository) AgencyMembers(clientID string) ([]AgencyMemberRow, error) {
 func (r *Repository) AddAgencyMember(member *model.AgencyClientMember) (bool, error) {
 	created := r.db.Clauses(clause.OnConflict{DoNothing: true}).Create(member)
 	return created.RowsAffected == 1, created.Error
+}
+
+func (r *Repository) AgencyInvites(clientID string) ([]model.AgencyClientInvite, error) {
+	items := []model.AgencyClientInvite{}
+	return items, r.db.Where("client_id = ?", clientID).Order("created_at, id").Find(&items).Error
+}
+
+// AddAgencyInvite 同一家公司重复邀请同一个邮箱时不重复写入。
+func (r *Repository) AddAgencyInvite(invite *model.AgencyClientInvite) error {
+	return r.db.Clauses(clause.OnConflict{DoNothing: true}).Create(invite).Error
+}
+
+func (r *Repository) DeleteAgencyInvite(clientID, id string) error {
+	return r.db.Where("client_id = ? AND id = ?", clientID, id).Delete(&model.AgencyClientInvite{}).Error
+}
+
+type AgencyInviteRow struct {
+	ID         string `json:"id"`
+	ClientID   string `json:"-"`
+	ClientName string `json:"clientName"`
+}
+
+// AgencyInvitesForEmail 列出一个邮箱收到的邀请；已停用的公司不列。
+func (r *Repository) AgencyInvitesForEmail(email string) ([]AgencyInviteRow, error) {
+	items := []AgencyInviteRow{}
+	err := r.db.Table("agency_client_invites").
+		Select("agency_client_invites.id, agency_client_invites.client_id, agency_clients.name AS client_name").
+		Joins("JOIN agency_clients ON agency_clients.id = agency_client_invites.client_id").
+		Where("agency_client_invites.email = ? AND agency_clients.status = ?", email, model.AgencyClientActive).
+		Order("agency_client_invites.created_at, agency_client_invites.id").Scan(&items).Error
+	return items, err
+}
+
+// AcceptAgencyInvite 删掉邀请并加入公司；邀请已撤回或账号已有公司时返回 false，什么都不改。
+func (r *Repository) AcceptAgencyInvite(inviteID, email string, member *model.AgencyClientMember) (bool, error) {
+	accepted := false
+	err := r.db.Transaction(func(tx *gorm.DB) error {
+		deleted := tx.Where("id = ? AND client_id = ? AND email = ?", inviteID, member.ClientID, email).Delete(&model.AgencyClientInvite{})
+		if deleted.Error != nil || deleted.RowsAffected == 0 {
+			return deleted.Error
+		}
+		created := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(member)
+		if created.Error != nil {
+			return created.Error
+		}
+		if created.RowsAffected == 0 {
+			return gorm.ErrDuplicatedKey
+		}
+		accepted = true
+		return nil
+	})
+	if errors.Is(err, gorm.ErrDuplicatedKey) {
+		return false, nil
+	}
+	return accepted, err
 }
 
 func (r *Repository) UpdateAgencyMember(clientID, userID, role string, monthlyLimit int64) (bool, error) {

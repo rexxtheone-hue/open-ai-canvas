@@ -40,6 +40,15 @@ type AgencyClientMember struct {
 	UpdatedAt                time.Time `json:"updatedAt"`
 }
 
+// AgencyClientInvite 是负责人发出、对方还没答应的邀请：只认邮箱，对方可以还没注册。答应或拒绝后就删掉。
+type AgencyClientInvite struct {
+	ID        string    `json:"id" gorm:"primaryKey;size:36"`
+	ClientID  string    `json:"-" gorm:"size:36;not null;uniqueIndex:idx_agency_client_invites_email,priority:1"`
+	Email     string    `json:"email" gorm:"size:160;not null;index;uniqueIndex:idx_agency_client_invites_email,priority:2"`
+	InvitedBy string    `json:"-" gorm:"size:36;not null;default:''"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
 // AgencyClientPrice 是一家公司对某个模型规格的售价与线路开关。
 type AgencyClientPrice struct {
 	ClientID       string `json:"clientId" gorm:"primaryKey;size:36"`

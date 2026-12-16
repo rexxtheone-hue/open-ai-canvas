@@ -147,8 +147,7 @@ func RegisterAgencyClientRoutes(r *gin.RouterGroup, svc *service.Service) {
 		return sendCSV(c, statement)
 	}))
 	r.GET("/agency-client/members", withUser(func(c *gin.Context, user *model.User) (any, error) {
-		members, err := svc.MyAgencyMembers(user)
-		return gin.H{"members": members}, err
+		return svc.MyAgencyTeam(user)
 	}))
 	r.PUT("/agency-client/members/:userId/limit", withUser(func(c *gin.Context, user *model.User) (any, error) {
 		var req struct {
@@ -157,7 +156,31 @@ func RegisterAgencyClientRoutes(r *gin.RouterGroup, svc *service.Service) {
 		if err := bind(c, &req, 4<<10); err != nil {
 			return nil, err
 		}
-		members, err := svc.SetMyAgencyMemberLimit(user, c.Param("userId"), req.MonthlyLimitMicrocredits)
-		return gin.H{"members": members}, err
+		return svc.SetMyAgencyMemberLimit(user, c.Param("userId"), req.MonthlyLimitMicrocredits)
+	}))
+	r.DELETE("/agency-client/members/:userId", withUser(func(c *gin.Context, user *model.User) (any, error) {
+		return svc.RemoveMyAgencyStaff(user, c.Param("userId"))
+	}))
+	r.POST("/agency-client/invites", withUser(func(c *gin.Context, user *model.User) (any, error) {
+		var req struct {
+			Email string `json:"email"`
+		}
+		if err := bind(c, &req, 4<<10); err != nil {
+			return nil, err
+		}
+		return svc.InviteAgencyStaff(user, req.Email)
+	}))
+	r.DELETE("/agency-client/invites/:id", withUser(func(c *gin.Context, user *model.User) (any, error) {
+		return svc.CancelAgencyInvite(user, c.Param("id"))
+	}))
+	r.GET("/agency-invites", withUser(func(_ *gin.Context, user *model.User) (any, error) {
+		invites, err := svc.MyAgencyInvites(user)
+		return gin.H{"invites": invites}, err
+	}))
+	r.POST("/agency-invites/:id/accept", withUser(func(c *gin.Context, user *model.User) (any, error) {
+		return gin.H{"ok": true}, svc.AnswerAgencyInvite(user, c.Param("id"), true)
+	}))
+	r.POST("/agency-invites/:id/decline", withUser(func(c *gin.Context, user *model.User) (any, error) {
+		return gin.H{"ok": true}, svc.AnswerAgencyInvite(user, c.Param("id"), false)
 	}))
 }

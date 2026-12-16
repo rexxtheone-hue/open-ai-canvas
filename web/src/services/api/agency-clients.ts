@@ -101,5 +101,17 @@ const statementPath = (clientId: string | undefined, suffix = "") => `${clientId
 export const getAgencyStatement = (clientId: string | undefined, month: string, signal?: AbortSignal) => http.get<AgencyStatement>(`${statementPath(clientId)}?month=${month}`, { signal });
 export const agencyStatementCsvUrl = (clientId: string | undefined, month: string) => `${String(apiBaseURL).replace(/\/+$/, "")}${statementPath(clientId, ".csv")}?month=${month}`;
 
-export const listMyAgencyMembers = (signal?: AbortSignal) => http.get<{ members: AgencyMember[] }>("/agency-client/members", { signal });
-export const setMyAgencyMemberLimit = (userId: string, monthlyLimitMicrocredits: number) => http.put<{ members: AgencyMember[] }>(`/agency-client/members/${encodeURIComponent(userId)}/limit`, { monthlyLimitMicrocredits });
+/** 负责人管理员工：invites 是已发出、对方还没答应的邀请。 */
+export type AgencyTeam = { members: AgencyMember[]; invites: Array<{ id: string; email: string; createdAt: string }> };
+
+export const getMyAgencyTeam = (signal?: AbortSignal) => http.get<AgencyTeam>("/agency-client/members", { signal });
+export const inviteAgencyStaff = (email: string) => http.post<AgencyTeam>("/agency-client/invites", { email });
+export const cancelAgencyInvite = (id: string) => http.delete<AgencyTeam>(`/agency-client/invites/${encodeURIComponent(id)}`);
+export const removeMyAgencyStaff = (userId: string) => http.delete<AgencyTeam>(`/agency-client/members/${encodeURIComponent(userId)}`);
+
+/** 自己收到的公司邀请。 */
+export type AgencyInvite = { id: string; clientName: string };
+
+export const listMyAgencyInvites = (signal?: AbortSignal) => http.get<{ invites: AgencyInvite[] }>("/agency-invites", { signal });
+export const answerAgencyInvite = (id: string, accept: boolean) => http.post<{ ok: boolean }>(`/agency-invites/${encodeURIComponent(id)}/${accept ? "accept" : "decline"}`, {});
+export const setMyAgencyMemberLimit = (userId: string, monthlyLimitMicrocredits: number) => http.put<AgencyTeam>(`/agency-client/members/${encodeURIComponent(userId)}/limit`, { monthlyLimitMicrocredits });

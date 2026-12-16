@@ -394,6 +394,7 @@ func migrations() []tableMigration {
 		migrateTable[model.CreditLedgerEntry]("credit_ledger_entries"),
 		migrateTable[model.AgencyClient]("agency_clients"),
 		migrateTable[model.AgencyClientMember]("agency_client_members"),
+		migrateTable[model.AgencyClientInvite]("agency_client_invites"),
 		migrateTable[model.AgencyClientPrice]("agency_client_prices"),
 		migrateTable[model.AgencyPriceReference]("agency_price_references"),
 		migrateTable[model.BillingOrder]("billing_orders"),

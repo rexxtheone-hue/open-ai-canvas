@@ -81,3 +81,46 @@
 .workspace-wallet-content.is-agency {
     align-content: start;
 }
+
+.agency-invite {
+    display: flex;
+    gap: 8px;
+}
+
+.agency-invite .ant-input {
+    max-width: 320px;
+}
+
+.agency-member {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.agency-member small,
+.agency-pending {
+    color: color-mix(in srgb, var(--foreground) 60%, transparent);
+    font-size: 12px;
+}
+
+.agency-table .is-action {
+    text-align: right;
+    white-space: nowrap;
+}
+
+.agency-invite-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.agency-invite-points {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+    padding-left: 20px;
+    font-size: 14px;
+    line-height: 1.6;
+    list-style: disc;
+}

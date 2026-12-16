@@ -281,6 +281,7 @@ schema v93 新增四张表，为 `billing_orders` 增加 `wallet_id`（非空、
 | --- | --- |
 | `agency_clients` | 公司名称、备注、状态、每人同时生成数量。与有自己网址的 `tenants` 无关 |
 | `agency_client_members` | 以 `user_id` 为主键，一个账号最多属于一家公司；`role` 为 `owner` 或 `staff`，`monthly_limit_microcredits` 为 0 表示不限 |
+| `agency_client_invites` | schema v94 新增。负责人按邮箱发出的员工邀请，`(client_id, email)` 唯一；对方用同一个已验证邮箱登录后答应才加入，答应、拒绝或撤回后删除 |
 | `agency_client_prices` | 公司对一个模型规格的售价与线路开关，主键 `(client_id, channel_model_id, selector_key)`；`channels` 为空表示跟随默认线路，空数组表示全部关闭 |
 | `agency_price_references` | 定价时看的官方价与成本，全站共用，只给平台管理员看，不参与扣费 |
 

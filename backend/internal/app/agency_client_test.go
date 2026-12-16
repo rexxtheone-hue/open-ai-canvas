@@ -507,3 +507,79 @@ func TestAgencyOnlyModel(t *testing.T) {
 		t.Fatal("价目表没有列出只给代理的模型")
 	}
 }
+
+// 负责人按邮箱邀请员工，对方答应才加入；员工不能邀请，负责人不能互相移除，已有公司的人收不到邀请。
+func TestAgencyOwnerInvitesStaff(t *testing.T) {
+	f := newAgencyFixture(t)
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := f.svc.InviteAgencyStaff(f.staff, "plain@example.com"); err == nil {
+		t.Fatal("员工不能邀请")
+	}
+	for _, email := range []string{"", "plain", "@x", "owner@example.com"} {
+		if _, err := f.svc.InviteAgencyStaff(f.owner, email); err == nil {
+			t.Fatalf("%q 不该能邀请", email)
+		}
+	}
+	for range 2 {
+		_, err := f.svc.InviteAgencyStaff(f.owner, " Plain@Example.com ")
+		must(err)
+	}
+	team, err := f.svc.MyAgencyTeam(f.owner)
+	must(err)
+	if len(team.Invites) != 1 || len(team.Members) != 2 {
+		t.Fatalf("team = %#v", team)
+	}
+	invites, err := f.svc.MyAgencyInvites(f.us)
+	must(err)
+	if len(invites) != 1 || invites[0].ClientName != "ACME" {
+		t.Fatalf("invites = %#v", invites)
+	}
+	if err := f.svc.AnswerAgencyInvite(f.us, invites[0].ID, true); err == nil {
+		t.Fatal("没验证邮箱不能加入")
+	}
+	now := time.Now()
+	f.us.EmailVerifiedAt = &now
+	other := &model.User{ID: "other", TenantID: model.PlatformTenantID, Username: "other", Email: "other@example.com", Role: model.UserRoleUser, Status: model.UserStatusActive, EmailVerifiedAt: &now}
+	must(f.db.Create(other).Error)
+	if err := f.svc.AnswerAgencyInvite(other, invites[0].ID, true); err == nil {
+		t.Fatal("别人的邀请不能用")
+	}
+	must(f.svc.AnswerAgencyInvite(f.us, invites[0].ID, true))
+	if err := f.svc.AnswerAgencyInvite(f.us, invites[0].ID, true); err == nil {
+		t.Fatal("同一个邀请不能用两次")
+	}
+	session, err := f.svc.AgencySession(f.us)
+	must(err)
+	if session == nil || session.Role != model.AgencyMemberStaff {
+		t.Fatalf("session = %#v", session)
+	}
+	if _, err := f.svc.RemoveMyAgencyStaff(f.owner, f.owner.ID); err == nil {
+		t.Fatal("负责人不能移除负责人")
+	}
+	if _, err := f.svc.RemoveMyAgencyStaff(f.staff, f.us.ID); err == nil {
+		t.Fatal("员工不能移除别人")
+	}
+	team, err = f.svc.RemoveMyAgencyStaff(f.owner, f.us.ID)
+	must(err)
+	if len(team.Members) != 2 || len(team.Invites) != 0 {
+		t.Fatalf("team = %#v", team)
+	}
+	team, err = f.svc.InviteAgencyStaff(f.owner, "other@example.com")
+	must(err)
+	must(f.svc.AnswerAgencyInvite(other, team.Invites[0].ID, false))
+	if session, _ := f.svc.AgencySession(other); session != nil {
+		t.Fatal("拒绝后不该加入")
+	}
+	team, err = f.svc.InviteAgencyStaff(f.owner, "new@example.com")
+	must(err)
+	team, err = f.svc.CancelAgencyInvite(f.owner, team.Invites[0].ID)
+	must(err)
+	if len(team.Invites) != 0 {
+		t.Fatalf("invites = %#v", team.Invites)
+	}
+}
