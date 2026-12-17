@@ -261,3 +261,47 @@ func TestTack2aiImageMidjourneyV82(t *testing.T) {
 		t.Fatal("midjourney-v8.2 提示词最多 1024 字")
 	}
 }
+
+func TestTack2aiImageGPTImage26(t *testing.T) {
+	adapter := officialPackageAdapter(t, "tack2ai-video.yingce-plugin", "tack2ai-image")
+	for _, item := range []struct{ model, ratio, resolution, quality, size, wantQuality string }{
+		{"gpt-image-2.6-sunburst", "16:9", "2k", "high", "2048x1152", "high"},
+		{"gpt-image-2.6-flare", "9:16", "4k", "low", "2160x3840", "low"},
+		{"gpt-image-2.6-sunburst", "21:9", "1k", "", "1568x672", "medium"},
+		{"gpt-image-2.6-flare", "", "", "", "1024x1024", "medium"},
+	} {
+		create, err := adapter.BuildCreate(context.Background(), RequestContext{Request: GenerationRequest{
+			Capability: CapabilityImage, Model: item.model, Prompt: "p", AspectRatio: item.ratio, Resolution: item.resolution, Quality: item.quality,
+		}})
+		if err != nil {
+			t.Fatalf("%+v: %v", item, err)
+		}
+		body := manifestTestBody(t, create)
+		if body["size"] != item.size || body["quality"] != item.wantQuality || body["output_format"] != "png" || body["n"] != float64(1) {
+			t.Fatalf("%+v: body = %#v", item, body)
+		}
+		for _, absent := range []string{"aspect_ratio", "response_format", "thinking_level", "image"} {
+			if _, ok := body[absent]; ok {
+				t.Fatalf("body = %#v, 不应发送 %s", body, absent)
+			}
+		}
+	}
+	// 其他模型不受影响。
+	create, err := adapter.BuildCreate(context.Background(), RequestContext{Request: GenerationRequest{Capability: CapabilityImage, Model: "nano-banana-3", Prompt: "p", AspectRatio: "16:9", Resolution: "2k"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := manifestTestBody(t, create)
+	if body["size"] != "2k" || body["aspect_ratio"] != "16:9" || body["quality"] != nil || body["output_format"] != nil {
+		t.Fatalf("body = %#v", body)
+	}
+	for _, request := range []GenerationRequest{
+		{Capability: CapabilityImage, Model: "gpt-image-2.6-sunburst", Prompt: "p", Resolution: "8k"},
+		{Capability: CapabilityImage, Model: "gpt-image-2.6-sunburst", Prompt: "p", AspectRatio: "1:8"},
+		{Capability: CapabilityImage, Model: "gpt-image-2.6-sunburst", Prompt: "p", Quality: "ultra"},
+	} {
+		if _, err := adapter.BuildCreate(context.Background(), RequestContext{Request: request}); err == nil {
+			t.Fatalf("应拒绝 %#v", request)
+		}
+	}
+}

@@ -66,6 +66,12 @@ Wan 3.0（`wan3.0-video`、`wan3.0-video-prime`）的差别：
 
 响应：`{"created": 1732780800, "data": [{"url": "...", "b64_json": "...", "revised_prompt": "..."}]}`
 
+### GPT Image 2.6（gpt-image-2.6-sunburst / gpt-image-2.6-flare）
+
+- `size` 只收固定像素尺寸，插件按「比例 + 1k/2k/4k」换算，例如 16:9 为 1536x864 / 2048x1152 / 3840x2160，21:9 用上游的 7:3 尺寸；不发 `aspect_ratio` 和 `response_format`。
+- `quality` 为 low / medium / high，默认 medium；`output_format` 固定 png。
+- 参考图最多 16 张；没有透明背景参数。
+
 ## 语音合成（td.audio.v1）
 
 异步接口：`POST /v1/audio/tasks`，请求头 `Authorization: Bearer <API Key>`、`X-TD-Contract: td.audio.v1`，返回任务 `id`；轮询 `GET /v1/tasks/{id}`，成功后从 `GET /v1/tasks/{id}/artifacts` 取音频地址。
@@ -90,7 +96,7 @@ Wan 3.0（`wan3.0-video`、`wan3.0-video-prime`）的差别：
   "apiVersion": "yingce.plugin/v2",
   "id": "tack2ai-video",
   "name": "tack2ai 视频、图片与语音（TD 协议）",
-  "version": "1.10.0",
+  "version": "1.11.0",
   "author": "Rexx",
   "description": "源点动力 tack2ai 网关的 TD 公共视频协议插件（POST /v1/videos + X-TD-Contract: td.video.v1，异步轮询，结果从 /v1/videos/{id}/content 下载），适配 seedance-2.5 OR-s、seedance-2.5 stable 等 Seedance 2.5 模型，以及 kling-4.0、kling-4.0-flash、wan3.0-video、wan3.0-video-prime、minimax h3 和 Seedance 2.0 / 2.0 Fast / 2.0 Mini / 2.5 的 jm 线路；另含 TD 图片协议（POST /v1/images/generations 或 /v1/images/edits + X-TD-Contract: td.image.v1，同步返回），适配 doubao-seedream-5-5、doubao-seedream-5-0-pro、nano-banana-3、seedream-5.5、seedream-5-pro、banana-2.1、midjourney-v8.2、midjourney-v9；另含 TD 语音协议（POST /v1/audio/tasks + X-TD-Contract: td.audio.v1，异步任务，轮询 /v1/tasks/{id}，从 /v1/tasks/{id}/artifacts 取音频），适配 seed-audio-1.0 OR（参考音频最多 3 段或参考图 1 张，不收音色 ID）。",
   "permissions": [
@@ -2024,6 +2030,23 @@ Wan 3.0（`wan3.0-video`、`wan3.0-video-prime`）的差别：
             "models": [
               "banana-2.1"
             ]
+          },
+          {
+            "name": "quality",
+            "label": "图片质量",
+            "type": "string",
+            "binding": "quality",
+            "values": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "default": "medium",
+            "models": [
+              "gpt-image-2.6-sunburst",
+              "gpt-image-2.6-flare"
+            ],
+            "pricing": true
           }
         ],
         "parameters": [
@@ -2032,7 +2055,7 @@ Wan 3.0（`wan3.0-video`、`wan3.0-video-prime`）的差别：
             "type": "string",
             "required": true,
             "mapping": "model",
-            "description": "tack2ai 图片模型 ID：doubao-seedream-5-5、doubao-seedream-5-0-pro、nano-banana-3、seedream-5.5、seedream-5-pro、banana-2.1、midjourney-v8.2、midjourney-v9。"
+            "description": "tack2ai 图片模型 ID：doubao-seedream-5-5、doubao-seedream-5-0-pro、nano-banana-3、seedream-5.5、seedream-5-pro、banana-2.1、midjourney-v8.2、midjourney-v9、gpt-image-2.6-sunburst、gpt-image-2.6-flare。"
           },
           {
             "name": "prompt",
@@ -2046,7 +2069,7 @@ Wan 3.0（`wan3.0-video`、`wan3.0-video-prime`）的差别：
             "type": "media[]",
             "required": false,
             "mapping": "image",
-            "description": "参考图（公网网址），有参考图时走 /v1/images/edits。seedream-5.5 最多 8 张；seedream-5-pro、doubao-seedream-5-5、doubao-seedream-5-0-pro 10 张；banana-2.1、nano-banana-3 14 张。 midjourney-v8.2 1 张，midjourney-v9 20 张。"
+            "description": "参考图（公网网址），有参考图时走 /v1/images/edits。seedream-5.5 最多 8 张；seedream-5-pro、doubao-seedream-5-5、doubao-seedream-5-0-pro 10 张；banana-2.1、nano-banana-3 14 张。 midjourney-v8.2 1 张，midjourney-v9 20 张。 gpt-image-2.6 16 张。"
           },
           {
             "name": "aspectRatio",
@@ -2060,7 +2083,14 @@ Wan 3.0（`wan3.0-video`、`wan3.0-video-prime`）的差别：
             "type": "string",
             "required": false,
             "mapping": "size",
-            "description": "1k / 2k / 4k / 8k（4k 仅 banana 系列，8k 仅 nano-banana-3）；nano-banana-3 用小写，其余转大写发送。 midjourney-v8.2、midjourney-v9 没有分辨率参数，不发送。"
+            "description": "1k / 2k / 4k / 8k（4k 仅 banana 系列，8k 仅 nano-banana-3）；nano-banana-3 用小写，其余转大写发送。 midjourney-v8.2、midjourney-v9 没有分辨率参数，不发送。 gpt-image-2.6 到 4k，按比例换成固定像素尺寸发送。"
+          },
+          {
+            "name": "quality",
+            "type": "string",
+            "required": false,
+            "mapping": "quality",
+            "description": "图片质量 low / medium / high，只发给 gpt-image-2.6。"
           },
           {
             "name": "providerOptions",
@@ -2104,6 +2134,45 @@ Wan 3.0（`wan3.0-video`、`wan3.0-video-prime`）的差别：
                     {
                       "$switch": {
                         "cases": [
+                          {
+                            "when": {
+                              "$in": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$ref": "request.model"
+                                        },
+                                        ""
+                                      ]
+                                    }
+                                  }
+                                },
+                                [
+                                  "gpt-image-2.6-sunburst",
+                                  "gpt-image-2.6-flare"
+                                ]
+                              ]
+                            },
+                            "then": [
+                              "1:1",
+                              "4:3",
+                              "3:4",
+                              "16:9",
+                              "9:16",
+                              "21:9",
+                              "9:21",
+                              "3:2",
+                              "2:3",
+                              "5:4",
+                              "4:5",
+                              "2:1",
+                              "1:2",
+                              "3:1",
+                              "1:3"
+                            ]
+                          },
                           {
                             "when": {
                               "$in": [
@@ -2332,6 +2401,33 @@ Wan 3.0（`wan3.0-video`、`wan3.0-video-prime`）的差别：
                               }
                             },
                             [
+                              "gpt-image-2.6-sunburst",
+                              "gpt-image-2.6-flare"
+                            ]
+                          ]
+                        },
+                        "then": [
+                          "1k",
+                          "2k",
+                          "4k"
+                        ]
+                      },
+                      {
+                        "when": {
+                          "$in": [
+                            {
+                              "$lower": {
+                                "$trim": {
+                                  "$coalesce": [
+                                    {
+                                      "$ref": "request.model"
+                                    },
+                                    ""
+                                  ]
+                                }
+                              }
+                            },
+                            [
                               "banana-2.1"
                             ]
                           ]
@@ -2378,7 +2474,7 @@ Wan 3.0（`wan3.0-video`、`wan3.0-video-prime`）的差别：
                 }
               ]
             },
-            "message": "该模型不支持这个分辨率（Seedream 1K/2K，banana-2.1 到 4K，nano-banana-3 到 8K）"
+            "message": "该模型不支持这个分辨率（Seedream 1K/2K，banana-2.1、GPT Image 2.6 到 4K，nano-banana-3 到 8K）"
           },
           {
             "assert": {
@@ -2396,6 +2492,29 @@ Wan 3.0（`wan3.0-video`、`wan3.0-video-prime`）的差别：
                 {
                   "$switch": {
                     "cases": [
+                      {
+                        "when": {
+                          "$in": [
+                            {
+                              "$lower": {
+                                "$trim": {
+                                  "$coalesce": [
+                                    {
+                                      "$ref": "request.model"
+                                    },
+                                    ""
+                                  ]
+                                }
+                              }
+                            },
+                            [
+                              "gpt-image-2.6-sunburst",
+                              "gpt-image-2.6-flare"
+                            ]
+                          ]
+                        },
+                        "then": 16
+                      },
                       {
                         "when": {
                           "$in": [
@@ -2493,7 +2612,7 @@ Wan 3.0（`wan3.0-video`、`wan3.0-video-prime`）的差别：
                 }
               ]
             },
-            "message": "参考图数量超过该模型上限（midjourney-v8.2 1 张，midjourney-v9 20 张，seedream-5.5 8 张，seedream-5-pro、doubao-seedream-5-5、doubao-seedream-5-0-pro 10 张，banana-2.1、nano-banana-3 14 张）"
+            "message": "参考图数量超过该模型上限（midjourney-v8.2 1 张，midjourney-v9 20 张，seedream-5.5 8 张，seedream-5-pro、doubao-seedream-5-5、doubao-seedream-5-0-pro 10 张，banana-2.1、nano-banana-3 14 张，GPT Image 2.6 16 张）"
           },
           {
             "assert": {
@@ -2572,6 +2691,56 @@ Wan 3.0（`wan3.0-video`、`wan3.0-video-prime`）的差别：
               ]
             },
             "message": "midjourney-v8.2 提示词最多 1024 字"
+          },
+          {
+            "assert": {
+              "$or": [
+                {
+                  "$not": {
+                    "$in": [
+                      {
+                        "$lower": {
+                          "$trim": {
+                            "$coalesce": [
+                              {
+                                "$ref": "request.model"
+                              },
+                              ""
+                            ]
+                          }
+                        }
+                      },
+                      [
+                        "gpt-image-2.6-sunburst",
+                        "gpt-image-2.6-flare"
+                      ]
+                    ]
+                  }
+                },
+                {
+                  "$in": [
+                    {
+                      "$lower": {
+                        "$coalesce": [
+                          {
+                            "$omitEmpty": {
+                              "$ref": "request.quality"
+                            }
+                          },
+                          "medium"
+                        ]
+                      }
+                    },
+                    [
+                      "low",
+                      "medium",
+                      "high"
+                    ]
+                  ]
+                }
+              ]
+            },
+            "message": "GPT Image 2.6 的图片质量只支持低、中、高"
           }
         ],
         "create": {
@@ -2640,6 +2809,2285 @@ Wan 3.0（`wan3.0-video`、`wan3.0-video-prime`）的差别：
               }
             },
             "size": {
+              "$if": {
+                "condition": {
+                  "$in": [
+                    {
+                      "$lower": {
+                        "$trim": {
+                          "$coalesce": [
+                            {
+                              "$ref": "request.model"
+                            },
+                            ""
+                          ]
+                        }
+                      }
+                    },
+                    [
+                      "gpt-image-2.6-sunburst",
+                      "gpt-image-2.6-flare"
+                    ]
+                  ]
+                },
+                "then": {
+                  "$switch": {
+                    "cases": [
+                      {
+                        "when": {
+                          "$and": [
+                            {
+                              "$eq": [
+                                {
+                                  "$coalesce": [
+                                    {
+                                      "$omitEmpty": {
+                                        "$trim": {
+                                          "$coalesce": [
+                                            {
+                                              "$ref": "request.aspectRatio"
+                                            },
+                                            ""
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "1:1"
+                                  ]
+                                },
+                                "1:1"
+                              ]
+                            },
+                            {
+                              "$eq": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$omitEmpty": {
+                                            "$ref": "request.resolution"
+                                          }
+                                        },
+                                        "1k"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "1k"
+                              ]
+                            }
+                          ]
+                        },
+                        "then": "1024x1024"
+                      },
+                      {
+                        "when": {
+                          "$and": [
+                            {
+                              "$eq": [
+                                {
+                                  "$coalesce": [
+                                    {
+                                      "$omitEmpty": {
+                                        "$trim": {
+                                          "$coalesce": [
+                                            {
+                                              "$ref": "request.aspectRatio"
+                                            },
+                                            ""
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "1:1"
+                                  ]
+                                },
+                                "1:1"
+                              ]
+                            },
+                            {
+                              "$eq": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$omitEmpty": {
+                                            "$ref": "request.resolution"
+                                          }
+                                        },
+                                        "1k"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "2k"
+                              ]
+                            }
+                          ]
+                        },
+                        "then": "2048x2048"
+                      },
+                      {
+                        "when": {
+                          "$and": [
+                            {
+                              "$eq": [
+                                {
+                                  "$coalesce": [
+                                    {
+                                      "$omitEmpty": {
+                                        "$trim": {
+                                          "$coalesce": [
+                                            {
+                                              "$ref": "request.aspectRatio"
+                                            },
+                                            ""
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "1:1"
+                                  ]
+                                },
+                                "1:1"
+                              ]
+                            },
+                            {
+                              "$eq": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$omitEmpty": {
+                                            "$ref": "request.resolution"
+                                          }
+                                        },
+                                        "1k"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "4k"
+                              ]
+                            }
+                          ]
+                        },
+                        "then": "2880x2880"
+                      },
+                      {
+                        "when": {
+                          "$and": [
+                            {
+                              "$eq": [
+                                {
+                                  "$coalesce": [
+                                    {
+                                      "$omitEmpty": {
+                                        "$trim": {
+                                          "$coalesce": [
+                                            {
+                                              "$ref": "request.aspectRatio"
+                                            },
+                                            ""
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "1:1"
+                                  ]
+                                },
+                                "4:3"
+                              ]
+                            },
+                            {
+                              "$eq": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$omitEmpty": {
+                                            "$ref": "request.resolution"
+                                          }
+                                        },
+                                        "1k"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "1k"
+                              ]
+                            }
+                          ]
+                        },
+                        "then": "1024x768"
+                      },
+                      {
+                        "when": {
+                          "$and": [
+                            {
+                              "$eq": [
+                                {
+                                  "$coalesce": [
+                                    {
+                                      "$omitEmpty": {
+                                        "$trim": {
+                                          "$coalesce": [
+                                            {
+                                              "$ref": "request.aspectRatio"
+                                            },
+                                            ""
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "1:1"
+                                  ]
+                                },
+                                "4:3"
+                              ]
+                            },
+                            {
+                              "$eq": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$omitEmpty": {
+                                            "$ref": "request.resolution"
+                                          }
+                                        },
+                                        "1k"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "2k"
+                              ]
+                            }
+                          ]
+                        },
+                        "then": "2048x1536"
+                      },
+                      {
+                        "when": {
+                          "$and": [
+                            {
+                              "$eq": [
+                                {
+                                  "$coalesce": [
+                                    {
+                                      "$omitEmpty": {
+                                        "$trim": {
+                                          "$coalesce": [
+                                            {
+                                              "$ref": "request.aspectRatio"
+                                            },
+                                            ""
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "1:1"
+                                  ]
+                                },
+                                "4:3"
+                              ]
+                            },
+                            {
+                              "$eq": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$omitEmpty": {
+                                            "$ref": "request.resolution"
+                                          }
+                                        },
+                                        "1k"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "4k"
+                              ]
+                            }
+                          ]
+                        },
+                        "then": "3264x2448"
+                      },
+                      {
+                        "when": {
+                          "$and": [
+                            {
+                              "$eq": [
+                                {
+                                  "$coalesce": [
+                                    {
+                                      "$omitEmpty": {
+                                        "$trim": {
+                                          "$coalesce": [
+                                            {
+                                              "$ref": "request.aspectRatio"
+                                            },
+                                            ""
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "1:1"
+                                  ]
+                                },
+                                "3:4"
+                              ]
+                            },
+                            {
+                              "$eq": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$omitEmpty": {
+                                            "$ref": "request.resolution"
+                                          }
+                                        },
+                                        "1k"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "1k"
+                              ]
+                            }
+                          ]
+                        },
+                        "then": "768x1024"
+                      },
+                      {
+                        "when": {
+                          "$and": [
+                            {
+                              "$eq": [
+                                {
+                                  "$coalesce": [
+                                    {
+                                      "$omitEmpty": {
+                                        "$trim": {
+                                          "$coalesce": [
+                                            {
+                                              "$ref": "request.aspectRatio"
+                                            },
+                                            ""
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "1:1"
+                                  ]
+                                },
+                                "3:4"
+                              ]
+                            },
+                            {
+                              "$eq": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$omitEmpty": {
+                                            "$ref": "request.resolution"
+                                          }
+                                        },
+                                        "1k"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "2k"
+                              ]
+                            }
+                          ]
+                        },
+                        "then": "1536x2048"
+                      },
+                      {
+                        "when": {
+                          "$and": [
+                            {
+                              "$eq": [
+                                {
+                                  "$coalesce": [
+                                    {
+                                      "$omitEmpty": {
+                                        "$trim": {
+                                          "$coalesce": [
+                                            {
+                                              "$ref": "request.aspectRatio"
+                                            },
+                                            ""
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "1:1"
+                                  ]
+                                },
+                                "3:4"
+                              ]
+                            },
+                            {
+                              "$eq": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$omitEmpty": {
+                                            "$ref": "request.resolution"
+                                          }
+                                        },
+                                        "1k"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "4k"
+                              ]
+                            }
+                          ]
+                        },
+                        "then": "2448x3264"
+                      },
+                      {
+                        "when": {
+                          "$and": [
+                            {
+                              "$eq": [
+                                {
+                                  "$coalesce": [
+                                    {
+                                      "$omitEmpty": {
+                                        "$trim": {
+                                          "$coalesce": [
+                                            {
+                                              "$ref": "request.aspectRatio"
+                                            },
+                                            ""
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "1:1"
+                                  ]
+                                },
+                                "16:9"
+                              ]
+                            },
+                            {
+                              "$eq": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$omitEmpty": {
+                                            "$ref": "request.resolution"
+                                          }
+                                        },
+                                        "1k"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "1k"
+                              ]
+                            }
+                          ]
+                        },
+                        "then": "1536x864"
+                      },
+                      {
+                        "when": {
+                          "$and": [
+                            {
+                              "$eq": [
+                                {
+                                  "$coalesce": [
+                                    {
+                                      "$omitEmpty": {
+                                        "$trim": {
+                                          "$coalesce": [
+                                            {
+                                              "$ref": "request.aspectRatio"
+                                            },
+                                            ""
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "1:1"
+                                  ]
+                                },
+                                "16:9"
+                              ]
+                            },
+                            {
+                              "$eq": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$omitEmpty": {
+                                            "$ref": "request.resolution"
+                                          }
+                                        },
+                                        "1k"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "2k"
+                              ]
+                            }
+                          ]
+                        },
+                        "then": "2048x1152"
+                      },
+                      {
+                        "when": {
+                          "$and": [
+                            {
+                              "$eq": [
+                                {
+                                  "$coalesce": [
+                                    {
+                                      "$omitEmpty": {
+                                        "$trim": {
+                                          "$coalesce": [
+                                            {
+                                              "$ref": "request.aspectRatio"
+                                            },
+                                            ""
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "1:1"
+                                  ]
+                                },
+                                "16:9"
+                              ]
+                            },
+                            {
+                              "$eq": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$omitEmpty": {
+                                            "$ref": "request.resolution"
+                                          }
+                                        },
+                                        "1k"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "4k"
+                              ]
+                            }
+                          ]
+                        },
+                        "then": "3840x2160"
+                      },
+                      {
+                        "when": {
+                          "$and": [
+                            {
+                              "$eq": [
+                                {
+                                  "$coalesce": [
+                                    {
+                                      "$omitEmpty": {
+                                        "$trim": {
+                                          "$coalesce": [
+                                            {
+                                              "$ref": "request.aspectRatio"
+                                            },
+                                            ""
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "1:1"
+                                  ]
+                                },
+                                "9:16"
+                              ]
+                            },
+                            {
+                              "$eq": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$omitEmpty": {
+                                            "$ref": "request.resolution"
+                                          }
+                                        },
+                                        "1k"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "1k"
+                              ]
+                            }
+                          ]
+                        },
+                        "then": "864x1536"
+                      },
+                      {
+                        "when": {
+                          "$and": [
+                            {
+                              "$eq": [
+                                {
+                                  "$coalesce": [
+                                    {
+                                      "$omitEmpty": {
+                                        "$trim": {
+                                          "$coalesce": [
+                                            {
+                                              "$ref": "request.aspectRatio"
+                                            },
+                                            ""
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "1:1"
+                                  ]
+                                },
+                                "9:16"
+                              ]
+                            },
+                            {
+                              "$eq": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$omitEmpty": {
+                                            "$ref": "request.resolution"
+                                          }
+                                        },
+                                        "1k"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "2k"
+                              ]
+                            }
+                          ]
+                        },
+                        "then": "1152x2048"
+                      },
+                      {
+                        "when": {
+                          "$and": [
+                            {
+                              "$eq": [
+                                {
+                                  "$coalesce": [
+                                    {
+                                      "$omitEmpty": {
+                                        "$trim": {
+                                          "$coalesce": [
+                                            {
+                                              "$ref": "request.aspectRatio"
+                                            },
+                                            ""
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "1:1"
+                                  ]
+                                },
+                                "9:16"
+                              ]
+                            },
+                            {
+                              "$eq": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$omitEmpty": {
+                                            "$ref": "request.resolution"
+                                          }
+                                        },
+                                        "1k"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "4k"
+                              ]
+                            }
+                          ]
+                        },
+                        "then": "2160x3840"
+                      },
+                      {
+                        "when": {
+                          "$and": [
+                            {
+                              "$eq": [
+                                {
+                                  "$coalesce": [
+                                    {
+                                      "$omitEmpty": {
+                                        "$trim": {
+                                          "$coalesce": [
+                                            {
+                                              "$ref": "request.aspectRatio"
+                                            },
+                                            ""
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "1:1"
+                                  ]
+                                },
+                                "21:9"
+                              ]
+                            },
+                            {
+                              "$eq": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$omitEmpty": {
+                                            "$ref": "request.resolution"
+                                          }
+                                        },
+                                        "1k"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "1k"
+                              ]
+                            }
+                          ]
+                        },
+                        "then": "1568x672"
+                      },
+                      {
+                        "when": {
+                          "$and": [
+                            {
+                              "$eq": [
+                                {
+                                  "$coalesce": [
+                                    {
+                                      "$omitEmpty": {
+                                        "$trim": {
+                                          "$coalesce": [
+                                            {
+                                              "$ref": "request.aspectRatio"
+                                            },
+                                            ""
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "1:1"
+                                  ]
+                                },
+                                "21:9"
+                              ]
+                            },
+                            {
+                              "$eq": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$omitEmpty": {
+                                            "$ref": "request.resolution"
+                                          }
+                                        },
+                                        "1k"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "2k"
+                              ]
+                            }
+                          ]
+                        },
+                        "then": "3136x1344"
+                      },
+                      {
+                        "when": {
+                          "$and": [
+                            {
+                              "$eq": [
+                                {
+                                  "$coalesce": [
+                                    {
+                                      "$omitEmpty": {
+                                        "$trim": {
+                                          "$coalesce": [
+                                            {
+                                              "$ref": "request.aspectRatio"
+                                            },
+                                            ""
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "1:1"
+                                  ]
+                                },
+                                "21:9"
+                              ]
+                            },
+                            {
+                              "$eq": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$omitEmpty": {
+                                            "$ref": "request.resolution"
+                                          }
+                                        },
+                                        "1k"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "4k"
+                              ]
+                            }
+                          ]
+                        },
+                        "then": "3808x1632"
+                      },
+                      {
+                        "when": {
+                          "$and": [
+                            {
+                              "$eq": [
+                                {
+                                  "$coalesce": [
+                                    {
+                                      "$omitEmpty": {
+                                        "$trim": {
+                                          "$coalesce": [
+                                            {
+                                              "$ref": "request.aspectRatio"
+                                            },
+                                            ""
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "1:1"
+                                  ]
+                                },
+                                "9:21"
+                              ]
+                            },
+                            {
+                              "$eq": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$omitEmpty": {
+                                            "$ref": "request.resolution"
+                                          }
+                                        },
+                                        "1k"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "1k"
+                              ]
+                            }
+                          ]
+                        },
+                        "then": "672x1568"
+                      },
+                      {
+                        "when": {
+                          "$and": [
+                            {
+                              "$eq": [
+                                {
+                                  "$coalesce": [
+                                    {
+                                      "$omitEmpty": {
+                                        "$trim": {
+                                          "$coalesce": [
+                                            {
+                                              "$ref": "request.aspectRatio"
+                                            },
+                                            ""
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "1:1"
+                                  ]
+                                },
+                                "9:21"
+                              ]
+                            },
+                            {
+                              "$eq": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$omitEmpty": {
+                                            "$ref": "request.resolution"
+                                          }
+                                        },
+                                        "1k"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "2k"
+                              ]
+                            }
+                          ]
+                        },
+                        "then": "1344x3136"
+                      },
+                      {
+                        "when": {
+                          "$and": [
+                            {
+                              "$eq": [
+                                {
+                                  "$coalesce": [
+                                    {
+                                      "$omitEmpty": {
+                                        "$trim": {
+                                          "$coalesce": [
+                                            {
+                                              "$ref": "request.aspectRatio"
+                                            },
+                                            ""
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "1:1"
+                                  ]
+                                },
+                                "9:21"
+                              ]
+                            },
+                            {
+                              "$eq": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$omitEmpty": {
+                                            "$ref": "request.resolution"
+                                          }
+                                        },
+                                        "1k"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "4k"
+                              ]
+                            }
+                          ]
+                        },
+                        "then": "1632x3808"
+                      },
+                      {
+                        "when": {
+                          "$and": [
+                            {
+                              "$eq": [
+                                {
+                                  "$coalesce": [
+                                    {
+                                      "$omitEmpty": {
+                                        "$trim": {
+                                          "$coalesce": [
+                                            {
+                                              "$ref": "request.aspectRatio"
+                                            },
+                                            ""
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "1:1"
+                                  ]
+                                },
+                                "3:2"
+                              ]
+                            },
+                            {
+                              "$eq": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$omitEmpty": {
+                                            "$ref": "request.resolution"
+                                          }
+                                        },
+                                        "1k"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "1k"
+                              ]
+                            }
+                          ]
+                        },
+                        "then": "1536x1024"
+                      },
+                      {
+                        "when": {
+                          "$and": [
+                            {
+                              "$eq": [
+                                {
+                                  "$coalesce": [
+                                    {
+                                      "$omitEmpty": {
+                                        "$trim": {
+                                          "$coalesce": [
+                                            {
+                                              "$ref": "request.aspectRatio"
+                                            },
+                                            ""
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "1:1"
+                                  ]
+                                },
+                                "3:2"
+                              ]
+                            },
+                            {
+                              "$eq": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$omitEmpty": {
+                                            "$ref": "request.resolution"
+                                          }
+                                        },
+                                        "1k"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "2k"
+                              ]
+                            }
+                          ]
+                        },
+                        "then": "2304x1536"
+                      },
+                      {
+                        "when": {
+                          "$and": [
+                            {
+                              "$eq": [
+                                {
+                                  "$coalesce": [
+                                    {
+                                      "$omitEmpty": {
+                                        "$trim": {
+                                          "$coalesce": [
+                                            {
+                                              "$ref": "request.aspectRatio"
+                                            },
+                                            ""
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "1:1"
+                                  ]
+                                },
+                                "3:2"
+                              ]
+                            },
+                            {
+                              "$eq": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$omitEmpty": {
+                                            "$ref": "request.resolution"
+                                          }
+                                        },
+                                        "1k"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "4k"
+                              ]
+                            }
+                          ]
+                        },
+                        "then": "3456x2304"
+                      },
+                      {
+                        "when": {
+                          "$and": [
+                            {
+                              "$eq": [
+                                {
+                                  "$coalesce": [
+                                    {
+                                      "$omitEmpty": {
+                                        "$trim": {
+                                          "$coalesce": [
+                                            {
+                                              "$ref": "request.aspectRatio"
+                                            },
+                                            ""
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "1:1"
+                                  ]
+                                },
+                                "2:3"
+                              ]
+                            },
+                            {
+                              "$eq": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$omitEmpty": {
+                                            "$ref": "request.resolution"
+                                          }
+                                        },
+                                        "1k"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "1k"
+                              ]
+                            }
+                          ]
+                        },
+                        "then": "1024x1536"
+                      },
+                      {
+                        "when": {
+                          "$and": [
+                            {
+                              "$eq": [
+                                {
+                                  "$coalesce": [
+                                    {
+                                      "$omitEmpty": {
+                                        "$trim": {
+                                          "$coalesce": [
+                                            {
+                                              "$ref": "request.aspectRatio"
+                                            },
+                                            ""
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "1:1"
+                                  ]
+                                },
+                                "2:3"
+                              ]
+                            },
+                            {
+                              "$eq": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$omitEmpty": {
+                                            "$ref": "request.resolution"
+                                          }
+                                        },
+                                        "1k"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "2k"
+                              ]
+                            }
+                          ]
+                        },
+                        "then": "1536x2304"
+                      },
+                      {
+                        "when": {
+                          "$and": [
+                            {
+                              "$eq": [
+                                {
+                                  "$coalesce": [
+                                    {
+                                      "$omitEmpty": {
+                                        "$trim": {
+                                          "$coalesce": [
+                                            {
+                                              "$ref": "request.aspectRatio"
+                                            },
+                                            ""
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "1:1"
+                                  ]
+                                },
+                                "2:3"
+                              ]
+                            },
+                            {
+                              "$eq": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$omitEmpty": {
+                                            "$ref": "request.resolution"
+                                          }
+                                        },
+                                        "1k"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "4k"
+                              ]
+                            }
+                          ]
+                        },
+                        "then": "2304x3456"
+                      },
+                      {
+                        "when": {
+                          "$and": [
+                            {
+                              "$eq": [
+                                {
+                                  "$coalesce": [
+                                    {
+                                      "$omitEmpty": {
+                                        "$trim": {
+                                          "$coalesce": [
+                                            {
+                                              "$ref": "request.aspectRatio"
+                                            },
+                                            ""
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "1:1"
+                                  ]
+                                },
+                                "5:4"
+                              ]
+                            },
+                            {
+                              "$eq": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$omitEmpty": {
+                                            "$ref": "request.resolution"
+                                          }
+                                        },
+                                        "1k"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "1k"
+                              ]
+                            }
+                          ]
+                        },
+                        "then": "1280x1024"
+                      },
+                      {
+                        "when": {
+                          "$and": [
+                            {
+                              "$eq": [
+                                {
+                                  "$coalesce": [
+                                    {
+                                      "$omitEmpty": {
+                                        "$trim": {
+                                          "$coalesce": [
+                                            {
+                                              "$ref": "request.aspectRatio"
+                                            },
+                                            ""
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "1:1"
+                                  ]
+                                },
+                                "5:4"
+                              ]
+                            },
+                            {
+                              "$eq": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$omitEmpty": {
+                                            "$ref": "request.resolution"
+                                          }
+                                        },
+                                        "1k"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "2k"
+                              ]
+                            }
+                          ]
+                        },
+                        "then": "2240x1792"
+                      },
+                      {
+                        "when": {
+                          "$and": [
+                            {
+                              "$eq": [
+                                {
+                                  "$coalesce": [
+                                    {
+                                      "$omitEmpty": {
+                                        "$trim": {
+                                          "$coalesce": [
+                                            {
+                                              "$ref": "request.aspectRatio"
+                                            },
+                                            ""
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "1:1"
+                                  ]
+                                },
+                                "5:4"
+                              ]
+                            },
+                            {
+                              "$eq": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$omitEmpty": {
+                                            "$ref": "request.resolution"
+                                          }
+                                        },
+                                        "1k"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "4k"
+                              ]
+                            }
+                          ]
+                        },
+                        "then": "3200x2560"
+                      },
+                      {
+                        "when": {
+                          "$and": [
+                            {
+                              "$eq": [
+                                {
+                                  "$coalesce": [
+                                    {
+                                      "$omitEmpty": {
+                                        "$trim": {
+                                          "$coalesce": [
+                                            {
+                                              "$ref": "request.aspectRatio"
+                                            },
+                                            ""
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "1:1"
+                                  ]
+                                },
+                                "4:5"
+                              ]
+                            },
+                            {
+                              "$eq": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$omitEmpty": {
+                                            "$ref": "request.resolution"
+                                          }
+                                        },
+                                        "1k"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "1k"
+                              ]
+                            }
+                          ]
+                        },
+                        "then": "1024x1280"
+                      },
+                      {
+                        "when": {
+                          "$and": [
+                            {
+                              "$eq": [
+                                {
+                                  "$coalesce": [
+                                    {
+                                      "$omitEmpty": {
+                                        "$trim": {
+                                          "$coalesce": [
+                                            {
+                                              "$ref": "request.aspectRatio"
+                                            },
+                                            ""
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "1:1"
+                                  ]
+                                },
+                                "4:5"
+                              ]
+                            },
+                            {
+                              "$eq": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$omitEmpty": {
+                                            "$ref": "request.resolution"
+                                          }
+                                        },
+                                        "1k"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "2k"
+                              ]
+                            }
+                          ]
+                        },
+                        "then": "1792x2240"
+                      },
+                      {
+                        "when": {
+                          "$and": [
+                            {
+                              "$eq": [
+                                {
+                                  "$coalesce": [
+                                    {
+                                      "$omitEmpty": {
+                                        "$trim": {
+                                          "$coalesce": [
+                                            {
+                                              "$ref": "request.aspectRatio"
+                                            },
+                                            ""
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "1:1"
+                                  ]
+                                },
+                                "4:5"
+                              ]
+                            },
+                            {
+                              "$eq": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$omitEmpty": {
+                                            "$ref": "request.resolution"
+                                          }
+                                        },
+                                        "1k"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "4k"
+                              ]
+                            }
+                          ]
+                        },
+                        "then": "2560x3200"
+                      },
+                      {
+                        "when": {
+                          "$and": [
+                            {
+                              "$eq": [
+                                {
+                                  "$coalesce": [
+                                    {
+                                      "$omitEmpty": {
+                                        "$trim": {
+                                          "$coalesce": [
+                                            {
+                                              "$ref": "request.aspectRatio"
+                                            },
+                                            ""
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "1:1"
+                                  ]
+                                },
+                                "2:1"
+                              ]
+                            },
+                            {
+                              "$eq": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$omitEmpty": {
+                                            "$ref": "request.resolution"
+                                          }
+                                        },
+                                        "1k"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "1k"
+                              ]
+                            }
+                          ]
+                        },
+                        "then": "1536x768"
+                      },
+                      {
+                        "when": {
+                          "$and": [
+                            {
+                              "$eq": [
+                                {
+                                  "$coalesce": [
+                                    {
+                                      "$omitEmpty": {
+                                        "$trim": {
+                                          "$coalesce": [
+                                            {
+                                              "$ref": "request.aspectRatio"
+                                            },
+                                            ""
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "1:1"
+                                  ]
+                                },
+                                "2:1"
+                              ]
+                            },
+                            {
+                              "$eq": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$omitEmpty": {
+                                            "$ref": "request.resolution"
+                                          }
+                                        },
+                                        "1k"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "2k"
+                              ]
+                            }
+                          ]
+                        },
+                        "then": "2560x1280"
+                      },
+                      {
+                        "when": {
+                          "$and": [
+                            {
+                              "$eq": [
+                                {
+                                  "$coalesce": [
+                                    {
+                                      "$omitEmpty": {
+                                        "$trim": {
+                                          "$coalesce": [
+                                            {
+                                              "$ref": "request.aspectRatio"
+                                            },
+                                            ""
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "1:1"
+                                  ]
+                                },
+                                "2:1"
+                              ]
+                            },
+                            {
+                              "$eq": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$omitEmpty": {
+                                            "$ref": "request.resolution"
+                                          }
+                                        },
+                                        "1k"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "4k"
+                              ]
+                            }
+                          ]
+                        },
+                        "then": "3840x1920"
+                      },
+                      {
+                        "when": {
+                          "$and": [
+                            {
+                              "$eq": [
+                                {
+                                  "$coalesce": [
+                                    {
+                                      "$omitEmpty": {
+                                        "$trim": {
+                                          "$coalesce": [
+                                            {
+                                              "$ref": "request.aspectRatio"
+                                            },
+                                            ""
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "1:1"
+                                  ]
+                                },
+                                "1:2"
+                              ]
+                            },
+                            {
+                              "$eq": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$omitEmpty": {
+                                            "$ref": "request.resolution"
+                                          }
+                                        },
+                                        "1k"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "1k"
+                              ]
+                            }
+                          ]
+                        },
+                        "then": "768x1536"
+                      },
+                      {
+                        "when": {
+                          "$and": [
+                            {
+                              "$eq": [
+                                {
+                                  "$coalesce": [
+                                    {
+                                      "$omitEmpty": {
+                                        "$trim": {
+                                          "$coalesce": [
+                                            {
+                                              "$ref": "request.aspectRatio"
+                                            },
+                                            ""
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "1:1"
+                                  ]
+                                },
+                                "1:2"
+                              ]
+                            },
+                            {
+                              "$eq": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$omitEmpty": {
+                                            "$ref": "request.resolution"
+                                          }
+                                        },
+                                        "1k"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "2k"
+                              ]
+                            }
+                          ]
+                        },
+                        "then": "1280x2560"
+                      },
+                      {
+                        "when": {
+                          "$and": [
+                            {
+                              "$eq": [
+                                {
+                                  "$coalesce": [
+                                    {
+                                      "$omitEmpty": {
+                                        "$trim": {
+                                          "$coalesce": [
+                                            {
+                                              "$ref": "request.aspectRatio"
+                                            },
+                                            ""
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "1:1"
+                                  ]
+                                },
+                                "1:2"
+                              ]
+                            },
+                            {
+                              "$eq": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$omitEmpty": {
+                                            "$ref": "request.resolution"
+                                          }
+                                        },
+                                        "1k"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "4k"
+                              ]
+                            }
+                          ]
+                        },
+                        "then": "1920x3840"
+                      },
+                      {
+                        "when": {
+                          "$and": [
+                            {
+                              "$eq": [
+                                {
+                                  "$coalesce": [
+                                    {
+                                      "$omitEmpty": {
+                                        "$trim": {
+                                          "$coalesce": [
+                                            {
+                                              "$ref": "request.aspectRatio"
+                                            },
+                                            ""
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "1:1"
+                                  ]
+                                },
+                                "3:1"
+                              ]
+                            },
+                            {
+                              "$eq": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$omitEmpty": {
+                                            "$ref": "request.resolution"
+                                          }
+                                        },
+                                        "1k"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "1k"
+                              ]
+                            }
+                          ]
+                        },
+                        "then": "1536x512"
+                      },
+                      {
+                        "when": {
+                          "$and": [
+                            {
+                              "$eq": [
+                                {
+                                  "$coalesce": [
+                                    {
+                                      "$omitEmpty": {
+                                        "$trim": {
+                                          "$coalesce": [
+                                            {
+                                              "$ref": "request.aspectRatio"
+                                            },
+                                            ""
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "1:1"
+                                  ]
+                                },
+                                "3:1"
+                              ]
+                            },
+                            {
+                              "$eq": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$omitEmpty": {
+                                            "$ref": "request.resolution"
+                                          }
+                                        },
+                                        "1k"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "2k"
+                              ]
+                            }
+                          ]
+                        },
+                        "then": "3072x1024"
+                      },
+                      {
+                        "when": {
+                          "$and": [
+                            {
+                              "$eq": [
+                                {
+                                  "$coalesce": [
+                                    {
+                                      "$omitEmpty": {
+                                        "$trim": {
+                                          "$coalesce": [
+                                            {
+                                              "$ref": "request.aspectRatio"
+                                            },
+                                            ""
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "1:1"
+                                  ]
+                                },
+                                "3:1"
+                              ]
+                            },
+                            {
+                              "$eq": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$omitEmpty": {
+                                            "$ref": "request.resolution"
+                                          }
+                                        },
+                                        "1k"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "4k"
+                              ]
+                            }
+                          ]
+                        },
+                        "then": "3840x1280"
+                      },
+                      {
+                        "when": {
+                          "$and": [
+                            {
+                              "$eq": [
+                                {
+                                  "$coalesce": [
+                                    {
+                                      "$omitEmpty": {
+                                        "$trim": {
+                                          "$coalesce": [
+                                            {
+                                              "$ref": "request.aspectRatio"
+                                            },
+                                            ""
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "1:1"
+                                  ]
+                                },
+                                "1:3"
+                              ]
+                            },
+                            {
+                              "$eq": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$omitEmpty": {
+                                            "$ref": "request.resolution"
+                                          }
+                                        },
+                                        "1k"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "1k"
+                              ]
+                            }
+                          ]
+                        },
+                        "then": "512x1536"
+                      },
+                      {
+                        "when": {
+                          "$and": [
+                            {
+                              "$eq": [
+                                {
+                                  "$coalesce": [
+                                    {
+                                      "$omitEmpty": {
+                                        "$trim": {
+                                          "$coalesce": [
+                                            {
+                                              "$ref": "request.aspectRatio"
+                                            },
+                                            ""
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "1:1"
+                                  ]
+                                },
+                                "1:3"
+                              ]
+                            },
+                            {
+                              "$eq": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$omitEmpty": {
+                                            "$ref": "request.resolution"
+                                          }
+                                        },
+                                        "1k"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "2k"
+                              ]
+                            }
+                          ]
+                        },
+                        "then": "1024x3072"
+                      },
+                      {
+                        "when": {
+                          "$and": [
+                            {
+                              "$eq": [
+                                {
+                                  "$coalesce": [
+                                    {
+                                      "$omitEmpty": {
+                                        "$trim": {
+                                          "$coalesce": [
+                                            {
+                                              "$ref": "request.aspectRatio"
+                                            },
+                                            ""
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "1:1"
+                                  ]
+                                },
+                                "1:3"
+                              ]
+                            },
+                            {
+                              "$eq": [
+                                {
+                                  "$lower": {
+                                    "$trim": {
+                                      "$coalesce": [
+                                        {
+                                          "$omitEmpty": {
+                                            "$ref": "request.resolution"
+                                          }
+                                        },
+                                        "1k"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "4k"
+                              ]
+                            }
+                          ]
+                        },
+                        "then": "1280x3840"
+                      }
+                    ],
+                    "default": "1024x1024"
+                  }
+                },
+                "else": {
+                  "$omitEmpty": {
+                    "$if": {
+                      "condition": {
+                        "$in": [
+                          {
+                            "$lower": {
+                              "$trim": {
+                                "$coalesce": [
+                                  {
+                                    "$ref": "request.model"
+                                  },
+                                  ""
+                                ]
+                              }
+                            }
+                          },
+                          [
+                            "midjourney-v8.2",
+                            "midjourney-v9"
+                          ]
+                        ]
+                      },
+                      "then": null,
+                      "else": {
+                        "$if": {
+                          "condition": {
+                            "$eq": [
+                              {
+                                "$lower": {
+                                  "$trim": {
+                                    "$coalesce": [
+                                      {
+                                        "$ref": "request.model"
+                                      },
+                                      ""
+                                    ]
+                                  }
+                                }
+                              },
+                              "nano-banana-3"
+                            ]
+                          },
+                          "then": {
+                            "$lower": {
+                              "$trim": {
+                                "$coalesce": [
+                                  {
+                                    "$omitEmpty": {
+                                      "$ref": "request.resolution"
+                                    }
+                                  },
+                                  {
+                                    "$omitEmpty": {
+                                      "$ref": "request.quality"
+                                    }
+                                  },
+                                  "1k"
+                                ]
+                              }
+                            }
+                          },
+                          "else": {
+                            "$upper": {
+                              "$lower": {
+                                "$trim": {
+                                  "$coalesce": [
+                                    {
+                                      "$omitEmpty": {
+                                        "$ref": "request.resolution"
+                                      }
+                                    },
+                                    {
+                                      "$omitEmpty": {
+                                        "$ref": "request.quality"
+                                      }
+                                    },
+                                    "1k"
+                                  ]
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "aspect_ratio": {
               "$omitEmpty": {
                 "$if": {
                   "condition": {
@@ -2657,8 +5105,8 @@ Wan 3.0（`wan3.0-video`、`wan3.0-video-prime`）的差别：
                         }
                       },
                       [
-                        "midjourney-v8.2",
-                        "midjourney-v9"
+                        "gpt-image-2.6-sunburst",
+                        "gpt-image-2.6-flare"
                       ]
                     ]
                   },
@@ -2668,71 +5116,20 @@ Wan 3.0（`wan3.0-video`、`wan3.0-video-prime`）的差别：
                       "condition": {
                         "$eq": [
                           {
-                            "$lower": {
-                              "$trim": {
-                                "$coalesce": [
-                                  {
-                                    "$ref": "request.model"
-                                  },
-                                  ""
-                                ]
-                              }
-                            }
-                          },
-                          "nano-banana-3"
-                        ]
-                      },
-                      "then": {
-                        "$lower": {
-                          "$trim": {
-                            "$coalesce": [
-                              {
-                                "$omitEmpty": {
-                                  "$ref": "request.resolution"
-                                }
-                              },
-                              {
-                                "$omitEmpty": {
-                                  "$ref": "request.quality"
-                                }
-                              },
-                              "1k"
-                            ]
-                          }
-                        }
-                      },
-                      "else": {
-                        "$upper": {
-                          "$lower": {
                             "$trim": {
                               "$coalesce": [
                                 {
-                                  "$omitEmpty": {
-                                    "$ref": "request.resolution"
-                                  }
+                                  "$ref": "request.aspectRatio"
                                 },
-                                {
-                                  "$omitEmpty": {
-                                    "$ref": "request.quality"
-                                  }
-                                },
-                                "1k"
+                                ""
                               ]
                             }
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            },
-            "aspect_ratio": {
-              "$omitEmpty": {
-                "$if": {
-                  "condition": {
-                    "$eq": [
-                      {
+                          },
+                          ""
+                        ]
+                      },
+                      "then": null,
+                      "else": {
                         "$trim": {
                           "$coalesce": [
                             {
@@ -2741,19 +5138,7 @@ Wan 3.0（`wan3.0-video`、`wan3.0-video-prime`）的差别：
                             ""
                           ]
                         }
-                      },
-                      ""
-                    ]
-                  },
-                  "then": null,
-                  "else": {
-                    "$trim": {
-                      "$coalesce": [
-                        {
-                          "$ref": "request.aspectRatio"
-                        },
-                        ""
-                      ]
+                      }
                     }
                   }
                 }
@@ -2804,7 +5189,9 @@ Wan 3.0（`wan3.0-video`、`wan3.0-video-prime`）的差别：
                           [
                             "nano-banana-3",
                             "midjourney-v8.2",
-                            "midjourney-v9"
+                            "midjourney-v9",
+                            "gpt-image-2.6-sunburst",
+                            "gpt-image-2.6-flare"
                           ]
                         ]
                       },
@@ -2838,6 +5225,73 @@ Wan 3.0（`wan3.0-video`、`wan3.0-video-prime`）的差别：
                   "then": {
                     "$ref": "request.providerOptions.tack2ai-image.thinking_level"
                   },
+                  "else": null
+                }
+              }
+            },
+            "quality": {
+              "$omitEmpty": {
+                "$if": {
+                  "condition": {
+                    "$in": [
+                      {
+                        "$lower": {
+                          "$trim": {
+                            "$coalesce": [
+                              {
+                                "$ref": "request.model"
+                              },
+                              ""
+                            ]
+                          }
+                        }
+                      },
+                      [
+                        "gpt-image-2.6-sunburst",
+                        "gpt-image-2.6-flare"
+                      ]
+                    ]
+                  },
+                  "then": {
+                    "$lower": {
+                      "$coalesce": [
+                        {
+                          "$omitEmpty": {
+                            "$ref": "request.quality"
+                          }
+                        },
+                        "medium"
+                      ]
+                    }
+                  },
+                  "else": null
+                }
+              }
+            },
+            "output_format": {
+              "$omitEmpty": {
+                "$if": {
+                  "condition": {
+                    "$in": [
+                      {
+                        "$lower": {
+                          "$trim": {
+                            "$coalesce": [
+                              {
+                                "$ref": "request.model"
+                              },
+                              ""
+                            ]
+                          }
+                        }
+                      },
+                      [
+                        "gpt-image-2.6-sunburst",
+                        "gpt-image-2.6-flare"
+                      ]
+                    ]
+                  },
+                  "then": "png",
                   "else": null
                 }
               }

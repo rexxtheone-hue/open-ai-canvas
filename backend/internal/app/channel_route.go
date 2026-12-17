@@ -38,8 +38,9 @@ func normalizeRouteResolution(value string) string {
 }
 
 func (s *Service) normalizeChannelModelRouteRules(item *model.ChannelModel, rules []model.ChannelModelRouteRule) ([]model.ChannelModelRouteRule, error) {
-	if len(rules) > 0 && normalizeCapability(item.Capability) != "video" {
-		return nil, BadAuthRequest("只有视频模型支持按分辨率路由")
+	capability := normalizeCapability(item.Capability)
+	if len(rules) > 0 && capability != "video" && capability != "image" {
+		return nil, BadAuthRequest("只有视频和图片模型支持按分辨率路由")
 	}
 	if len(rules) > 10 {
 		return nil, BadAuthRequest("路由规则最多 10 条")
@@ -49,6 +50,9 @@ func (s *Service) normalizeChannelModelRouteRules(item *model.ChannelModel, rule
 	for _, rule := range rules {
 		if rule.MinSeconds < 0 || rule.MaxSeconds < 0 || rule.MaxSeconds > 0 && rule.MaxSeconds < rule.MinSeconds {
 			return nil, BadAuthRequest("路由规则的时长区间无效")
+		}
+		if capability == "image" && (rule.MinSeconds > 0 || rule.MaxSeconds > 0 || rule.WithReferenceVideo) {
+			return nil, BadAuthRequest("图片模型的路由规则不能按时长或参考视频区分")
 		}
 		next := model.ChannelModelRouteRule{MinSeconds: rule.MinSeconds, MaxSeconds: rule.MaxSeconds, WithReferenceVideo: rule.WithReferenceVideo}
 		low, high := routeSecondsRange(rule)
@@ -90,8 +94,8 @@ func (s *Service) normalizeChannelModelRouteRules(item *model.ChannelModel, rule
 				if err != nil {
 					return nil, BadAuthRequest("路由执行模型不存在：" + target)
 				}
-				if normalizeCapability(targetModel.Capability) != "video" {
-					return nil, BadAuthRequest("路由执行模型必须是视频模型：" + target)
+				if normalizeCapability(targetModel.Capability) != capability {
+					return nil, BadAuthRequest("路由执行模型的类型必须和本模型一致：" + target)
 				}
 				if len(targetModel.RouteRules) > 0 {
 					return nil, BadAuthRequest("路由执行模型自己不能再设置路由：" + target)
@@ -149,6 +153,14 @@ func channelRouteTargets(item *model.ChannelModel, resolution string, seconds in
 	return nil
 }
 
+// channelRouteTargetsForConfig 按任务参数取执行顺序；图片只看分辨率。
+func channelRouteTargetsForConfig(item *model.ChannelModel, config map[string]any, hasReferenceVideo bool) []string {
+	if item != nil && normalizeCapability(item.Capability) == "image" {
+		return channelRouteTargets(item, metadataString(config, "imageResolution"), 0, false)
+	}
+	return channelRouteTargets(item, metadataString(config, "vquality"), int(billingQuantity("video", config["videoSeconds"])), hasReferenceVideo)
+}
+
 func channelRouteState(config map[string]any) ([]string, int) {
 	raw, _ := config["routeTargets"].([]any)
 	targets := make([]string, 0, len(raw))
@@ -195,6 +207,11 @@ func (s *Service) applyChannelRouteExecution(rawInput string) (string, error) {
 	if err != nil || !channel.Enabled {
 		return "", errors.New("路由执行渠道不可用")
 	}
+	if normalizeCapability(target.Capability) == "image" {
+		if err := s.projectRoutedImageParameters(input, config, target); err != nil {
+			return "", err
+		}
+	}
 	// 售价档属于用户选的模型；执行端按目标模型自身的上游 ID 调用。
 	delete(config, "priceTierId")
 	config["channelId"] = target.ChannelID
@@ -208,6 +225,45 @@ func (s *Service) applyChannelRouteExecution(rawInput string) (string, error) {
 		return "", err
 	}
 	return string(encoded), nil
+}
+
+// projectRoutedImageParameters 只留下执行模型声明过的图片参数；用户打开了它没有的开关（例如透明背景）时报错，交给下一条线路。
+func (s *Service) projectRoutedImageParameters(input, config map[string]any, target *model.ChannelModel) error {
+	profile, err := normalizedChannelModelCapability(target, s.protocolRegistry())
+	if err != nil || profile == nil || profile.Image == nil || profile.Image.Parameters == nil {
+		return err
+	}
+	declared := map[string]bool{}
+	values, _ := config["imageParameters"].(map[string]any)
+	for _, parameter := range profile.Image.Parameters {
+		if !parameter.IsEnabled() {
+			continue
+		}
+		declared[parameter.Name] = true
+		// 画质档位各家不同，执行模型没有的档位改用它自己的默认值。
+		if parameter.Name == "quality" {
+			if value := metadataString(config, "quality"); value != "" && !parameter.Accepts(value) {
+				delete(config, "quality")
+			}
+			if value, ok := values["quality"]; ok && !parameter.Accepts(value) {
+				delete(values, "quality")
+			}
+		}
+	}
+	for name, value := range values {
+		if declared[name] {
+			continue
+		}
+		if name == "transparentBackground" && strings.EqualFold(strings.TrimSpace(fmt.Sprint(value)), "true") {
+			return errors.New("这条线路不支持透明背景")
+		}
+		delete(values, name)
+		delete(config, name)
+		if options, ok := input["capabilityOptions"].(map[string]any); ok {
+			delete(options, name)
+		}
+	}
+	return nil
 }
 
 // channelRouteCost 计算某个执行模型在本次请求规格下的成本快照。
@@ -357,7 +413,7 @@ func (s *Service) tryChannelRouteFallback(task *model.Task, cause error) (bool, 
 	// 切换只记在管理员可见的接口日志里，顾客的任务日志不出现失败字样。
 	_ = s.LogAPICall(model.ApiCallLog{
 		UserID: task.UserID, TaskID: task.ID, BillingOrderID: task.BillingOrderID, ChannelID: target.ChannelID,
-		Source: "backend-task", Capability: "video", Model: task.Model, RequestKind: "route_switch", Method: "INTERNAL",
+		Source: "backend-task", Capability: normalizeCapability(target.Capability), Model: task.Model, RequestKind: "route_switch", Method: "INTERNAL",
 		Path: "task/route-switch", Status: model.ApiCallStatusFailed, ErrorCode: "route_switched",
 		Error: "主线路失败，已切到备用线路 " + target.ID + "（不重复扣费）：" + reason,
 	})

@@ -524,6 +524,10 @@ func (s *Service) openAPITaskRequest(ctx context.Context, userID string, req Ope
 		if err != nil {
 			return CreateTaskRequest{}, nil, err
 		}
+		if len(m.Qualities) == 0 {
+			// 工作流手册会固定带画质；没有画质档位的模型直接忽略。
+			quality = ""
+		}
 		for key, value := range map[string]string{"size": size, "imageResolution": resolution, "quality": quality} {
 			if value != "" {
 				config[key] = value
