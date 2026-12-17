@@ -525,3 +525,64 @@ func TestRoutedImageURLResultIsSaved(t *testing.T) {
 		t.Fatalf("result = %#v", result)
 	}
 }
+
+// 生成已超过 20 分钟的作品手动重试时，碰上保存名额占满要排队，轮到后照常存好。
+func TestManualMediaRecoveryWaitsForBusySlots(t *testing.T) {
+	t.Setenv("CANVAS_ALLOWED_PRIVATE_UPSTREAM_HOSTS", "127.0.0.1")
+	s, db := newMediaRecoveryTestService(t)
+	picture := mediaTestPNG(t)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(picture)
+	}))
+	defer server.Close()
+	task := seedMediaTask(t, db, providerConfig{BaseURL: server.URL})
+	checkpoint := &mediaCheckpoint{Mode: "image", StartedAt: time.Now().Add(-time.Hour), Items: []mediaCheckpointItem{{Reference: protocol.MediaReference{URL: server.URL + "/result"}}}}
+	if err := s.saveMediaCheckpoint(task, checkpoint, "download"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Model(&model.Task{}).Where("id = ?", task.ID).Updates(map[string]any{"status": model.TaskStatusFailed, "lease_owner": "", "lease_expires_at": nil}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RecoverTaskMedia(task.UserID, task.ID); err != nil {
+		t.Fatal(err)
+	}
+	for range cap(mediaRecoverySlots) {
+		mediaRecoverySlots <- struct{}{}
+	}
+	held := true
+	release := func() {
+		if held {
+			for range cap(mediaRecoverySlots) {
+				<-mediaRecoverySlots
+			}
+			held = false
+		}
+	}
+	defer release()
+	run := func(owner string) *model.Task {
+		t.Helper()
+		claimed, err := s.repo.ClaimNextTask(owner, time.Minute)
+		if err != nil || claimed == nil {
+			t.Fatalf("claim: %v", err)
+		}
+		if err := s.taskWorker().processClaimedTask(claimed, nil); err != nil {
+			t.Logf("process: %v", err)
+		}
+		saved, err := s.repo.Task(task.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return saved
+	}
+	if saved := run("worker-b"); saved.Status != model.TaskStatusRunning || saved.NextPollAt == nil {
+		t.Fatalf("busy retry did not wait: %s %q", saved.Status, saved.Error)
+	}
+	release()
+	if err := db.Model(&model.Task{}).Where("id = ?", task.ID).Update("next_poll_at", time.Now().Add(-time.Second)).Error; err != nil {
+		t.Fatal(err)
+	}
+	if saved := run("worker-c"); saved.Status != model.TaskStatusSucceeded {
+		t.Fatalf("not delivered after waiting: %s %q", saved.Status, saved.Error)
+	}
+}

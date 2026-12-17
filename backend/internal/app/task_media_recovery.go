@@ -338,7 +338,12 @@ func (s *Service) handleMediaRecoveryFailure(task *model.Task, cause error) erro
 		if decodeErr != nil {
 			return decodeErr
 		}
-		if errors.Is(cause, errMediaRecoveryBusy) && time.Since(checkpoint.StartedAt) < 20*time.Minute {
+		// 只是在排队：从生成或最近一次手动重试算起等 20 分钟，旧作品重试时也会排队。
+		waitingSince := checkpoint.StartedAt
+		if checkpoint.LastManualAt.After(waitingSince) {
+			waitingSince = checkpoint.LastManualAt
+		}
+		if errors.Is(cause, errMediaRecoveryBusy) && time.Since(waitingSince) < 20*time.Minute {
 			return s.repo.DeferRunningTaskForProviderPoll(task.ID, task.LeaseOwner, "作品已生成，等待保存", 5*time.Second)
 		}
 		if failure.retryable && checkpoint.Attempts < len(mediaRecoveryDelays) && time.Since(checkpoint.StartedAt) < 20*time.Minute {
