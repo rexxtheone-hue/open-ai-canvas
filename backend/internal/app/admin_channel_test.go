@@ -545,6 +545,14 @@ func TestResolveProviderConfigMapsSKUToProviderModel(t *testing.T) {
 	if config.ChannelModelKey != item.ModelKey || config.Model != item.ProviderModelKey {
 		t.Fatalf("resolved config = %#v", config)
 	}
+	again, err := svc.resolveProviderConfig(config)
+	if err != nil || again.Model != item.ProviderModelKey {
+		t.Fatalf("resolving a resolved config: model=%q err=%v", again.Model, err)
+	}
+	config.Model = "some-other-model"
+	if _, err := svc.resolveProviderConfig(config); err == nil {
+		t.Fatal("a different model must still be rejected")
+	}
 }
 
 func TestValidateTaskCapabilityFixesSingleResolutionSKU(t *testing.T) {

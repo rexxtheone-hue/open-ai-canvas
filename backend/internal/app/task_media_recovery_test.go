@@ -482,3 +482,46 @@ func TestOpenAIImageEditURLResultIsSaved(t *testing.T) {
 		t.Fatalf("edits=%d result=%s", edits.Load(), encoded)
 	}
 }
+
+// 路由到另一条线路时没有售价档，且渠道型号和上游型号不同：结果仍要能下载入库。
+func TestRoutedImageURLResultIsSaved(t *testing.T) {
+	t.Setenv("CANVAS_ALLOWED_PRIVATE_UPSTREAM_HOSTS", "127.0.0.1")
+	s, db := newMediaRecoveryTestService(t)
+	s.coordinator = platform.NewCoordinatorWithRedis(nil, "image-route-test")
+	picture := mediaTestPNG(t)
+	var server *httptest.Server
+	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"data":[{"url":"` + server.URL + `/result"}]}`))
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(picture)
+	}))
+	defer server.Close()
+	channel := model.ModelChannel{ID: "route-channel", Scope: model.ChannelScopeSystem, Enabled: true, Name: "route", BaseURL: server.URL, APIKey: "test", APIFormat: "openai"}
+	if err := s.encryptSystemChannelSecrets(&channel); err != nil {
+		t.Fatal(err)
+	}
+	item := model.ChannelModel{ID: "route-model", ChannelID: channel.ID, ModelKey: "gpt-image-test-backup", ProviderModelKey: "gpt-image-test", Capability: "image", Protocol: model.ChannelInterfaceOpenAIImage, Enabled: true}
+	if err := db.Create(&channel).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&item).Error; err != nil {
+		t.Fatal(err)
+	}
+	config, err := s.resolveProviderConfig(providerConfig{ChannelID: channel.ID, Model: item.ModelKey, ChannelModelKey: item.ModelKey, ProviderModelKey: item.ProviderModelKey})
+	if err != nil {
+		t.Fatal(err)
+	}
+	task := seedMediaTask(t, db, config)
+	ctx := context.WithValue(withProviderAnalytics(context.Background(), s, *task), mediaExecutionTaskKey{}, *task)
+	result, err := runImageTask(ctx, canvasGenerationInput{Mode: "image", Prompt: "test", Config: config, ImageCapability: DefaultImageCapabilityConfig("openai-image", "gpt-image-2.5")})
+	if err != nil {
+		t.Fatalf("save: %v (%v)", err, errors.Unwrap(err))
+	}
+	if images, _ := result["images"].([]interface{}); len(images) != 1 {
+		t.Fatalf("result = %#v", result)
+	}
+}

@@ -409,7 +409,8 @@ func (s *Service) resolveProviderConfig(config providerConfig) (providerConfig, 
 		if !matched {
 			return providerConfig{}, errors.New("当前模型规格价格档已更新，请重新创建任务")
 		}
-	} else if modelKey != "" && requestedModel != "" && modelKey != requestedModel {
+	} else if modelKey != "" && requestedModel != "" && modelKey != requestedModel && requestedModel != strings.TrimPrefix(strings.TrimSpace(channelModel.ProviderModelKey), "models/") {
+		// 已解析过的配置会带上游型号再进来一次（例如生成后下载结果），同一条记录的上游型号也算一致。
 		return providerConfig{}, errors.New("系统渠道模型标识不一致")
 	}
 	config.InterfaceType = string(channelModel.Protocol)
