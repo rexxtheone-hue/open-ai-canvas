@@ -12,7 +12,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const mcpUploadWidgetURI = "ui://omnimuse/media-upload-v2.html"
+const mcpUploadWidgetURI = "ui://omnimuse/media-upload-v3.html"
 
 func registerUploadWidget(server *mcp.Server) {
 	server.AddResource(&mcp.Resource{URI: mcpUploadWidgetURI, Name: "omnimuse-media-upload", Title: "Upload media", MIMEType: mcpWidgetMIME},
@@ -156,7 +156,7 @@ const mcpUploadWidgetHTML = `<!doctype html>
       var li = document.createElement("li");
       var n = document.createElement("span"); n.className = "name"; n.textContent = it.file.name; li.appendChild(n);
       var st = document.createElement("span"); st.className = "st" + (it.state === "done" ? " ok" : it.state === "error" ? " bad" : "");
-      st.textContent = it.state === "done" ? "Uploaded" : it.state === "error" ? (it.error || "Failed") : "Uploading…";
+      st.textContent = it.state === "done" ? "Uploaded" : it.state === "error" ? (it.error || "Failed") : "Uploading " + Math.floor((it.sent || 0) * 100 / Math.max(1, it.file.size)) + "%";
       li.appendChild(st); list.appendChild(li);
     });
     var done = items.filter(function (it) { return it.state === "done"; }).length;
@@ -166,15 +166,50 @@ const mcpUploadWidgetHTML = `<!doctype html>
     note.textContent = sent ? "Sent to the chat." : busy ? "Uploading…" : done ? done + " uploaded" : "";
     notifySize();
   }
+  function wait(ms) { return new Promise(function (resolve) { setTimeout(resolve, ms); }); }
+  function readPart(blob) {
+    if (blob.arrayBuffer) return blob.arrayBuffer();
+    return new Promise(function (resolve, reject) { var r = new FileReader(); r.onload = function () { resolve(r.result); }; r.onerror = function () { reject(r.error); }; r.readAsArrayBuffer(blob); });
+  }
+  // Small parts read into memory: phone apps fail on one large PUT that streams the file, and a lost part can be retried.
+  function sendParts(it) {
+    var size = it.file.size, part = 2 * 1024 * 1024;
+    if (!size) return Promise.reject(new Error("This file is empty"));
+    function put(offset, body, attempt) {
+      // A stalled phone connection never answers, so give up on the part after a while and retry.
+      var ctl = window.AbortController ? new AbortController() : null;
+      var timer = setTimeout(function () { if (ctl) ctl.abort(); }, 90000);
+      return fetch(it.ticket.upload_url + "?offset=" + offset + "&total=" + size, { method: "PUT", headers: { "Content-Type": it.ticket.content_type }, body: body, signal: ctl ? ctl.signal : undefined }).then(function (res) {
+        if (res.status >= 500 || res.status === 429) throw new Error("retry");
+        return res.json().catch(function () { return {}; }).then(function (data) {
+          if (res.ok) return offset + body.byteLength;
+          if (res.status === 409 && typeof data.received === "number") return data.received;
+          var fatal = new Error(data.error || "Upload failed (" + res.status + ")"); fatal.fatal = true; throw fatal;
+        });
+      }).then(function (received) { clearTimeout(timer); return received; }, function (err) {
+        clearTimeout(timer);
+        if (err && err.fatal) throw err;
+        if (attempt >= 6) throw new Error("Connection lost. Choose the file again");
+        return wait(Math.min(8000, 500 * Math.pow(2, attempt))).then(function () { return put(offset, body, attempt + 1); });
+      });
+    }
+    var steps = 0, maxSteps = Math.ceil(size / part) * 3 + 20;
+    function next(offset) {
+      it.sent = offset; refresh();
+      if (offset >= size) return Promise.resolve();
+      if (++steps > maxSteps) return Promise.reject(new Error("Upload failed. Choose the file again"));
+      return readPart(it.file.slice(offset, Math.min(size, offset + part))).catch(function () { throw new Error("Can't read this file on your device"); }).then(function (body) { return put(offset, body, 0); }).then(next);
+    }
+    return next(0);
+  }
   function upload(it) {
     var kind = kindOf(it.file);
     if (!kind || (opts.type !== "auto" && kind !== opts.type)) { it.state = "error"; it.error = "Not a supported " + (opts.type === "auto" ? "media" : opts.type) + " file"; refresh(); return; }
     callTool("media_upload", it.file.type ? { filename: it.file.name, content_type: it.file.type } : { filename: it.file.name }).then(function (ticket) {
       if (!ticket || !ticket.upload_url) throw new Error("No upload URL");
       it.ticket = ticket;
-      return fetch(ticket.upload_url, { method: "PUT", headers: { "Content-Type": ticket.content_type }, body: it.file });
-    }).then(function (res) {
-      if (!res.ok) throw new Error("Upload failed (" + res.status + ")");
+      return sendParts(it);
+    }).then(function () {
       return callTool("media_confirm", { type: it.ticket.type, media_id: it.ticket.media_id });
     }).then(function (confirmed) {
       if (confirmed && confirmed.status && confirmed.status !== "confirmed") throw new Error(confirmed.error || "Not confirmed");
@@ -188,7 +223,9 @@ const mcpUploadWidgetHTML = `<!doctype html>
     Array.prototype.slice.call(files, 0, Math.max(0, room)).forEach(function (file) { var it = { file: file, state: "uploading" }; items.push(it); upload(it); });
     refresh();
   }
-  input.addEventListener("change", function () { add(input.files); input.value = ""; });
+  // Clearing right after picking can drop the file on iPhone, so clear only when the picker opens again.
+  input.addEventListener("click", function () { input.value = ""; });
+  input.addEventListener("change", function () { add(input.files); });
   drop.addEventListener("dragover", function (e) { e.preventDefault(); drop.classList.add("over"); });
   drop.addEventListener("dragleave", function () { drop.classList.remove("over"); });
   drop.addEventListener("drop", function (e) { e.preventDefault(); drop.classList.remove("over"); add(e.dataTransfer.files); });

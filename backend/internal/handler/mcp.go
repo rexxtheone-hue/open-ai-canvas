@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -483,6 +484,26 @@ func RegisterMCPRoutes(r *gin.Engine, api *gin.RouterGroup, svc *service.Service
 	})
 	r.PUT("/api/media-upload/:id", func(c *gin.Context) {
 		mediaUploadCORS(c)
+		if c.Query("total") != "" {
+			offset, offsetErr := strconv.ParseInt(c.Query("offset"), 10, 64)
+			total, totalErr := strconv.ParseInt(c.Query("total"), 10, 64)
+			if offsetErr != nil || totalErr != nil {
+				c.JSON(http.StatusBadRequest, gin.H{"error": "上传分段参数无效"})
+				return
+			}
+			received, err := svc.ReceiveMediaUploadPart(c.Param("id"), c.GetHeader("Content-Type"), offset, total, c.Request.Body)
+			var mismatch *service.MediaUploadOffsetError
+			if errors.As(err, &mismatch) {
+				c.JSON(http.StatusConflict, gin.H{"received": mismatch.Received})
+				return
+			}
+			if err != nil {
+				c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+				return
+			}
+			c.JSON(http.StatusOK, gin.H{"ok": true, "received": received})
+			return
+		}
 		if err := svc.ReceiveMediaUpload(c.Param("id"), c.GetHeader("Content-Type"), c.Request.Body); err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 			return

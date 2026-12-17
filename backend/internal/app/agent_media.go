@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"yingce/backend/internal/model"
@@ -140,6 +141,114 @@ func (s *Service) ReceiveMediaUpload(id, contentType string, body io.Reader) err
 		return err
 	}
 	return s.repo.MarkMediaUploaded(item.ID, resource.ID, time.Now())
+}
+
+// MediaUploadOffsetError 表示这一段接不上；Received 是服务器已有的字节数，客户端从那里继续。
+type MediaUploadOffsetError struct{ Received int64 }
+
+func (e *MediaUploadOffsetError) Error() string {
+	return "上传位置不一致，请从已收到的位置继续"
+}
+
+const mediaUploadPartLimit = 8 << 20
+
+var mediaUploadPartsMu sync.Mutex
+
+func (s *Service) mediaUploadPartPath(id string) (string, error) {
+	dir := filepath.Join(s.dataDir, "media-parts")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return "", err
+	}
+	for _, entry := range entries {
+		if info, err := entry.Info(); err == nil && entry.Type().IsRegular() && time.Since(info.ModTime()) > mediaUploadTTL {
+			_ = os.Remove(filepath.Join(dir, entry.Name()))
+		}
+	}
+	return filepath.Join(dir, filepath.Base(id)+".part"), nil
+}
+
+// ReceiveMediaUploadPart 收上传面板的一小段。手机 App 里整支视频一次 PUT 会在客户端直接失败，
+// 分段后每段可以单独重试；收满 total 才入库，返回已收到的字节数。
+func (s *Service) ReceiveMediaUploadPart(id, contentType string, offset, total int64, body io.Reader) (int64, error) {
+	item, err := s.repo.MediaUpload(id)
+	if err != nil {
+		return 0, err
+	}
+	if item == nil || time.Now().After(item.ExpiresAt) {
+		return 0, errors.New("上传网址无效或已过期")
+	}
+	if item.UploadedAt != nil {
+		// 最后一段已入库但回应丢了，客户端重试时直接算成功。
+		return total, nil
+	}
+	policy, err := s.RuntimePolicy()
+	if err != nil {
+		return 0, err
+	}
+	if total <= 0 || offset < 0 || offset >= total {
+		return 0, errors.New("上传的文件是空的或位置无效")
+	}
+	if total > megabytes(policy.Resource.ResourceUploadMB) {
+		return 0, fmt.Errorf("文件超过 %d MB", policy.Resource.ResourceUploadMB)
+	}
+	// 先收完这一段再加锁，慢网络不会挡住别人。
+	data, err := io.ReadAll(io.LimitReader(body, mediaUploadPartLimit+1))
+	if err != nil {
+		return 0, err
+	}
+	if len(data) == 0 || len(data) > mediaUploadPartLimit || offset+int64(len(data)) > total {
+		return 0, errors.New("上传分段大小无效")
+	}
+	mediaUploadPartsMu.Lock()
+	path, received, err := s.appendMediaUploadPart(item.ID, offset, data)
+	mediaUploadPartsMu.Unlock()
+	if err != nil || received < total {
+		return received, err
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return received, err
+	}
+	err = s.ReceiveMediaUpload(id, contentType, file)
+	_ = file.Close()
+	if err != nil {
+		return received, err
+	}
+	_ = os.Remove(path)
+	return received, nil
+}
+
+func (s *Service) appendMediaUploadPart(id string, offset int64, data []byte) (string, int64, error) {
+	path, err := s.mediaUploadPartPath(id)
+	if err != nil {
+		return "", 0, err
+	}
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return "", 0, err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return "", 0, err
+	}
+	end := offset + int64(len(data))
+	if info.Size() == end {
+		// 同一段重发（上次的回应丢了）。
+		return path, end, nil
+	}
+	if info.Size() != offset {
+		return "", info.Size(), &MediaUploadOffsetError{Received: info.Size()}
+	}
+	if _, err := file.WriteAt(data, offset); err != nil {
+		_ = file.Truncate(offset)
+		return "", offset, err
+	}
+	return path, end, nil
 }
 
 // ConfirmMediaUploads 是 media_confirm：PUT 成功后确认，之后 media_id 可以当参考素材用。
