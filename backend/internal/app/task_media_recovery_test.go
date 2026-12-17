@@ -19,6 +19,7 @@ import (
 	"gorm.io/gorm"
 	"yingce/backend/internal/database"
 	"yingce/backend/internal/model"
+	"yingce/backend/internal/platform"
 	"yingce/backend/internal/protocol"
 	"yingce/backend/internal/repository"
 )
@@ -441,5 +442,43 @@ func TestMediaRecoveryAudioKeepsAllReturnedResults(t *testing.T) {
 	}
 	if _, ok := result["audio"]; !ok {
 		t.Fatal("legacy singular audio result missing")
+	}
+}
+
+// 带参考图的 OpenAI 图片走 multipart 编辑接口；上游返回临时网址时也必须下载入库。
+func TestOpenAIImageEditURLResultIsSaved(t *testing.T) {
+	t.Setenv("CANVAS_ALLOWED_PRIVATE_UPSTREAM_HOSTS", "127.0.0.1")
+	s, db := newMediaRecoveryTestService(t)
+	s.coordinator = platform.NewCoordinatorWithRedis(nil, "image-edit-test")
+	picture := mediaTestPNG(t)
+	var edits atomic.Int32
+	var server *httptest.Server
+	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			if !strings.HasSuffix(r.URL.Path, "/images/edits") {
+				t.Errorf("path=%s", r.URL.Path)
+			}
+			edits.Add(1)
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"data":[{"url":"` + server.URL + `/result?access=temporary"}]}`))
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(picture)
+	}))
+	defer server.Close()
+	config := providerConfig{BaseURL: server.URL, APIKey: "test", Model: "gpt-image-test", InterfaceType: string(model.ChannelInterfaceOpenAIImage)}
+	task := seedMediaTask(t, db, config)
+	ctx := context.WithValue(withProviderAnalytics(context.Background(), s, *task), mediaExecutionTaskKey{}, *task)
+	result, err := runImageTask(ctx, canvasGenerationInput{
+		Mode: "image", Prompt: "test", Config: config, ImageCapability: DefaultImageCapabilityConfig("openai-image", "gpt-image-2.5"),
+		ReferenceImages: []providerMedia{{DataURL: dataURL("image/png", picture), Name: "reference.png"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, _ := json.Marshal(result)
+	if edits.Load() != 1 || bytes.Contains(encoded, []byte("access=temporary")) || !bytes.Contains(encoded, []byte("resource")) {
+		t.Fatalf("edits=%d result=%s", edits.Load(), encoded)
 	}
 }

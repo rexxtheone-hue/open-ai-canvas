@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"yingce/backend/internal/model"
+	"yingce/backend/internal/protocol"
 )
 
 func runImageTask(ctx context.Context, input canvasGenerationInput) (map[string]interface{}, error) {
@@ -117,7 +118,7 @@ func runImageTask(ctx context.Context, input canvasGenerationInput) (map[string]
 	if err != nil {
 		return nil, err
 	}
-	return map[string]interface{}{"mode": "image", "images": images}, nil
+	return finishImageResult(ctx, input.Config, images)
 }
 
 // Validate before selecting the plugin so declarative and handwritten paths share
@@ -294,7 +295,7 @@ func runGrokImageTask(ctx context.Context, input canvasGenerationInput) (map[str
 	if err != nil {
 		return nil, err
 	}
-	return map[string]interface{}{"mode": "image", "images": images}, nil
+	return finishImageResult(ctx, input.Config, images)
 }
 
 func grokImageRequestBody(input canvasGenerationInput) (grokImageRequest, string, error) {
@@ -532,6 +533,27 @@ func normalizeVolcengineArkImageSize(value string) string {
 		}
 	}
 	return strconv.Itoa(width) + "x" + strconv.Itoa(height)
+}
+
+// 上游返回的是临时网址时必须下载入库，否则网址过期后作品会变成破图；内联图片沿用原来的入库路径。
+func finishImageResult(ctx context.Context, config providerConfig, images []map[string]string) (map[string]interface{}, error) {
+	references := make([]protocol.MediaReference, 0, len(images))
+	remote := false
+	for _, image := range images {
+		value := strings.TrimSpace(image["dataUrl"])
+		if strings.HasPrefix(value, "data:") {
+			references = append(references, protocol.MediaReference{DataURL: value})
+			continue
+		}
+		remote = true
+		references = append(references, protocol.MediaReference{URL: value})
+	}
+	if remote {
+		if output, handled, err := recoverProtocolMedia(ctx, config, "image", references); handled {
+			return output, err
+		}
+	}
+	return map[string]interface{}{"mode": "image", "images": images}, nil
 }
 
 func imageDataURLs(payload imageResponse) ([]map[string]string, error) {
