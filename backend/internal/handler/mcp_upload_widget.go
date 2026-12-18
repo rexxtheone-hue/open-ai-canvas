@@ -12,7 +12,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const mcpUploadWidgetURI = "ui://omnimuse/media-upload-v3.html"
+const mcpUploadWidgetURI = "ui://omnimuse/media-upload-v4.html"
 
 func registerUploadWidget(server *mcp.Server) {
 	server.AddResource(&mcp.Resource{URI: mcpUploadWidgetURI, Name: "omnimuse-media-upload", Title: "Upload media", MIMEType: mcpWidgetMIME},
@@ -114,7 +114,7 @@ const mcpUploadWidgetHTML = `<!doctype html>
 <script>
 (function () {
   var opts = { type: "auto", multiple: true, min_files: 1, max_files: 20 };
-  var items = [], sent = false, nextId = 1, pending = {};
+  var items = [], sent = false, sending = false, resend = false, sendNote = "", nextId = 1, pending = {};
   var $ = function (id) { return document.getElementById(id); };
   var input = $("file"), list = $("list"), go = $("go"), note = $("note"), skip = $("skip"), drop = $("drop");
   var accept = { image: "image/*", video: "video/*", audio: "audio/*", auto: "image/*,video/*,audio/*" };
@@ -161,9 +161,10 @@ const mcpUploadWidgetHTML = `<!doctype html>
     });
     var done = items.filter(function (it) { return it.state === "done"; }).length;
     var busy = items.some(function (it) { return it.state === "uploading"; });
-    go.disabled = sent || busy || done < (opts.min_files || 1);
-    skip.hidden = !opts.skip_label || items.length > 0; skip.disabled = sent;
-    note.textContent = sent ? "Sent to the chat." : busy ? "Uploading…" : done ? done + " uploaded" : "";
+    go.disabled = sending || (sent && !resend) || busy || done < (opts.min_files || 1);
+    go.textContent = resend ? "Send again" : "Continue";
+    skip.hidden = !opts.skip_label || items.length > 0; skip.disabled = sending || sent;
+    note.textContent = sendNote ? sendNote : sending ? "Sending…" : sent ? "Sent to the chat." : busy ? "Uploading…" : done ? done + " uploaded" : "";
     notifySize();
   }
   function wait(ms) { return new Promise(function (resolve) { setTimeout(resolve, ms); }); }
@@ -217,7 +218,7 @@ const mcpUploadWidgetHTML = `<!doctype html>
     }).catch(function (err) { it.state = "error"; it.error = err && err.message ? err.message : "Failed"; refresh(); });
   }
   function add(files) {
-    if (sent) return;
+    if (sent || sending) return;
     var room = (opts.max_files || 20) - items.filter(function (it) { return it.state !== "error"; }).length;
     if (!opts.multiple) { items = []; room = 1; }
     Array.prototype.slice.call(files, 0, Math.max(0, room)).forEach(function (file) { var it = { file: file, state: "uploading" }; items.push(it); upload(it); });
@@ -236,10 +237,32 @@ const mcpUploadWidgetHTML = `<!doctype html>
     send(text, "Could not send. Tell the chat these media_ids: " + done.map(function (it) { return it.ticket.media_id; }).join(", "));
   });
   skip.addEventListener("click", function () { send("I have no files to upload (" + opts.skip_label + "). Continue without them.", "Could not send. Reply in the chat that you have no files."); });
+  // The chat can refuse a message while the assistant is still replying, or accept it and never show it.
+  // So: retry a refusal, never show "sent" before the chat answers, and always leave a way to send again.
+  function deliver(text) {
+    if (window.openai && window.openai.sendFollowUpMessage) return Promise.resolve(window.openai.sendFollowUpMessage({ prompt: text }));
+    var timeout = new Promise(function (resolve, reject) { setTimeout(function () { var e = new Error("timeout"); e.timeout = true; reject(e); }, 10000); });
+    return Promise.race([request("ui/message", { role: "user", content: [{ type: "text", text: text }] }).then(function (r) { if (r && r.isError) throw new Error("rejected"); }), timeout]);
+  }
   function send(text, failed) {
-    sent = true; refresh();
-    if (window.openai && window.openai.sendFollowUpMessage) { window.openai.sendFollowUpMessage({ prompt: text }); return; }
-    request("ui/message", { role: "user", content: [{ type: "text", text: text }] }).catch(function () { sent = false; refresh(); note.textContent = failed; });
+    sending = true; resend = false; sendNote = ""; refresh();
+    // If the message never shows up, the next thing the user types still carries the media_ids.
+    request("ui/update-model-context", { content: [{ type: "text", text: text }] }).catch(function () {});
+    function attempt(n) {
+      return deliver(text).catch(function (err) {
+        if (err && err.timeout) throw err;
+        if (n >= 3) throw err;
+        return wait(2500).then(function () { return attempt(n + 1); });
+      });
+    }
+    attempt(0).then(function () {
+      sending = false; sent = true; refresh();
+      setTimeout(function () { resend = true; sendNote = "Sent. If the chat does not continue, send again or type 继续 in the chat."; refresh(); }, 8000);
+    }, function (err) {
+      sending = false; sent = false; resend = true;
+      sendNote = err && err.timeout ? "The chat did not answer. Send again, or type 继续 in the chat. / 对话没有回应，请再发一次，或直接在对话里打「继续」。" : failed;
+      refresh();
+    });
   }
   window.addEventListener("message", function (event) {
     if (event.source !== window.parent) return;
