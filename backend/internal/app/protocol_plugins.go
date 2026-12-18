@@ -350,8 +350,9 @@ func (c *pluginRuntime) reload() error {
 	plugins := make(map[string]pluginRecord)
 	for _, storedRecord := range stored {
 		data := storedRecord.Raw
-		if len(data) > protocolPluginMaxBytes {
-			return fmt.Errorf("plugin %s exceeds %d bytes", storedRecord.ID, protocolPluginMaxBytes)
+		// 注册表里的 manifest 经过重新缩进，会比包内原文大，这里放宽到两倍，包内大小仍由 ParsePluginPackage 把关。
+		if len(data) > protocolPluginMaxBytes*2 {
+			return fmt.Errorf("plugin %s exceeds %d bytes", storedRecord.ID, protocolPluginMaxBytes*2)
 		}
 		var manifest protocol.Manifest
 		if err := json.Unmarshal(data, &manifest); err != nil {
