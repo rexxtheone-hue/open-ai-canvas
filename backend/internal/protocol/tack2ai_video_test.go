@@ -181,6 +181,51 @@ func TestTack2aiVideoKling(t *testing.T) {
 	}
 }
 
+func TestTack2aiVideoKling45(t *testing.T) {
+	adapter := loadTack2aiVideoAdapter(t)
+	first := MediaReference{URL: "https://cdn.example/a.jpg", Role: "first_frame", Order: 1}
+	last := MediaReference{URL: "https://cdn.example/b.jpg", Role: "last_frame", Order: 2}
+	ref := MediaReference{URL: "https://cdn.example/r.jpg", Role: "reference_image"}
+	clip := MediaReference{URL: "https://cdn.example/m.mp4"}
+	for _, modelKey := range []string{"kling-4.5 OR", "kling-4.5"} {
+		for name, tc := range map[string]struct {
+			request GenerationRequest
+			mode    string
+			media   int
+		}{
+			"text":       {GenerationRequest{Model: modelKey, Prompt: "p", Duration: 45, Resolution: "1080p"}, "text_to_video", 0},
+			"first":      {GenerationRequest{Model: modelKey, Prompt: "p", Duration: 4, Images: []MediaReference{first}}, "image_to_video", 1},
+			"reference":  {GenerationRequest{Model: modelKey, Prompt: "p", Duration: 5, Images: []MediaReference{ref}}, "image_to_video", 1},
+			"first+last": {GenerationRequest{Model: modelKey, Prompt: "p", Duration: 5, Images: []MediaReference{first, last}}, "first_last_frame", 2},
+		} {
+			create, err := adapter.BuildCreate(context.Background(), RequestContext{Request: tc.request})
+			if err != nil {
+				t.Fatalf("%s %s: %v", modelKey, name, err)
+			}
+			body := create.Body.(map[string]any)
+			if body["model"] != modelKey || body["mode"] != tc.mode {
+				t.Fatalf("%s %s: model = %v, mode = %v", modelKey, name, body["model"], body["mode"])
+			}
+			input, _ := body["input"].(map[string]any)
+			if media, _ := input["media"].([]any); len(media) != tc.media {
+				t.Fatalf("%s %s: media = %#v", modelKey, name, media)
+			}
+		}
+		for name, request := range map[string]GenerationRequest{
+			"video":      {Model: modelKey, Prompt: "p", Duration: 5, Videos: []MediaReference{clip}},
+			"audio":      {Model: modelKey, Prompt: "p", Duration: 5, Audios: []MediaReference{{URL: "https://cdn.example/v.mp3"}}},
+			"two refs":   {Model: modelKey, Prompt: "p", Duration: 5, Images: []MediaReference{ref, ref}},
+			"three":      {Model: modelKey, Prompt: "p", Duration: 5, Images: []MediaReference{first, last, ref}},
+			"3 seconds":  {Model: modelKey, Prompt: "p", Duration: 3},
+			"46 seconds": {Model: modelKey, Prompt: "p", Duration: 46},
+		} {
+			if _, err := adapter.BuildCreate(context.Background(), RequestContext{Request: request}); err == nil {
+				t.Fatalf("应拒绝 %s %s", modelKey, name)
+			}
+		}
+	}
+}
+
 func TestTack2aiVideoWan3(t *testing.T) {
 	adapter := loadTack2aiVideoAdapter(t)
 	first := MediaReference{URL: "https://cdn.example/a.jpg", Role: "first_frame", Order: 1}

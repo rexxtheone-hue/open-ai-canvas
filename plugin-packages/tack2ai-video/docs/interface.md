@@ -96,9 +96,9 @@ Wan 3.0（`wan3.0-video`、`wan3.0-video-prime`）的差别：
   "apiVersion": "yingce.plugin/v2",
   "id": "tack2ai-video",
   "name": "tack2ai 视频、图片与语音（TD 协议）",
-  "version": "1.11.0",
+  "version": "1.12.0",
   "author": "Rexx",
-  "description": "源点动力 tack2ai 网关的 TD 公共视频协议插件（POST /v1/videos + X-TD-Contract: td.video.v1，异步轮询，结果从 /v1/videos/{id}/content 下载），适配 seedance-2.5 OR-s、seedance-2.5 stable 等 Seedance 2.5 模型，以及 kling-4.0、kling-4.0-flash、wan3.0-video、wan3.0-video-prime、minimax h3 和 Seedance 2.0 / 2.0 Fast / 2.0 Mini / 2.5 的 jm 线路；另含 TD 图片协议（POST /v1/images/generations 或 /v1/images/edits + X-TD-Contract: td.image.v1，同步返回），适配 doubao-seedream-5-5、doubao-seedream-5-0-pro、nano-banana-3、seedream-5.5、seedream-5-pro、banana-2.1、midjourney-v8.2、midjourney-v9；另含 TD 语音协议（POST /v1/audio/tasks + X-TD-Contract: td.audio.v1，异步任务，轮询 /v1/tasks/{id}，从 /v1/tasks/{id}/artifacts 取音频），适配 seed-audio-1.0 OR（参考音频最多 3 段或参考图 1 张，不收音色 ID）。",
+  "description": "源点动力 tack2ai 网关的 TD 公共视频协议插件（POST /v1/videos + X-TD-Contract: td.video.v1，异步轮询，结果从 /v1/videos/{id}/content 下载），适配 seedance-2.5 OR-s、seedance-2.5 stable 等 Seedance 2.5 模型，以及 kling-4.0、kling-4.0-flash、kling-4.5、kling-4.5 OR、wan3.0-video、wan3.0-video-prime、minimax h3 和 Seedance 2.0 / 2.0 Fast / 2.0 Mini / 2.5 的 jm 线路；另含 TD 图片协议（POST /v1/images/generations 或 /v1/images/edits + X-TD-Contract: td.image.v1，同步返回），适配 doubao-seedream-5-5、doubao-seedream-5-0-pro、nano-banana-3、seedream-5.5、seedream-5-pro、banana-2.1、midjourney-v8.2、midjourney-v9；另含 TD 语音协议（POST /v1/audio/tasks + X-TD-Contract: td.audio.v1，异步任务，轮询 /v1/tasks/{id}，从 /v1/tasks/{id}/artifacts 取音频），适配 seed-audio-1.0 OR（参考音频最多 3 段或参考图 1 张，不收音色 ID）。",
   "permissions": [
     "generation.run",
     "media.read"
@@ -156,6 +156,8 @@ Wan 3.0（`wan3.0-video`、`wan3.0-video-prime`）的差别：
                     [
                       "kling-4.0",
                       "kling-4.0-flash",
+                      "kling-4.5",
+                      "kling-4.5 or",
                       "wan3.0-video",
                       "wan3.0-video-prime",
                       "minimax h3",
@@ -219,6 +221,8 @@ Wan 3.0（`wan3.0-video`、`wan3.0-video-prime`）的差别：
                       [
                         "kling-4.0",
                         "kling-4.0-flash",
+                        "kling-4.5",
+                        "kling-4.5 or",
                         "wan3.0-video",
                         "wan3.0-video-prime",
                         "minimax h3",
@@ -277,6 +281,8 @@ Wan 3.0（`wan3.0-video`、`wan3.0-video-prime`）的差别：
                         [
                           "kling-4.0",
                           "kling-4.0-flash",
+                          "kling-4.5",
+                          "kling-4.5 or",
                           "wan3.0-video",
                           "wan3.0-video-prime",
                           "minimax h3",
@@ -409,7 +415,9 @@ Wan 3.0（`wan3.0-video`、`wan3.0-video-prime`）的差别：
                       },
                       [
                         "kling-4.0",
-                        "kling-4.0-flash"
+                        "kling-4.0-flash",
+                        "kling-4.5",
+                        "kling-4.5 or"
                       ]
                     ]
                   }
@@ -431,7 +439,7 @@ Wan 3.0（`wan3.0-video`、`wan3.0-video-prime`）的差别：
                 }
               ]
             },
-            "message": "Kling 4.0 这条线路不支持参考音频。"
+            "message": "Kling 这条线路不支持参考音频。"
           },
           {
             "assert": {
@@ -512,6 +520,224 @@ Wan 3.0（`wan3.0-video`、`wan3.0-video-prime`）的差别：
               ]
             },
             "message": "Kling 4.0 Flash 这条线路最长 20 秒。"
+          },
+          {
+            "assert": {
+              "$or": [
+                {
+                  "$not": {
+                    "$in": [
+                      {
+                        "$lower": {
+                          "$trim": {
+                            "$coalesce": [
+                              {
+                                "$ref": "request.model"
+                              },
+                              ""
+                            ]
+                          }
+                        }
+                      },
+                      [
+                        "kling-4.5",
+                        "kling-4.5 or"
+                      ]
+                    ]
+                  }
+                },
+                {
+                  "$eq": [
+                    {
+                      "$len": {
+                        "$coalesce": [
+                          {
+                            "$ref": "request.videos"
+                          },
+                          []
+                        ]
+                      }
+                    },
+                    0
+                  ]
+                }
+              ]
+            },
+            "message": "Kling 4.5 这条线路不支持参考视频。"
+          },
+          {
+            "assert": {
+              "$or": [
+                {
+                  "$not": {
+                    "$in": [
+                      {
+                        "$lower": {
+                          "$trim": {
+                            "$coalesce": [
+                              {
+                                "$ref": "request.model"
+                              },
+                              ""
+                            ]
+                          }
+                        }
+                      },
+                      [
+                        "kling-4.5",
+                        "kling-4.5 or"
+                      ]
+                    ]
+                  }
+                },
+                {
+                  "$lte": [
+                    {
+                      "$len": {
+                        "$coalesce": [
+                          {
+                            "$ref": "request.images"
+                          },
+                          []
+                        ]
+                      }
+                    },
+                    1
+                  ]
+                },
+                {
+                  "$and": [
+                    {
+                      "$eq": [
+                        {
+                          "$len": {
+                            "$coalesce": [
+                              {
+                                "$ref": "request.images"
+                              },
+                              []
+                            ]
+                          }
+                        },
+                        2
+                      ]
+                    },
+                    {
+                      "$in": [
+                        "first_frame",
+                        {
+                          "$map": {
+                            "from": {
+                              "$coalesce": [
+                                {
+                                  "$ref": "request.images"
+                                },
+                                []
+                              ]
+                            },
+                            "as": "media",
+                            "in": {
+                              "$coalesce": [
+                                {
+                                  "$ref": "media.role"
+                                },
+                                ""
+                              ]
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "$in": [
+                        "last_frame",
+                        {
+                          "$map": {
+                            "from": {
+                              "$coalesce": [
+                                {
+                                  "$ref": "request.images"
+                                },
+                                []
+                              ]
+                            },
+                            "as": "media",
+                            "in": {
+                              "$coalesce": [
+                                {
+                                  "$ref": "media.role"
+                                },
+                                ""
+                              ]
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "message": "Kling 4.5 这条线路最多 2 张图，放 2 张时必须是一张首帧加一张尾帧。"
+          },
+          {
+            "assert": {
+              "$or": [
+                {
+                  "$not": {
+                    "$in": [
+                      {
+                        "$lower": {
+                          "$trim": {
+                            "$coalesce": [
+                              {
+                                "$ref": "request.model"
+                              },
+                              ""
+                            ]
+                          }
+                        }
+                      },
+                      [
+                        "kling-4.5",
+                        "kling-4.5 or"
+                      ]
+                    ]
+                  }
+                },
+                {
+                  "$and": [
+                    {
+                      "$gte": [
+                        {
+                          "$coalesce": [
+                            {
+                              "$ref": "request.duration"
+                            },
+                            5
+                          ]
+                        },
+                        4
+                      ]
+                    },
+                    {
+                      "$lte": [
+                        {
+                          "$coalesce": [
+                            {
+                              "$ref": "request.duration"
+                            },
+                            5
+                          ]
+                        },
+                        45
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "message": "Kling 4.5 这条线路时长为 4–45 秒。"
           },
           {
             "assert": {
@@ -824,7 +1050,7 @@ Wan 3.0（`wan3.0-video`、`wan3.0-video-prime`）的差别：
             "type": "media[]",
             "required": false,
             "mapping": "input.media[type=reference_image]",
-            "description": "一张首帧图走 image_to_video，其余情况全部作为多参考素材（multi_ref）。 kling-4.0、kling-4.0-flash、wan3.0-video、wan3.0-video-prime、minimax h3、Seedance jm 支持首尾帧（first_last_frame）。"
+            "description": "一张首帧图走 image_to_video，其余情况全部作为多参考素材（multi_ref）。 kling-4.0、kling-4.0-flash、kling-4.5、kling-4.5 OR、wan3.0-video、wan3.0-video-prime、minimax h3、Seedance jm 支持首尾帧（first_last_frame）。 kling-4.5 与 kling-4.5 OR 最多 2 张图，没有多参考模式：一张图走 image_to_video，两张必须是首帧加尾帧。"
           },
           {
             "name": "videos",
@@ -845,7 +1071,7 @@ Wan 3.0（`wan3.0-video`、`wan3.0-video-prime`）的差别：
             "type": "integer",
             "required": false,
             "mapping": "duration",
-            "description": "输出时长秒数，4–30；kling-4.0 为 3–30，kling-4.0-flash 为 3–20，wan3.0-video 与 wan3.0-video-prime 为 2–30。minimax h3 与 Seedance 2.0 jm 为 4–15，seedance-2.5 jm 为 4–30。"
+            "description": "输出时长秒数，4–30；kling-4.0 为 3–30，kling-4.0-flash 为 3–20，kling-4.5 与 kling-4.5 OR 为 4–45，wan3.0-video 与 wan3.0-video-prime 为 2–30。minimax h3 与 Seedance 2.0 jm 为 4–15，seedance-2.5 jm 为 4–30。"
           },
           {
             "name": "aspectRatio",
@@ -948,6 +1174,8 @@ Wan 3.0（`wan3.0-video`、`wan3.0-video-prime`）的差别：
                             [
                               "kling-4.0",
                               "kling-4.0-flash",
+                              "kling-4.5",
+                              "kling-4.5 or",
                               "wan3.0-video",
                               "wan3.0-video-prime",
                               "minimax h3",
@@ -1057,6 +1285,77 @@ Wan 3.0（`wan3.0-video`、`wan3.0-video-prime`）的差别：
                       ]
                     },
                     "then": "first_last_frame"
+                  },
+                  {
+                    "when": {
+                      "$and": [
+                        {
+                          "$in": [
+                            {
+                              "$lower": {
+                                "$trim": {
+                                  "$coalesce": [
+                                    {
+                                      "$ref": "request.model"
+                                    },
+                                    ""
+                                  ]
+                                }
+                              }
+                            },
+                            [
+                              "kling-4.5",
+                              "kling-4.5 or"
+                            ]
+                          ]
+                        },
+                        {
+                          "$eq": [
+                            {
+                              "$len": {
+                                "$coalesce": [
+                                  {
+                                    "$ref": "request.images"
+                                  },
+                                  []
+                                ]
+                              }
+                            },
+                            1
+                          ]
+                        },
+                        {
+                          "$eq": [
+                            {
+                              "$add": [
+                                {
+                                  "$len": {
+                                    "$coalesce": [
+                                      {
+                                        "$ref": "request.videos"
+                                      },
+                                      []
+                                    ]
+                                  }
+                                },
+                                {
+                                  "$len": {
+                                    "$coalesce": [
+                                      {
+                                        "$ref": "request.audios"
+                                      },
+                                      []
+                                    ]
+                                  }
+                                }
+                              ]
+                            },
+                            0
+                          ]
+                        }
+                      ]
+                    },
+                    "then": "image_to_video"
                   },
                   {
                     "when": {
@@ -1179,6 +1478,8 @@ Wan 3.0（`wan3.0-video`、`wan3.0-video-prime`）的差别：
                                         [
                                           "kling-4.0",
                                           "kling-4.0-flash",
+                                          "kling-4.5",
+                                          "kling-4.5 or",
                                           "wan3.0-video",
                                           "wan3.0-video-prime",
                                           "minimax h3",
@@ -1444,6 +1745,8 @@ Wan 3.0（`wan3.0-video`、`wan3.0-video-prime`）的差别：
                                         [
                                           "kling-4.0",
                                           "kling-4.0-flash",
+                                          "kling-4.5",
+                                          "kling-4.5 or",
                                           "wan3.0-video",
                                           "wan3.0-video-prime",
                                           "minimax h3",

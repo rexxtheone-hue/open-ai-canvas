@@ -6,6 +6,7 @@
 - 渠道模型的「上游模型 ID」必须与 `GET /v1/models` 返回的 id 完全一致（区分大小写与空格），例如 `seedance-2.5 OR-s`、`seedance-2.5 stable`。
 - 模式：不带素材走 `text_to_video`；只有一张首帧图走 `image_to_video`；其余（参考图、参考视频、参考音频）走 `multi_ref`。不支持尾帧（Kling、Wan 3.0、minimax h3、Seedance jm 除外）。
 - `kling-4.0`（720p/1080p，3–30 秒，最多 5 段参考视频）、`kling-4.0-flash`（720p，3–20 秒，最多 1 段参考视频）：一张首帧加一张尾帧走 `first_last_frame`；不支持参考音频。
+- `kling-4.5 OR`、`kling-4.5`（480p/1080p，4–45 秒，最多 2 张图）：一张图走 `image_to_video`，一张首帧加一张尾帧走 `first_last_frame`；没有多参考模式，不支持参考视频和参考音频。
 - `wan3.0-video`、`wan3.0-video-prime`（480P/720P/1080P，2–30 秒，最多 10 张参考图、5 段参考视频、5 段参考音频，参考视频和参考音频各累计不超过 15 秒）：支持首尾帧；首帧不能和其他参考素材混用；不支持风格转换等视频编辑；`wan3.0-video-prime` 不能关闭声音。参考视频秒数和输出秒数同价计费。
 - `minimax h3`（480P/768P/1080P/2K，4–15 秒，最多 9 张参考图、3 段参考视频、3 段参考音频）：支持首尾帧；固定带声音。
 - `seedance-2.5 jm`（480p–4k，4–30 秒）、`seedance-2.0 jm`（480p–4k）、`seedance-2.0-fast jm`、`seedance-2.0-mini jm`（480p/720p，4–15 秒）：支持首尾帧和关闭声音；不支持视频编辑；上游不另收参考视频秒数。Mini 4 秒不能带参考视频。
