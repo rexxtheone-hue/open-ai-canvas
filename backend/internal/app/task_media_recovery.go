@@ -42,7 +42,13 @@ type mediaRecoveryError struct {
 type mediaExecutionTaskKey struct{}
 
 func (e *mediaRecoveryError) Error() string {
-	return "作品已生成，但保存未完成：" + mediaStageLabel(e.stage)
+	message := "作品已生成，但保存未完成：" + mediaStageLabel(e.stage)
+	// 账号满了要用户自己清理，所以把是哪个上限说出来。
+	var quota *AppError
+	if errors.As(e.cause, &quota) && quota.Reason == ReasonQuotaExceeded {
+		message += "（" + quota.Message + "）"
+	}
+	return message
 }
 func (e *mediaRecoveryError) Unwrap() error { return e.cause }
 
