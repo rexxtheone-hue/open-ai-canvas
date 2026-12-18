@@ -432,6 +432,58 @@ func TestAgencyPriceSheetListsRoutesAndCosts(t *testing.T) {
 	}
 }
 
+// 图片、音频可以填公司价：填了按公司价收，不填按积分面值收。
+func TestAgencyImagePriceIsOptional(t *testing.T) {
+	f := newAgencyFixture(t)
+	profile, err := json.Marshal(DefaultModelCapabilityConfigForModel(string(model.ChannelInterfaceOpenAIImage), "gpt-image-1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.db.Model(&model.ChannelModel{}).Where("id = ?", "image").Update("capability_config_json", string(profile)).Error; err != nil {
+		t.Fatal(err)
+	}
+	f.setPrice(t, `{"vquality":"768p"}`, rmPtr(0.4), nil)
+	models, err := f.svc.AdminAgencyPrices(f.admin, f.client.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var image *AgencyPriceRow
+	for _, item := range models {
+		for index := range item.Rows {
+			if item.Rows[index].ChannelModelID == "image" {
+				image = &item.Rows[index]
+			} else if item.Rows[index].Optional {
+				t.Fatalf("video generation must need a price: %#v", item.Rows[index])
+			}
+		}
+	}
+	if image == nil || !image.Optional || image.Capability != "image" || image.RetailMicrocredits != 5_000_000 {
+		t.Fatalf("image row = %#v", image)
+	}
+	if err := f.svc.AdminSaveAgencyPrices(f.admin, f.client.ID, []model.AgencyClientPrice{{ChannelModelID: "image", SelectorKey: "{}", UnitPriceMicrocredits: rmPtr(0.03)}}); err != nil {
+		t.Fatal(err)
+	}
+	order, err := f.svc.ReserveProxyBillingWithBody("staff", "main", "img", "image", "test", "img-priced", 1, nil)
+	if err != nil || order.WalletID != f.client.ID || order.AmountMicrocredits != *rmPtr(0.03) {
+		t.Fatalf("an image at RM0.03: %#v err=%v", order, err)
+	}
+	catalog, err := f.svc.ModelCatalogForViewer(model.PlatformTenantID, nil, false, "staff")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, channel := range catalog.Channels {
+		for _, item := range channel.Models {
+			if item.ID == "image" {
+				found = len(item.PriceTiers) == 1 && item.PriceTiers[0].UnitPriceMicrocredits == *rmPtr(0.03)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("agency member must see the company image price: %#v", catalog.Channels)
+	}
+}
+
 // 模型自己的线路停用后（Kling v4 整条换到 tack2ai），定价页只列还在用的线路。
 func TestAgencyPriceSheetHidesRetiredSelfRoute(t *testing.T) {
 	f := newAgencyFixture(t)

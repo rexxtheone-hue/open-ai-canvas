@@ -18,6 +18,8 @@ const rowId = (row: AgencyPriceRow) => `${row.channelModelId}|${row.selectorKey}
 
 export function openChannels(row: AgencyPriceRow) {
     const ids = row.options.map((option) => option.channelModelId);
+    // 图片、音频这类规格不分线路开关，平台走哪条就是哪条。
+    if (row.optional) return ids;
     return row.channels ? ids.filter((id) => row.channels!.includes(id)) : row.options.filter((option) => option.default).map((option) => option.channelModelId);
 }
 
@@ -89,12 +91,15 @@ export function AgencyPriceSheet({ clientId }: { clientId: string }) {
     // 打开时就没填价钱的模型收到下面；只在打开那一刻分组，填价时行不会跳走。
     const parked = useRef<Set<string> | null>(null);
     if (models && !parked.current) {
-        const empty = models.filter((model) => model.rows.every((row) => row.unitPriceMicrocredits === null));
-        parked.current = new Set(empty.length === models.length ? [] : empty.map((model) => model.channelModelId));
+        const needed = models.filter((model) => model.rows.some((row) => !row.optional));
+        const empty = needed.filter((model) => model.rows.every((row) => row.optional || row.unitPriceMicrocredits === null));
+        parked.current = new Set(empty.length === needed.length ? [] : empty.map((model) => model.channelModelId));
     }
 
     const rows = useMemo(() => (models || []).flatMap((model) => model.rows), [models]);
-    const suppliers = useMemo(() => [...new Set([...SUPPLIER_ORDER, ...rows.flatMap((row) => row.options.map((option) => option.supplier))])].filter((name) => rows.some((row) => row.options.some((option) => option.supplier === name))), [rows]);
+    // 线路开关和「已填」只算必须定价的视频规格。
+    const routed = useMemo(() => rows.filter((row) => !row.optional), [rows]);
+    const suppliers = useMemo(() => [...new Set([...SUPPLIER_ORDER, ...routed.flatMap((row) => row.options.map((option) => option.supplier))])].filter((name) => routed.some((row) => row.options.some((option) => option.supplier === name))), [routed]);
 
     const enqueue = (work: () => Promise<unknown>, retryHint: string) => {
         pending.current += 1;
@@ -157,7 +162,7 @@ export function AgencyPriceSheet({ clientId }: { clientId: string }) {
     };
     const toggleSupplier = (supplier: string, open: boolean) => {
         const changed: AgencyPriceRow[] = [];
-        for (const row of rows) {
+        for (const row of routed) {
             const ids = row.options.filter((option) => option.supplier === supplier).map((option) => option.channelModelId);
             if (!ids.length) continue;
             const current = openChannels(row);
@@ -176,12 +181,13 @@ export function AgencyPriceSheet({ clientId }: { clientId: string }) {
     if (query.error) return <Alert type="error" showIcon title="价目表读取失败，暂时不能填" description={query.error instanceof Error ? query.error.message : String(query.error)} />;
     if (!models) return <Skeleton active paragraph={{ rows: 10 }} />;
 
-    const filled = rows.filter((row) => row.unitPriceMicrocredits !== null);
-    const losing = filled.filter(losesMoney).length;
+    const filled = routed.filter((row) => row.unitPriceMicrocredits !== null);
+    const losing = rows.filter((row) => row.unitPriceMicrocredits !== null && losesMoney(row)).length;
     const closed = filled.filter((row) => !openChannels(row).length).length;
-    const shown = models.filter((model) => !parked.current?.has(model.channelModelId));
+    const extras = models.filter((model) => model.rows.every((row) => row.optional));
+    const shown = models.filter((model) => !extras.includes(model) && !parked.current?.has(model.channelModelId));
     const hidden = models.filter((model) => parked.current?.has(model.channelModelId));
-    const table = (items: AgencyPriceModel[]) => (
+    const table = (items: AgencyPriceModel[], extra = false) => (
         <div className="agency-price-scroll thin-scrollbar">
             <table className="agency-price-table">
                 <thead>
@@ -190,9 +196,9 @@ export function AgencyPriceSheet({ clientId }: { clientId: string }) {
                         <th className="is-number">官方价</th>
                         <th className="is-number">普通用户付</th>
                         <th className="is-number">渠道成本</th>
-                        <th className="is-number">我收客户 RM／秒</th>
+                        <th className="is-number">{extra ? "我收客户 RM" : "我收客户 RM／秒"}</th>
                         <th className="is-number">折扣</th>
-                        <th className="is-number">每秒赚</th>
+                        <th className="is-number">{extra ? "每次赚" : "每秒赚"}</th>
                     </tr>
                 </thead>
                 {items.map((model) => (
@@ -215,7 +221,7 @@ export function AgencyPriceSheet({ clientId }: { clientId: string }) {
                 {suppliers.map((supplier) => {
                     let total = 0;
                     let open = 0;
-                    for (const row of rows) {
+                    for (const row of routed) {
                         const current = openChannels(row);
                         for (const option of row.options) if (option.supplier === supplier) { total += 1; if (current.includes(option.channelModelId)) open += 1; }
                     }
@@ -223,10 +229,16 @@ export function AgencyPriceSheet({ clientId }: { clientId: string }) {
                 })}
             </div>
             <div className="agency-price-bar">
-                <span>{`已填 ${filled.length} / ${rows.length}`}{losing ? `，${losing} 个有渠道会亏` : ""}{closed ? `，${closed} 个规格没有渠道，不能卖` : ""}</span>
+                <span>{`已填 ${filled.length} / ${routed.length}`}{losing ? `，${losing} 个有渠道会亏` : ""}{closed ? `，${closed} 个规格没有渠道，不能卖` : ""}</span>
                 <span role="status" className={failed ? "agency-price-failed" : "text-foreground/55"}>{status}</span>
             </div>
             {table(shown)}
+            {extras.length ? (
+                <details className="agency-price-hidden" open>
+                    <summary>{`图片、音频和视频处理（${extras.length} 个模型，不填就按标价收）`}</summary>
+                    {table(extras, true)}
+                </details>
+            ) : null}
             {hidden.length ? (
                 <details className="agency-price-hidden">
                     <summary>{`没有定价的模型（${hidden.length} 个，这个顾客看不到）`}</summary>
@@ -234,8 +246,8 @@ export function AgencyPriceSheet({ clientId }: { clientId: string }) {
                 </details>
             ) : null}
             <p className="agency-price-note">
-                全部是每秒 RM。红色是会亏，黄色是赚不到 15%。清空格子就删掉那个价钱，顾客就看不到那个规格。折扣跟官方价比。官方价和渠道成本点一下可以改，所有代理公司共用，只有后台看得到。
-                图片、音频和其他没有每秒价的模型，按积分 1 个 = RM0.01 收。
+                视频是每秒 RM。红色是会亏，黄色是赚不到 15%。清空格子就删掉那个价钱，顾客就看不到那个规格。折扣跟官方价比。官方价和渠道成本点一下可以改，所有代理公司共用，只有后台看得到。
+                图片、音频和视频处理可以不填：不填就按标价收（积分 1 个 = RM0.01），填了就按填的价钱收，这个顾客照样看得到。
             </p>
         </div>
     );
@@ -247,7 +259,7 @@ function PriceRow({ row, plain, modelName, onPrice, onToggle, onOfficial, onCost
     const [focused, setFocused] = useState(false);
     const open = openChannels(row);
     const price = row.unitPriceMicrocredits;
-    const spec = `${agencySpecLabel(row.selector, plain)}${row.billingMode === "fixed_request" ? "（按次收）" : ""}`;
+    const spec = `${agencySpecLabel(row.selector, plain)}${row.billingMode === "fixed_request" ? (row.capability === "image" ? "（按张收）" : "（按次收）") : row.optional ? "（按秒收）" : ""}`;
     const extraReference = !plain && row.referenceRatio > 0 && price !== null ? row.referenceSecondMicrocredits ?? Math.round(price * row.referenceRatio) : 0;
     return (
         <tr>
@@ -260,7 +272,7 @@ function PriceRow({ row, plain, modelName, onPrice, onToggle, onOfficial, onCost
             <td className="is-number">
                 {row.options.map((option) => (
                     <div key={option.channelModelId} className={cn("agency-price-channel", !open.includes(option.channelModelId) && "is-off")}>
-                        <Checkbox checked={open.includes(option.channelModelId)} onChange={(event) => onToggle(row, option, event.target.checked)}>{optionLabel(option)}</Checkbox>
+                        {row.optional ? <span>{optionLabel(option)}</span> : <Checkbox checked={open.includes(option.channelModelId)} onChange={(event) => onToggle(row, option, event.target.checked)}>{optionLabel(option)}</Checkbox>}
                         <EditableMoney value={option.costMicrocredits} label={`${option.supplier} 成本`} onSave={(value) => onCost(row, option, value)} />
                     </div>
                 ))}
@@ -270,7 +282,8 @@ function PriceRow({ row, plain, modelName, onPrice, onToggle, onOfficial, onCost
                     className={cn("agency-price-input", saved !== null && "is-filled")}
                     controls={false}
                     inputMode="decimal"
-                    aria-label={`${modelName} ${spec} 每秒收客户多少 RM`}
+                    aria-label={row.optional ? `${modelName} ${spec} 收客户多少 RM` : `${modelName} ${spec} 每秒收客户多少 RM`}
+                    placeholder={row.optional && row.retailMicrocredits ? `标价 ${money(row.retailMicrocredits)}` : undefined}
                     value={focused ? draft : saved}
                     onFocus={() => { setDraft(saved); setFocused(true); }}
                     onChange={(value) => setDraft(value === null ? null : Number(value))}

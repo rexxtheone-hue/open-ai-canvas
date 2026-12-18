@@ -46,6 +46,9 @@ export type AgencyPriceRow = {
     selectorKey: string;
     selector: Record<string, string>;
     billingMode: "per_second" | "fixed_request";
+    capability: "video" | "image" | "audio";
+    /** 不填公司价也能用，按积分面值收；生成视频的规格必须填。 */
+    optional: boolean;
     retailMicrocredits: number;
     officialMicrocredits: number | null;
     /** 每秒参考视频价 ÷ 每秒输出价；0 = 参考视频不另收费。 */

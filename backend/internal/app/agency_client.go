@@ -271,7 +271,7 @@ func (s *Service) quoteAgencyOrder(userID string, order *model.BillingOrder, inp
 
 // agencyTierChannels 列出某个规格会用到的执行线路（各时长合并、按先后），没有路由规则时就是模型自己。
 func agencyTierChannels(item *model.ChannelModel, selector map[string]string) []string {
-	resolution := normalizeRouteResolution(selector["vquality"])
+	resolution := normalizeRouteResolution(firstNonEmpty(selector["vquality"], selector["imageResolution"]))
 	videoInputs := []bool{false, true}
 	switch selector["videoInput"] {
 	case "true":
@@ -356,7 +356,12 @@ func (s *Service) ModelCatalogForViewer(tenantID string, intent *ModelRequestInt
 }
 
 func (s *Service) agencyCatalogModel(item *PublicChannelModel, prices map[string]*model.AgencyClientPrice) (bool, error) {
-	if normalizeCapability(item.Capability) != "video" {
+	video := normalizeCapability(item.Capability) == "video"
+	if !video && !slices.ContainsFunc(item.PriceTiers, func(tier PublicChannelModelPriceTier) bool {
+		_, key, err := model.CanonicalSKUSelector(tier.Selector)
+		return err == nil && prices[item.ID+"|"+key] != nil
+	}) {
+		// 图片、音频没有填公司价时按积分面值收，目录原样返回。
 		return true, nil
 	}
 	source, err := s.repo.ChannelModel(item.ID)
@@ -376,7 +381,7 @@ func (s *Service) agencyCatalogModel(item *PublicChannelModel, prices map[string
 			}
 			continue
 		}
-		if price.Channels != nil && len(agencyRouteTargets(agencyTierChannels(source, tier.Selector), source.ID, price.Channels)) == 0 {
+		if video && price.Channels != nil && len(agencyRouteTargets(agencyTierChannels(source, tier.Selector), source.ID, price.Channels)) == 0 {
 			continue
 		}
 		if tier.Surcharge != nil {

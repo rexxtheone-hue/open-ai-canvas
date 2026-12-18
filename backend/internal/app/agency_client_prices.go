@@ -30,12 +30,15 @@ type AgencyPriceChannel struct {
 }
 
 type AgencyPriceRow struct {
-	ChannelModelID       string            `json:"channelModelId"`
-	SelectorKey          string            `json:"selectorKey"`
-	Selector             map[string]string `json:"selector"`
-	BillingMode          string            `json:"billingMode"`
-	RetailMicrocredits   int64             `json:"retailMicrocredits"`
-	OfficialMicrocredits *int64            `json:"officialMicrocredits"`
+	ChannelModelID string            `json:"channelModelId"`
+	SelectorKey    string            `json:"selectorKey"`
+	Selector       map[string]string `json:"selector"`
+	BillingMode    string            `json:"billingMode"`
+	Capability     string            `json:"capability"`
+	// Optional 的规格不填公司价也能用，按积分面值收；生成视频的规格必须填。
+	Optional             bool   `json:"optional"`
+	RetailMicrocredits   int64  `json:"retailMicrocredits"`
+	OfficialMicrocredits *int64 `json:"officialMicrocredits"`
 	// ReferenceRatio 是平台上「每秒参考视频价 ÷ 每秒输出价」；0 表示参考视频不另收费。
 	ReferenceRatio float64              `json:"referenceRatio"`
 	Options        []AgencyPriceChannel `json:"options"`
@@ -172,7 +175,8 @@ func agencyRecordedCost(target *model.ChannelModel, selector map[string]string) 
 	return &cost
 }
 
-// agencyPriceModels 列出普通用户现在能用、需要单独定价的视频模型，以及只给代理公司的模型。
+// agencyPriceModels 列出普通用户现在能用的视频、图片、音频模型，以及只给代理公司的模型。
+// 生成视频的规格必须定价才开放；图片、音频和视频处理（高清、抠像、配音效）可以不填，不填按积分面值收。
 func (s *Service) agencyPriceModels() ([]AgencyPriceModel, error) {
 	catalog, err := s.systemChannelCatalog(nil, false, true)
 	if err != nil {
@@ -185,7 +189,8 @@ func (s *Service) agencyPriceModels() ([]AgencyPriceModel, error) {
 	result := []AgencyPriceModel{}
 	for _, channel := range catalog {
 		for _, public := range channel.Models {
-			if normalizeCapability(public.Capability) != "video" {
+			capability := normalizeCapability(public.Capability)
+			if capability != "video" && capability != "image" && capability != "audio" {
 				continue
 			}
 			item, err := s.repo.ChannelModel(public.ID)
@@ -195,13 +200,14 @@ func (s *Service) agencyPriceModels() ([]AgencyPriceModel, error) {
 			entry := AgencyPriceModel{ChannelModelID: item.ID, Name: agencyPriceModelName(item), Rows: []AgencyPriceRow{}}
 			for _, tier := range public.PriceTiers {
 				// 没写规格的兜底档在有具体清晰度档时只是重复，不列。
-				if tier.BillingMode == "token" || !agencyTierNeedsPrice(public.Capability, tier.Selector) || len(tier.Selector) == 0 && len(public.PriceTiers) > 1 {
+				if tier.BillingMode == "token" || len(tier.Selector) == 0 && len(public.PriceTiers) > 1 {
 					continue
 				}
 				row, err := s.agencyPriceRow(item, tier, sources)
 				if err != nil {
 					return nil, err
 				}
+				row.Capability, row.Optional = capability, !agencyTierNeedsPrice(capability, tier.Selector)
 				if item.AgencyOnly {
 					// 普通用户买不到，不列他们的价。
 					row.RetailMicrocredits = 0
