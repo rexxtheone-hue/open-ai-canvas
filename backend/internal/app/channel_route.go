@@ -54,7 +54,7 @@ func (s *Service) normalizeChannelModelRouteRules(item *model.ChannelModel, rule
 		if capability == "image" && (rule.MinSeconds > 0 || rule.MaxSeconds > 0 || rule.WithReferenceVideo) {
 			return nil, BadAuthRequest("图片模型的路由规则不能按时长或参考视频区分")
 		}
-		next := model.ChannelModelRouteRule{MinSeconds: rule.MinSeconds, MaxSeconds: rule.MaxSeconds, WithReferenceVideo: rule.WithReferenceVideo}
+		next := model.ChannelModelRouteRule{MinSeconds: rule.MinSeconds, MaxSeconds: rule.MaxSeconds, WithReferenceVideo: rule.WithReferenceVideo, SelfRetired: rule.SelfRetired}
 		low, high := routeSecondsRange(rule)
 		for _, resolution := range rule.Resolutions {
 			value := normalizeRouteResolution(resolution)

@@ -90,6 +90,8 @@ type ChannelModelRouteRule struct {
 	// WithReferenceVideo 的规则只在任务带参考视频时命中，并优先于普通规则。
 	WithReferenceVideo bool     `json:"withReferenceVideo,omitempty"`
 	Targets            []string `json:"targets"`
+	// SelfRetired 表示模型自己的线路已经不用（例如整条换到别的渠道），代理定价页不再把它列为可选线路。
+	SelfRetired bool `json:"selfRetired,omitempty"`
 }
 
 // ChannelModelPriceTier 表示渠道模型在一个规格组合下的可执行上游 SKU 和用户价格。

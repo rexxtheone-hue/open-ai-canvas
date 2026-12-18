@@ -90,7 +90,8 @@ func (s *Service) loadAgencyPriceSources() (*agencyPriceSources, error) {
 func (s *Service) agencyRowOptions(item *model.ChannelModel, selector map[string]string, selectorKey string, sources *agencyPriceSources) ([]AgencyPriceChannel, error) {
 	defaults := agencyTierChannels(item, selector)
 	ids := slices.Clone(defaults)
-	if !slices.Contains(ids, item.ID) {
+	selfRetired := slices.ContainsFunc(item.RouteRules, func(rule model.ChannelModelRouteRule) bool { return rule.SelfRetired })
+	if !slices.Contains(ids, item.ID) && !selfRetired {
 		ids = append(ids, item.ID)
 	}
 	options := make([]AgencyPriceChannel, 0, len(ids))

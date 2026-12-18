@@ -432,6 +432,27 @@ func TestAgencyPriceSheetListsRoutesAndCosts(t *testing.T) {
 	}
 }
 
+// 模型自己的线路停用后（Kling v4 整条换到 tack2ai），定价页只列还在用的线路。
+func TestAgencyPriceSheetHidesRetiredSelfRoute(t *testing.T) {
+	f := newAgencyFixture(t)
+	f.source.RouteRules = []model.ChannelModelRouteRule{{Resolutions: []string{"768p"}, Targets: []string{"target"}, SelfRetired: true}}
+	if err := f.db.Save(&f.source).Error; err != nil {
+		t.Fatal(err)
+	}
+	models, err := f.svc.AdminAgencyPrices(f.admin, f.client.ID)
+	if err != nil || len(models) != 1 {
+		t.Fatalf("models = %#v err=%v", models, err)
+	}
+	for _, row := range models[0].Rows {
+		if row.Selector["vquality"] == "768p" && (len(row.Options) != 1 || row.Options[0].ChannelModelID != "target") {
+			t.Fatalf("768p options = %#v", row.Options)
+		}
+	}
+	if err := f.svc.AdminSaveAgencyPrices(f.admin, f.client.ID, []model.AgencyClientPrice{{ChannelModelID: "source", SelectorKey: `{"vquality":"768p"}`, UnitPriceMicrocredits: rmPtr(0.4), Channels: &[]string{"source"}}}); err == nil {
+		t.Fatal("停用的线路不应能再选")
+	}
+}
+
 // 只给代理的模型（Seedance NSFW 版）：普通用户和管理员看不到也不能下单，代理填了价才看到；成本和原模型一起改。
 func TestAgencyOnlyModel(t *testing.T) {
 	f := newAgencyFixture(t)
