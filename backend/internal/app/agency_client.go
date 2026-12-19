@@ -74,6 +74,11 @@ func agencyTierNeedsPrice(capability string, selector map[string]string) bool {
 	return normalizeCapability(capability) == "video" && strings.TrimSpace(selector["operation"]) == ""
 }
 
+// agencyDefaultPrice 是没填公司价时的收费：和普通用户最便宜的充值价一样（RM999 配套 = 109,900 积分）。
+func agencyDefaultPrice(microcredits int64) (int64, error) {
+	return repository.MulDivCeil(microcredits, 999, 1099)
+}
+
 // agencyReferenceSecondPrice 是每秒参考视频的售价：没有单独填时，按平台「参考秒价 ÷ 输出秒价」的比例跟着走。
 func agencyReferenceSecondPrice(price *model.AgencyClientPrice, unitPlatform, referencePlatform int64) (int64, error) {
 	if price.ReferenceSecondMicrocredits != nil {
@@ -158,6 +163,15 @@ func (s *Service) priceAgencyOrder(order *model.BillingOrder, clientID string) e
 		if needsPrice {
 			return BadAuthRequest(agencySpecUnavailableMessage)
 		}
+		if order.BillingMode == "token" {
+			return nil
+		}
+		for _, amount := range []*int64{&order.UnitPriceMicrocredits, &order.SurchargeMicrocredits, &order.MinChargeMicrocredits, &order.AmountMicrocredits} {
+			if *amount, err = agencyDefaultPrice(*amount); err != nil {
+				return err
+			}
+		}
+		order.ReservedAmountMicrocredits = order.AmountMicrocredits
 		return nil
 	}
 	unit := *price.UnitPriceMicrocredits
@@ -357,13 +371,6 @@ func (s *Service) ModelCatalogForViewer(tenantID string, intent *ModelRequestInt
 
 func (s *Service) agencyCatalogModel(item *PublicChannelModel, prices map[string]*model.AgencyClientPrice) (bool, error) {
 	video := normalizeCapability(item.Capability) == "video"
-	if !video && !slices.ContainsFunc(item.PriceTiers, func(tier PublicChannelModelPriceTier) bool {
-		_, key, err := model.CanonicalSKUSelector(tier.Selector)
-		return err == nil && prices[item.ID+"|"+key] != nil
-	}) {
-		// 图片、音频没有填公司价时按积分面值收，目录原样返回。
-		return true, nil
-	}
 	source, err := s.repo.ChannelModel(item.ID)
 	if err != nil {
 		return false, err
@@ -376,9 +383,24 @@ func (s *Service) agencyCatalogModel(item *PublicChannelModel, prices map[string
 		}
 		price := prices[source.ID+"|"+key]
 		if price == nil || price.UnitPriceMicrocredits == nil || tier.BillingMode == "token" {
-			if !agencyTierNeedsPrice(item.Capability, tier.Selector) {
-				tiers = append(tiers, tier)
+			if agencyTierNeedsPrice(item.Capability, tier.Selector) {
+				continue
 			}
+			if tier.BillingMode != "token" {
+				// 没填公司价的图片、音频和视频处理：显示和实际收的一样。
+				amounts := []*int64{&tier.UnitPriceMicrocredits}
+				if tier.Surcharge != nil {
+					surcharge := *tier.Surcharge
+					tier.Surcharge = &surcharge
+					amounts = append(amounts, &surcharge.ImagePriceMicrocredits, &surcharge.VideoSecondPriceMicrocredits, &surcharge.MinChargeMicrocredits)
+				}
+				for _, amount := range amounts {
+					if *amount, err = agencyDefaultPrice(*amount); err != nil {
+						return false, err
+					}
+				}
+			}
+			tiers = append(tiers, tier)
 			continue
 		}
 		if video && price.Channels != nil && len(agencyRouteTargets(agencyTierChannels(source, tier.Selector), source.ID, price.Channels)) == 0 {

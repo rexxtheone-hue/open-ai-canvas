@@ -235,7 +235,7 @@ export function AgencyPriceSheet({ clientId }: { clientId: string }) {
             {table(shown)}
             {extras.length ? (
                 <details className="agency-price-hidden" open>
-                    <summary>{`图片、音频和视频处理（${extras.length} 个模型，不填就按标价收）`}</summary>
+                    <summary>{`图片、音频和视频处理（${extras.length} 个模型，不填就按普通用户价收）`}</summary>
                     {table(extras, true)}
                 </details>
             ) : null}
@@ -247,7 +247,7 @@ export function AgencyPriceSheet({ clientId }: { clientId: string }) {
             ) : null}
             <p className="agency-price-note">
                 视频是每秒 RM。红色是会亏，黄色是赚不到 15%。清空格子就删掉那个价钱，顾客就看不到那个规格。折扣跟官方价比。官方价和渠道成本点一下可以改，所有代理公司共用，只有后台看得到。
-                图片、音频和视频处理可以不填：不填就按标价收（积分 1 个 = RM0.01），填了就按填的价钱收，这个顾客照样看得到。
+                图片、音频和视频处理可以不填：不填就按普通用户价收，填了就按填的价钱收，这个顾客照样看得到。
             </p>
         </div>
     );
@@ -259,6 +259,8 @@ function PriceRow({ row, plain, modelName, onPrice, onToggle, onOfficial, onCost
     const [focused, setFocused] = useState(false);
     const open = openChannels(row);
     const price = row.unitPriceMicrocredits;
+    // 没填时按普通用户价收，利润也按这个价算。
+    const charged = price ?? (row.optional && row.retailMicrocredits ? Math.round(row.retailMicrocredits * RETAIL_RATE) : null);
     const spec = `${agencySpecLabel(row.selector, plain)}${row.billingMode === "fixed_request" ? (row.capability === "image" ? "（按张收）" : "（按次收）") : row.optional ? "（按秒收）" : ""}`;
     const extraReference = !plain && row.referenceRatio > 0 && price !== null ? row.referenceSecondMicrocredits ?? Math.round(price * row.referenceRatio) : 0;
     return (
@@ -283,7 +285,7 @@ function PriceRow({ row, plain, modelName, onPrice, onToggle, onOfficial, onCost
                     controls={false}
                     inputMode="decimal"
                     aria-label={row.optional ? `${modelName} ${spec} 收客户多少 RM` : `${modelName} ${spec} 每秒收客户多少 RM`}
-                    placeholder={row.optional && row.retailMicrocredits ? `标价 ${money(row.retailMicrocredits)}` : undefined}
+                    placeholder={row.optional && row.retailMicrocredits ? money(row.retailMicrocredits * RETAIL_RATE) : undefined}
                     value={focused ? draft : saved}
                     onFocus={() => { setDraft(saved); setFocused(true); }}
                     onChange={(value) => setDraft(value === null ? null : Number(value))}
@@ -292,7 +294,7 @@ function PriceRow({ row, plain, modelName, onPrice, onToggle, onOfficial, onCost
                 />
             </td>
             <td className="is-number agency-price-discount">{price === null ? "" : discountText(price, row.officialMicrocredits)}</td>
-            <td className="is-number">{price === null ? null : row.options.map((option) => <div key={option.channelModelId} className="agency-price-line"><Profit price={price} option={option} open={open.includes(option.channelModelId)} /></div>)}</td>
+            <td className="is-number">{charged === null ? null : row.options.map((option) => <div key={option.channelModelId} className="agency-price-line"><Profit price={charged} option={option} open={open.includes(option.channelModelId)} /></div>)}</td>
         </tr>
     );
 }

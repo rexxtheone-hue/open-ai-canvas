@@ -293,8 +293,8 @@ func TestAgencyReferenceSecondsAndOrdinaryModels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if image.WalletID != f.client.ID || image.AmountMicrocredits != *rmPtr(0.05) {
-		t.Fatalf("5 credits must cost RM0.05 from the company: %#v", image)
+	if image.WalletID != f.client.ID || image.AmountMicrocredits != 4_545_041 {
+		t.Fatalf("5 credits without a company price must cost the regular user price from the company: %#v", image)
 	}
 	quote, err := f.svc.QuoteChannelModel(ChannelModelQuoteRequest{ChannelID: "main", ModelKey: "source-model", ViewerID: "staff", Intent: ModelRequestIntent{Capability: "video", Options: map[string]any{"vquality": "768p", "videoSeconds": 6}}})
 	if err != nil || quote.AmountMicrocredits != *rmPtr(2.4) {
@@ -459,6 +459,22 @@ func TestAgencyImagePriceIsOptional(t *testing.T) {
 	}
 	if image == nil || !image.Optional || image.Capability != "image" || image.RetailMicrocredits != 5_000_000 {
 		t.Fatalf("image row = %#v", image)
+	}
+	// 没填公司价：按普通用户最便宜的充值价收（标价 × 999 ÷ 1099），目录里显示的也是这个价。
+	blank, err := f.svc.ReserveProxyBillingWithBody("staff", "main", "img", "image", "test", "img-blank", 1, nil)
+	if err != nil || blank.WalletID != f.client.ID || blank.AmountMicrocredits != 4_545_041 || blank.UnitPriceMicrocredits != 4_545_041 {
+		t.Fatalf("a blank image price: %#v err=%v", blank, err)
+	}
+	listed, err := f.svc.ModelCatalogForViewer(model.PlatformTenantID, nil, false, "staff")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, channel := range listed.Channels {
+		for _, item := range channel.Models {
+			if item.ID == "image" && (len(item.PriceTiers) != 1 || item.PriceTiers[0].UnitPriceMicrocredits != 4_545_041) {
+				t.Fatalf("blank image price in the catalog: %#v", item.PriceTiers)
+			}
+		}
 	}
 	if err := f.svc.AdminSaveAgencyPrices(f.admin, f.client.ID, []model.AgencyClientPrice{{ChannelModelID: "image", SelectorKey: "{}", UnitPriceMicrocredits: rmPtr(0.03)}}); err != nil {
 		t.Fatal(err)
