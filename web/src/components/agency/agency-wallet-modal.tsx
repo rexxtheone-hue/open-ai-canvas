@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Input, Popconfirm, Skeleton } from "antd";
-import { Award, Building2, ChevronLeft, ChevronRight, CreditCard, FileText, Gift, History, UsersRound } from "lucide-react";
+import { Building2, ChevronLeft, ChevronRight, CreditCard, Crown, FileText, Gem, Gift, History, Medal, Star, UsersRound } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { AppModal } from "@/components/ui/product/app-modal";
@@ -19,6 +19,7 @@ type Tab = "topup" | "statement" | "history" | "members";
 const TOPUP_PRESETS = [100, 300, 500, 1000, 3000];
 const TOPUP_MIN = 100;
 const TOPUP_MAX = 20000;
+const TIER_ICONS: Record<string, typeof Star> = { starter: Star, silver: Medal, gold: Crown, platinum: Gem };
 
 /** 代理公司成员的钱包：负责人看余额、账单和成员上限，员工只看自己的用量。 */
 export function AgencyWalletModal({ agency, open, paymentOrderId, onClose }: { agency: AgencyMembership; open: boolean; paymentOrderId?: string; onClose: () => void }) {
@@ -113,6 +114,7 @@ function TopupTab({ tier }: { tier?: AgencyTier }) {
     const valid = /^\d+(\.\d{1,2})?$/.test(amount.trim()) && value >= TOPUP_MIN && value <= TOPUP_MAX;
     const bonus = valid && tier?.bonusPercent ? (value * tier.bonusPercent) / 100 : 0;
     const progress = tier ? (tier.nextSpendMicrocredits ? Math.min(1, tier.spentMicrocredits / tier.nextSpendMicrocredits) : 1) : 0;
+    const TierIcon = TIER_ICONS[tier?.name.toLowerCase() || ""] || Star;
     const money = (ringgit: number) => `RM${ringgit.toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     const pay = async () => {
         setPaying(true);
@@ -133,7 +135,7 @@ function TopupTab({ tier }: { tier?: AgencyTier }) {
             {tier ? (
                 <div className="agency-tier" data-tier={tier.name.toLowerCase()}>
                     <span className="agency-tier-badge">
-                        <Award />
+                        <TierIcon />
                     </span>
                     <div className="agency-tier-main">
                         <small>你的等级</small>
