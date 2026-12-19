@@ -187,6 +187,22 @@ func (r *Repository) CreatePaymentOrderWithProductReservation(order *model.Payme
 	return order, true, nil
 }
 
+// CreateWalletPaymentOrder 建一笔不挂商品的充值订单（代理公司给公司账户充值）；同一幂等键返回原订单。
+func (r *Repository) CreateWalletPaymentOrder(order *model.PaymentOrder) (*model.PaymentOrder, bool, error) {
+	result := r.db.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "user_id"}, {Name: "idempotency_key"}}, DoNothing: true}).Create(order)
+	if result.Error != nil {
+		return nil, false, result.Error
+	}
+	if result.RowsAffected == 1 {
+		return order, true, nil
+	}
+	var existing model.PaymentOrder
+	if err := r.db.First(&existing, "user_id = ? AND idempotency_key = ?", order.UserID, order.IdempotencyKey).Error; err != nil {
+		return nil, false, err
+	}
+	return &existing, false, nil
+}
+
 func (r *Repository) SetPaymentOrderCheckout(id string, checkoutMode, checkoutValue string, checkoutExpiresAt time.Time) error {
 	updated := r.db.Model(&model.PaymentOrder{}).
 		Where("id = ? AND status IN ?", id, []model.PaymentOrderStatus{model.PaymentOrderCreated, model.PaymentOrderCreateFailed, model.PaymentOrderPending}).
@@ -329,9 +345,13 @@ func (r *Repository) CompletePaymentOrder(providerID, merchantOrderNo string, ev
 			return ErrPaymentTradeNoConflict
 		}
 		referenceKey := "payment:" + providerID + ":" + merchantOrderNo
+		walletID, actorID := order.UserID, ""
+		if order.WalletID != "" {
+			walletID, actorID = order.WalletID, order.UserID
+		}
 		entry := model.CreditLedgerEntry{
-			ID: newRepositoryID(), UserID: order.UserID, Type: model.CreditLedgerPaymentTopup,
-			AmountMicrocredits: order.CreditsMicrocredits, PaymentOrderID: order.ID,
+			ID: newRepositoryID(), UserID: walletID, Type: model.CreditLedgerPaymentTopup,
+			AmountMicrocredits: order.CreditsMicrocredits, PaymentOrderID: order.ID, ActorUserID: actorID,
 			ReferenceKey: &referenceKey, Note: order.ProductName + " · 在线支付充值",
 		}
 		created := tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "reference_key"}}, DoNothing: true}).Create(&entry)
@@ -344,13 +364,13 @@ func (r *Repository) CompletePaymentOrder(providerID, merchantOrderNo string, ev
 			// the operation as successful would hide an inconsistent credit state.
 			return ErrPaymentOrderStateConflict
 		}
-		account := model.CreditAccount{UserID: order.UserID}
+		account := model.CreditAccount{UserID: walletID}
 		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&account).Error; err != nil {
 			return err
 		}
 		now := time.Now()
 		accountUpdate := tx.Model(&model.CreditAccount{}).
-			Where("user_id = ? AND available_microcredits <= ?", order.UserID, maxPaymentCreditBalance-order.CreditsMicrocredits).
+			Where("user_id = ? AND available_microcredits <= ?", walletID, maxPaymentCreditBalance-order.CreditsMicrocredits).
 			Updates(map[string]any{
 				"available_microcredits": gorm.Expr("available_microcredits + ?", order.CreditsMicrocredits),
 				"version":                gorm.Expr("version + 1"), "updated_at": now,
@@ -361,7 +381,7 @@ func (r *Repository) CompletePaymentOrder(providerID, merchantOrderNo string, ev
 		if accountUpdate.RowsAffected != 1 {
 			return ErrPaymentCreditOverflow
 		}
-		if err := tx.First(&account, "user_id = ?", order.UserID).Error; err != nil {
+		if err := tx.First(&account, "user_id = ?", walletID).Error; err != nil {
 			return err
 		}
 		if err := tx.Model(&entry).Updates(map[string]any{

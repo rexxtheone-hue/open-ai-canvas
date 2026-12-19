@@ -1,12 +1,13 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Input, Popconfirm, Skeleton } from "antd";
-import { Building2, ChevronLeft, ChevronRight, FileText, History, UsersRound } from "lucide-react";
-import { useState } from "react";
+import { Building2, ChevronLeft, ChevronRight, CreditCard, FileText, History, UsersRound } from "lucide-react";
+import { useEffect, useState } from "react";
 
 import { AppModal } from "@/components/ui/product/app-modal";
 import { ringgitText } from "@/lib/agency-money";
 import { cn } from "@/lib/utils";
-import { cancelAgencyInvite, getMyAgencyTeam, inviteAgencyStaff, removeMyAgencyStaff, setMyAgencyMemberLimit, type AgencyTeam } from "@/services/api/agency-clients";
+import { cancelAgencyInvite, createAgencyTopupOrder, getMyAgencyTeam, inviteAgencyStaff, removeMyAgencyStaff, setMyAgencyMemberLimit, type AgencyTeam } from "@/services/api/agency-clients";
+import { listPaymentProviders, queryPaymentOrder } from "@/services/api/payments";
 import { getWallet, type CreditLedgerEntry } from "@/services/api/wallet";
 import type { AgencyMembership } from "@/stores/use-user-store";
 import { AgencyLimitInput, AgencyMemberUsage } from "./agency-members";
@@ -14,17 +15,45 @@ import { AgencyStatementPanel } from "./agency-statement";
 import "./agency.css";
 
 const PAGE_SIZE = 20;
-type Tab = "statement" | "history" | "members";
+type Tab = "topup" | "statement" | "history" | "members";
+const TOPUP_PRESETS = [100, 300, 500, 1000, 3000];
+const TOPUP_MIN = 50;
+const TOPUP_MAX = 20000;
 
 /** 代理公司成员的钱包：负责人看余额、账单和成员上限，员工只看自己的用量。 */
-export function AgencyWalletModal({ agency, open, onClose }: { agency: AgencyMembership; open: boolean; onClose: () => void }) {
+export function AgencyWalletModal({ agency, open, paymentOrderId, onClose }: { agency: AgencyMembership; open: boolean; paymentOrderId?: string; onClose: () => void }) {
     const owner = agency.role === "owner";
+    const { message } = App.useApp();
+    const queryClient = useQueryClient();
+    // 从 Stripe 付款页回来：等这笔订单到账，再刷新余额。
+    useEffect(() => {
+        if (!open || !paymentOrderId) return;
+        let stopped = false;
+        const check = async (attempt: number) => {
+            if (stopped) return;
+            const status = await queryPaymentOrder(paymentOrderId).then((result) => result.order.status).catch(() => "");
+            if (stopped) return;
+            if (status === "credited") {
+                message.success("充值成功，余额已到账");
+                void queryClient.invalidateQueries({ queryKey: ["agency-wallet", agency.clientId] });
+            } else if (status === "closed") {
+                message.info("这笔付款没有完成");
+            } else if (attempt < 20) {
+                window.setTimeout(() => void check(attempt + 1), 3000);
+            }
+        };
+        void check(0);
+        return () => {
+            stopped = true;
+        };
+    }, [open, paymentOrderId, agency.clientId, message, queryClient]);
     const [tab, setTab] = useState<Tab>("statement");
     const [page, setPage] = useState(1);
     const wallet = useQuery({ queryKey: ["agency-wallet", agency.clientId, page], queryFn: () => getWallet(page, PAGE_SIZE), enabled: open, staleTime: 0, placeholderData: keepPreviousData });
     const account = wallet.data?.account;
     const mine = wallet.data?.agency;
     const tabs: Array<{ id: Tab; label: string; icon: typeof History }> = [
+        ...(owner ? [{ id: "topup" as const, label: "充值", icon: CreditCard }] : []),
         { id: "statement", label: "月结单", icon: FileText },
         { id: "history", label: owner ? "收支记录" : "我的记录", icon: History },
         ...(owner ? [{ id: "members" as const, label: "成员与上限", icon: UsersRound }] : []),
@@ -39,7 +68,7 @@ export function AgencyWalletModal({ agency, open, onClose }: { agency: AgencyMem
                             公司账户
                         </span>
                         <h2>{agency.name}</h2>
-                        <p>{owner ? "加余额请转账后联系我们入账。生成失败会自动退回。" : "费用从公司余额扣，生成失败会自动退回。"}</p>
+                        <p>{owner ? "可以在线充值，付多少加多少。生成失败会自动退回。" : "费用从公司余额扣，生成失败会自动退回。"}</p>
                     </div>
                     <div className="workspace-wallet-balance">
                         <span>{owner ? "可用余额" : "我这个月用了"}</span>
@@ -57,7 +86,9 @@ export function AgencyWalletModal({ agency, open, onClose }: { agency: AgencyMem
                     ))}
                 </div>
                 <div className="workspace-wallet-content thin-scrollbar is-agency">
-                    {tab === "statement" ? (
+                    {tab === "topup" ? (
+                        <TopupTab />
+                    ) : tab === "statement" ? (
                         <AgencyStatementPanel personal={!owner} />
                     ) : tab === "members" ? (
                         <MembersTab clientId={agency.clientId} />
@@ -71,6 +102,42 @@ export function AgencyWalletModal({ agency, open, onClose }: { agency: AgencyMem
                 </div>
             </div>
         </AppModal>
+    );
+}
+
+function TopupTab() {
+    const { message } = App.useApp();
+    const [amount, setAmount] = useState("300");
+    const [paying, setPaying] = useState(false);
+    const value = Number(amount);
+    const valid = /^\d+(\.\d{1,2})?$/.test(amount.trim()) && value >= TOPUP_MIN && value <= TOPUP_MAX;
+    const pay = async () => {
+        setPaying(true);
+        try {
+            const { providers } = await listPaymentProviders();
+            const provider = providers.find((item) => item.enabled && item.pluginEnabled && item.configured && item.checkoutMode === "redirect" && (item.currency || "").toUpperCase() === "MYR");
+            if (!provider) throw new Error("在线付款暂时不能用，请转账后联系我们入账");
+            const { order } = await createAgencyTopupOrder({ amountSen: Math.round(value * 100), providerId: provider.id, idempotencyKey: crypto.randomUUID() });
+            if (order.checkout.mode !== "redirect" || !order.checkout.url) throw new Error("没有拿到付款页面，请再试一次");
+            window.location.assign(order.checkout.url);
+        } catch (error) {
+            message.error(error instanceof Error ? error.message : "创建付款订单失败");
+            setPaying(false);
+        }
+    };
+    return (
+        <div className="agency-topup">
+            <div className="agency-topup-presets" role="group" aria-label="充值金额">
+                {TOPUP_PRESETS.map((preset) => (
+                    <button key={preset} type="button" aria-pressed={value === preset} onClick={() => setAmount(String(preset))}>RM{preset.toLocaleString("en-MY")}</button>
+                ))}
+            </div>
+            <div className="agency-topup-row">
+                <Input prefix="RM" inputMode="decimal" value={amount} status={amount && !valid ? "error" : undefined} aria-label="充值金额（马币）" onChange={(event) => setAmount(event.target.value)} onPressEnter={() => (valid ? void pay() : undefined)} />
+                <Button type="primary" loading={paying} disabled={!valid} onClick={() => void pay()}>去付款</Button>
+            </div>
+            <p className="agency-hint">每次 RM{TOPUP_MIN} 到 RM{TOPUP_MAX.toLocaleString("en-MY")}，通过 Stripe 用银行卡或 FPX 付款。付款成功后余额马上到账，付多少加多少。</p>
+        </div>
     );
 }
 

@@ -1,5 +1,6 @@
 import type { AgencyMembership } from "@/stores/use-user-store";
 import { apiBaseURL, http } from "./request";
+import type { PaymentOrder } from "./payments";
 import type { CreditLedgerEntry } from "./wallet";
 
 /** 代理公司（马币钱包）：1 RM = 1 亿微积分。 */
@@ -118,3 +119,8 @@ export type AgencyInvite = { id: string; clientName: string };
 export const listMyAgencyInvites = (signal?: AbortSignal) => http.get<{ invites: AgencyInvite[] }>("/agency-invites", { signal });
 export const answerAgencyInvite = (id: string, accept: boolean) => http.post<{ ok: boolean }>(`/agency-invites/${encodeURIComponent(id)}/${accept ? "accept" : "decline"}`, {});
 export const setMyAgencyMemberLimit = (userId: string, monthlyLimitMicrocredits: number) => http.put<AgencyTeam>(`/agency-client/members/${encodeURIComponent(userId)}/limit`, { monthlyLimitMicrocredits });
+
+/** 负责人给公司账户充值：付多少马币，余额加多少。 */
+export function createAgencyTopupOrder(input: { amountSen: number; providerId: string; idempotencyKey: string }) {
+    return http.post<{ order: PaymentOrder }>("/agency-client/topup-orders", input);
+}

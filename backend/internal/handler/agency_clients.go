@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/service"
@@ -146,6 +147,27 @@ func RegisterAgencyClientRoutes(r *gin.RouterGroup, svc *service.Service) {
 		}
 		return sendCSV(c, statement)
 	}))
+	r.POST("/agency-client/topup-orders", func(c *gin.Context) {
+		user, err := currentUser(c, svc)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		if !enforceRateLimit(c, "payment-order:"+user.ID, 20, time.Hour) {
+			return
+		}
+		var req service.AgencyTopupOrderRequest
+		if err := c.ShouldBindJSON(&req); err != nil {
+			fail(c, http.StatusBadRequest, err)
+			return
+		}
+		order, err := svc.CreateAgencyTopupOrder(c.Request.Context(), user, req)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, gin.H{"order": order})
+	})
 	r.GET("/agency-client/members", withUser(func(c *gin.Context, user *model.User) (any, error) {
 		return svc.MyAgencyTeam(user)
 	}))

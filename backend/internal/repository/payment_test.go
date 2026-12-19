@@ -421,3 +421,47 @@ func openPaymentTestDB(t *testing.T) *gorm.DB {
 	}
 	return db
 }
+
+func TestCompletePaymentOrderCreditsCompanyWallet(t *testing.T) {
+	db := openPaymentTestDB(t)
+	repo := New(db)
+	draft := model.PaymentOrder{
+		ID: "payment-order-wallet", UserID: "owner-1", WalletID: "company-1", IdempotencyKey: "idem-wallet", MerchantOrderNo: "merchant-order-wallet",
+		ProductName: "Company balance top-up RM100.00", ProviderID: "stripe-checkout", PluginID: "plugin",
+		ProviderConfigID: "config", ProviderConfigVersion: 1, AmountFen: 100_00, Currency: "MYR",
+		CreditsMicrocredits: 100 * model.AgencyMicrocreditsPerRinggit, Status: model.PaymentOrderPending, ExpiresAt: time.Now().Add(time.Hour),
+	}
+	order, created, err := repo.CreateWalletPaymentOrder(&draft)
+	if err != nil || !created {
+		t.Fatalf("create = %v %v", created, err)
+	}
+	again := draft
+	again.ID, again.MerchantOrderNo = "payment-order-wallet-2", "merchant-order-wallet-2"
+	if existing, created, err := repo.CreateWalletPaymentOrder(&again); err != nil || created || existing.ID != order.ID {
+		t.Fatalf("the same idempotency key must return the first order: %+v %v %v", existing, created, err)
+	}
+	evidence := PaymentEvidence{ProviderTradeNo: "pi_wallet", ProviderStatus: "paid", AmountFen: order.AmountFen, Currency: order.Currency}
+	for attempt := 0; attempt < 2; attempt++ {
+		if _, _, err := repo.CompletePaymentOrder(order.ProviderID, order.MerchantOrderNo, evidence); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var company model.CreditAccount
+	if err := db.First(&company, "user_id = ?", "company-1").Error; err != nil {
+		t.Fatal(err)
+	}
+	if company.AvailableMicrocredits != 100*model.AgencyMicrocreditsPerRinggit {
+		t.Fatalf("company balance = %d, want RM100 once", company.AvailableMicrocredits)
+	}
+	var personal int64
+	if err := db.Model(&model.CreditAccount{}).Where("user_id = ?", "owner-1").Count(&personal).Error; err != nil || personal != 0 {
+		t.Fatalf("the payer must not get personal credits: %d %v", personal, err)
+	}
+	var entry model.CreditLedgerEntry
+	if err := db.First(&entry, "payment_order_id = ?", order.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if entry.UserID != "company-1" || entry.ActorUserID != "owner-1" || entry.Type != model.CreditLedgerPaymentTopup || entry.AvailableAfterMicrocredits != company.AvailableMicrocredits {
+		t.Fatalf("ledger entry = %+v", entry)
+	}
+}

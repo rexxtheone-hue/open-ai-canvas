@@ -93,9 +93,11 @@ type PaymentProviderConfig struct {
 }
 
 type PaymentOrder struct {
-	ID                    string `json:"id" gorm:"primaryKey;size:36"`
-	TenantID              string `json:"-" gorm:"size:36;not null;default:'omnimuse';index"`
-	UserID                string `json:"userId" gorm:"size:36;index;uniqueIndex:idx_payment_user_idempotency,priority:1"`
+	ID       string `json:"id" gorm:"primaryKey;size:36"`
+	TenantID string `json:"-" gorm:"size:36;not null;default:'omnimuse';index"`
+	UserID   string `json:"userId" gorm:"size:36;index;uniqueIndex:idx_payment_user_idempotency,priority:1"`
+	// WalletID 不为空时钱入这个钱包（代理公司的公司账户），UserID 只是付款人。
+	WalletID              string `json:"-" gorm:"size:36;not null;default:''"`
 	IdempotencyKey        string `json:"idempotencyKey" gorm:"size:120;uniqueIndex:idx_payment_user_idempotency,priority:2"`
 	MerchantOrderNo       string `json:"merchantOrderNo" gorm:"size:32;uniqueIndex"`
 	ProductID             string `json:"productId" gorm:"size:36;index"`
@@ -109,13 +111,13 @@ type PaymentOrder struct {
 	AmountFen             int64  `json:"amountFen"`
 	Currency              string `json:"currency" gorm:"size:8"`
 	// 下单时固定的会员套餐快照，入账时在同一事务里开通。
-	PlanID              string             `json:"planId,omitempty" gorm:"size:36"`
-	PlanDurationDays    int                `json:"planDurationDays,omitempty"`
-	PlanMonths          int                `json:"planMonths,omitempty"`
-	CreditValidMonths   int                `json:"creditValidMonths,omitempty"`
+	PlanID            string `json:"planId,omitempty" gorm:"size:36"`
+	PlanDurationDays  int    `json:"planDurationDays,omitempty"`
+	PlanMonths        int    `json:"planMonths,omitempty"`
+	CreditValidMonths int    `json:"creditValidMonths,omitempty"`
 	// 自动续费：首单和续费订单都记录订阅号；续费订单的 RenewalOf 指向首单。
-	SubscriptionID string `json:"subscriptionId,omitempty" gorm:"size:120;index"`
-	RenewalOf      string `json:"renewalOf,omitempty" gorm:"size:36;index"`
+	SubscriptionID      string             `json:"subscriptionId,omitempty" gorm:"size:120;index"`
+	RenewalOf           string             `json:"renewalOf,omitempty" gorm:"size:36;index"`
 	CreditsMicrocredits int64              `json:"creditsMicrocredits"`
 	Status              PaymentOrderStatus `json:"status" gorm:"size:24;index;index:idx_payment_order_status_expiry,priority:1"`
 	ProviderTradeNo     *string            `json:"providerTradeNo,omitempty" gorm:"size:96;uniqueIndex:idx_payment_provider_trade,priority:2"`

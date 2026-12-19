@@ -124,3 +124,47 @@
     line-height: 1.6;
     list-style: disc;
 }
+
+.agency-topup {
+    display: flex;
+    max-width: 520px;
+    flex-direction: column;
+    gap: 14px;
+    padding: 8px 0 4px;
+}
+
+.agency-topup-presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.agency-topup-presets button {
+    height: 36px;
+    padding: 0 16px;
+    border: 1px solid color-mix(in srgb, var(--foreground) 14%, transparent);
+    border-radius: 10px;
+    background: transparent;
+    color: inherit;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+}
+
+.agency-topup-presets button:hover {
+    background: color-mix(in srgb, var(--foreground) 6%, transparent);
+}
+
+.agency-topup-presets button[aria-pressed="true"] {
+    border-color: color-mix(in srgb, var(--foreground) 60%, transparent);
+    background: color-mix(in srgb, var(--foreground) 8%, transparent);
+}
+
+.agency-topup-row {
+    display: flex;
+    gap: 10px;
+}
+
+.agency-topup-row .ant-input-affix-wrapper {
+    flex: 1;
+}

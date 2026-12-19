@@ -597,7 +597,10 @@ func (s *Service) applyPaymentResult(providerID string, result payment.Result) (
 			AmountFen: result.AmountFen, Currency: result.Currency, PaidAt: result.PaidAt, SubscriptionID: result.SubscriptionID,
 		})
 		if err == nil {
-			s.recordAffiliateCommission(completed)
+			// 公司账户充值不算推广佣金。
+			if completed.WalletID == "" {
+				s.recordAffiliateCommission(completed)
+			}
 			if previous != nil && completed.PlanMonths > 0 && completed.RenewalOf == "" {
 				s.cancelReplacedSubscription(previous, completed)
 			}

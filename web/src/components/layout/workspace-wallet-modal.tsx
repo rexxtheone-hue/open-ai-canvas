@@ -57,7 +57,7 @@ export function WorkspaceWalletHost() {
     }, [navigate, pathname, search]);
 
     if (!creditsEnabled) return null;
-    if (agency) return <AgencyWalletModal agency={agency} open={open} onClose={() => setOpen(false)} />;
+    if (agency) return <AgencyWalletModal agency={agency} open={open} paymentOrderId={pendingPaymentOrderId} onClose={() => setOpen(false)} />;
     return (
         <>
             <AgencyInvitePrompt />

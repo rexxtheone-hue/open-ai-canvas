@@ -274,7 +274,7 @@ func (r *Repository) AgencyStatement(clientID, userID string, start, end time.Ti
 // AgencyWalletTotals 汇总一段时间内钱包的加款与扣款（调整）。
 func (r *Repository) AgencyWalletTotals(clientID string, start, end time.Time) (topup int64, err error) {
 	err = r.db.Model(&model.CreditLedgerEntry{}).
-		Where("user_id = ? AND type IN ? AND created_at >= ? AND created_at < ?", clientID, []model.CreditLedgerType{model.CreditLedgerAdminGrant, model.CreditLedgerAdminAdjust}, start, end).
+		Where("user_id = ? AND type IN ? AND created_at >= ? AND created_at < ?", clientID, []model.CreditLedgerType{model.CreditLedgerAdminGrant, model.CreditLedgerAdminAdjust, model.CreditLedgerPaymentTopup}, start, end).
 		Select("COALESCE(SUM(amount_microcredits), 0)").Scan(&topup).Error
 	return topup, err
 }
