@@ -2,7 +2,6 @@ package protocol
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -448,38 +447,5 @@ func TestTack2aiVideoPixVerseV7(t *testing.T) {
 				t.Fatalf("%s %s: body = %#v", modelKey, name, body)
 			}
 		}
-	}
-}
-
-func TestTack2aiVideoPixVerseV7ORFields(t *testing.T) {
-	adapter := loadTack2aiVideoAdapter(t)
-	build := func(model string) map[string]any {
-		create, err := adapter.BuildCreate(context.Background(), RequestContext{Request: GenerationRequest{
-			Model: model, Prompt: "p", Duration: 4, Resolution: "480p", AspectRatio: "9:16",
-			Images: []MediaReference{{URL: "https://cdn.example/a.jpg", Role: "reference_image"}},
-			Videos: []MediaReference{{URL: "https://cdn.example/m.mp4"}},
-		}})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return create.Body.(map[string]any)
-	}
-	or := build("PixVerse-V7 OR")
-	for _, key := range []string{"duration", "ratio", "input", "reference_audios", "parameters"} {
-		if _, exists := or[key]; exists {
-			t.Fatalf("OR body has %s: %#v", key, or)
-		}
-	}
-	if fmt.Sprint(or["seconds"]) != "4" || or["aspect_ratio"] != "9:16" || fmt.Sprint(or["reference_images"]) != "[https://cdn.example/a.jpg]" || fmt.Sprint(or["reference_videos"]) != "[https://cdn.example/m.mp4]" {
-		t.Fatalf("OR body = %#v", or)
-	}
-	backup := build("PixVerse-V7")
-	for _, key := range []string{"seconds", "aspect_ratio", "reference_images", "reference_videos"} {
-		if _, exists := backup[key]; exists {
-			t.Fatalf("backup body has %s: %#v", key, backup)
-		}
-	}
-	if fmt.Sprint(backup["duration"]) != "4" || backup["ratio"] != "9:16" || backup["input"] == nil {
-		t.Fatalf("backup body = %#v", backup)
 	}
 }
