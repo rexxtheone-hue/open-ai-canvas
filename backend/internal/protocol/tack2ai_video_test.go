@@ -380,3 +380,40 @@ func TestTack2aiVideoH3AndSeedanceJM(t *testing.T) {
 		t.Fatal("Flash 关闭声音应拒绝")
 	}
 }
+
+func TestTack2aiVideoSeedance26FlashJM(t *testing.T) {
+	adapter := loadTack2aiVideoAdapter(t)
+	first := MediaReference{URL: "https://cdn.example/a.jpg", Role: "first_frame", Order: 1}
+	last := MediaReference{URL: "https://cdn.example/b.jpg", Role: "last_frame", Order: 2}
+	ref := MediaReference{URL: "https://cdn.example/r.jpg", Role: "reference_image"}
+	clip := MediaReference{URL: "https://cdn.example/m.mp4"}
+	const modelKey = "seedance-2.6-flash jm"
+	for name, tc := range map[string]struct {
+		images []MediaReference
+		videos []MediaReference
+		mode   string
+	}{
+		"text":       {nil, nil, "text_to_video"},
+		"first":      {[]MediaReference{first}, nil, "image_to_video"},
+		"first+last": {[]MediaReference{first, last}, nil, "first_last_frame"},
+		"refs":       {[]MediaReference{ref}, []MediaReference{clip}, "multi_ref"},
+	} {
+		create, err := adapter.BuildCreate(context.Background(), RequestContext{Request: GenerationRequest{Model: modelKey, Prompt: "p", Duration: 5, AspectRatio: "9:16", Resolution: "1080p", Images: tc.images, Videos: tc.videos}})
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		body := create.Body.(map[string]any)
+		// 这条线路没有 adaptive，也不接受任何 parameters。
+		if _, exists := body["parameters"]; exists || body["mode"] != tc.mode || body["ratio"] != "9:16" || body["resolution"] != "1080p" {
+			t.Fatalf("%s: body = %#v", name, body)
+		}
+	}
+	for name, request := range map[string]GenerationRequest{
+		"last only": {Model: modelKey, Prompt: "p", Duration: 5, Images: []MediaReference{last}},
+		"edit":      {Model: modelKey, Prompt: "p", Duration: 5, Operation: "inpaint", Videos: []MediaReference{clip}},
+	} {
+		if _, err := adapter.BuildCreate(context.Background(), RequestContext{Request: request}); err == nil {
+			t.Fatalf("应拒绝 %s", name)
+		}
+	}
+}
