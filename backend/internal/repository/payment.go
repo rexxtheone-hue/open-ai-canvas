@@ -738,11 +738,21 @@ func (r *Repository) RenewalPaymentOrder(original *model.PaymentOrder, tradeNo s
 	return &existing, err
 }
 
-// TopupPeriodPurchaseCount 返回用户在 since 之后占用某个限购商品名额的订单数，口径与下单时的限购检查一致。
+// TopupPeriodPurchaseCount 返回用户在 since 之后已付款买到某个限购商品的次数。
+// 未付款的订单不算：用户从收银台退回来时礼包还要在，再点一次接着付原来那笔。
 func (r *Repository) TopupPeriodPurchaseCount(userID string, productID string, since time.Time) (int64, error) {
 	var count int64
-	err := r.db.Model(&model.PaymentOrder{}).Where("user_id = ? AND product_id = ? AND status IN ? AND created_at >= ?", userID, productID, []model.PaymentOrderStatus{
-		model.PaymentOrderCreated, model.PaymentOrderPending, model.PaymentOrderClosing, model.PaymentOrderCreateFailed, model.PaymentOrderCredited,
-	}, since).Count(&count).Error
+	err := r.db.Model(&model.PaymentOrder{}).Where("user_id = ? AND product_id = ? AND status = ? AND created_at >= ?", userID, productID, model.PaymentOrderCredited, since).Count(&count).Error
 	return count, err
+}
+
+// UnpaidTopupOrder 返回用户对某个商品还能继续付款的那笔订单，没有时返回 nil。
+func (r *Repository) UnpaidTopupOrder(userID, productID, providerID string) (*model.PaymentOrder, error) {
+	var order model.PaymentOrder
+	err := r.db.Where("user_id = ? AND product_id = ? AND provider_id = ? AND status = ? AND checkout_mode = ? AND checkout_value <> '' AND expires_at > ?",
+		userID, productID, providerID, model.PaymentOrderPending, "redirect", time.Now().Add(time.Minute)).Order("created_at DESC").First(&order).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	return &order, err
 }

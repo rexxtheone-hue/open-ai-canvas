@@ -202,6 +202,7 @@ var tenantIsolationAllowlist = map[string]string{
 	"Repository.PaymentOrderForUser":                             reasonUserOwned,
 	"Repository.RenewalPaymentOrder":                             reasonUserOwned,
 	"Repository.TopupPeriodPurchaseCount":                        reasonUserOwned,
+	"Repository.UnpaidTopupOrder":                                reasonUserOwned,
 	// 推广
 	"Repository.AffiliateAccount":           reasonUserOwned,
 	"Repository.AffiliateBalances":          reasonUserOwned,

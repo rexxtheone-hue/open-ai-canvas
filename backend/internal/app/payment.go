@@ -167,6 +167,17 @@ func (s *Service) CreatePaymentOrder(ctx context.Context, actor *model.User, req
 	if err != nil || !product.Enabled {
 		return nil, BadAuthRequest("充值商品不存在或已停用")
 	}
+	if product.SaleStrategy == model.TopupSaleStrategyPeriodic && product.PeriodPurchaseLimit > 0 {
+		// 限购商品上一笔没付完的订单还占着名额：直接接着付那一笔，不再报「不可购买」。
+		unpaid, err := s.repo.UnpaidTopupOrder(actor.ID, product.ID, providerID)
+		if err != nil {
+			return nil, err
+		}
+		if unpaid != nil {
+			result := paymentOrderView(*unpaid)
+			return &result, nil
+		}
+	}
 	provider, ok := s.paymentRegistry.Get(providerID)
 	if !ok {
 		return nil, BadAuthRequest("未知支付渠道")
