@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Input, Popconfirm, Skeleton } from "antd";
-import { Building2, ChevronLeft, ChevronRight, CreditCard, FileText, History, UsersRound } from "lucide-react";
+import { Award, Building2, ChevronLeft, ChevronRight, CreditCard, FileText, Gift, History, UsersRound } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { AppModal } from "@/components/ui/product/app-modal";
@@ -112,6 +112,7 @@ function TopupTab({ tier }: { tier?: AgencyTier }) {
     const value = Number(amount);
     const valid = /^\d+(\.\d{1,2})?$/.test(amount.trim()) && value >= TOPUP_MIN && value <= TOPUP_MAX;
     const bonus = valid && tier?.bonusPercent ? (value * tier.bonusPercent) / 100 : 0;
+    const progress = tier ? (tier.nextSpendMicrocredits ? Math.min(1, tier.spentMicrocredits / tier.nextSpendMicrocredits) : 1) : 0;
     const money = (ringgit: number) => `RM${ringgit.toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     const pay = async () => {
         setPaying(true);
@@ -130,13 +131,27 @@ function TopupTab({ tier }: { tier?: AgencyTier }) {
     return (
         <div className="agency-topup">
             {tier ? (
-                <div className="agency-tier">
-                    <strong>{tier.name}</strong>
-                    <span>{tier.bonusPercent ? `充值多送 ${tier.bonusPercent}%` : "充值暂时没有赠送"}</span>
-                    <small>
-                        最近 90 天用了 {ringgitText(tier.spentMicrocredits, 2)}
-                        {tier.nextName && tier.nextSpendMicrocredits ? `，再用 ${ringgitText(tier.nextSpendMicrocredits - tier.spentMicrocredits, 2)} 升到 ${tier.nextName}，充值多送 ${tier.nextBonusPercent}%` : "，已经是最高等级"}
-                    </small>
+                <div className="agency-tier" data-tier={tier.name.toLowerCase()}>
+                    <span className="agency-tier-badge">
+                        <Award />
+                    </span>
+                    <div className="agency-tier-main">
+                        <small>你的等级</small>
+                        <strong>{tier.name}</strong>
+                    </div>
+                    <div className="agency-tier-bonus">
+                        <strong>{tier.bonusPercent ? `+${tier.bonusPercent}%` : "—"}</strong>
+                        <small>{tier.bonusPercent ? "每次充值多送" : "充值暂时没有赠送"}</small>
+                    </div>
+                    <div className="agency-tier-progress">
+                        <div className="agency-tier-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)}>
+                            <i style={{ width: `${progress * 100}%` }} />
+                        </div>
+                        <p>
+                            <span>最近 90 天用了 {ringgitText(tier.spentMicrocredits, 2)}</span>
+                            <span>{tier.nextName && tier.nextSpendMicrocredits ? `再用 ${ringgitText(tier.nextSpendMicrocredits - tier.spentMicrocredits, 2)} 升到 ${tier.nextName}（+${tier.nextBonusPercent}%）` : "已经是最高等级"}</span>
+                        </p>
+                    </div>
                 </div>
             ) : null}
             <div className="agency-topup-presets" role="group" aria-label="充值金额">
@@ -148,7 +163,18 @@ function TopupTab({ tier }: { tier?: AgencyTier }) {
                 <Input prefix="RM" inputMode="decimal" value={amount} status={amount && !valid ? "error" : undefined} aria-label="充值金额（马币）" onChange={(event) => setAmount(event.target.value)} onPressEnter={() => (valid ? void pay() : undefined)} />
                 <Button type="primary" loading={paying} disabled={!valid} onClick={() => void pay()}>去付款</Button>
             </div>
-            {valid ? <p className="agency-topup-total">到账 <strong>{money(value + bonus)}</strong>{bonus ? `（付 ${money(value)}，送 ${money(bonus)}）` : ""}</p> : null}
+            {valid ? (
+                <p className="agency-topup-total">
+                    <span>到账</span>
+                    <strong>{money(value + bonus)}</strong>
+                    {bonus ? (
+                        <em>
+                            <Gift />
+                            多送 {money(bonus)}
+                        </em>
+                    ) : null}
+                </p>
+            ) : null}
             <p className="agency-hint">每次 RM{TOPUP_MIN} 到 RM{TOPUP_MAX.toLocaleString("en-MY")}，通过 Stripe 用银行卡或 FPX 付款。付款成功后余额马上到账。</p>
         </div>
     );
