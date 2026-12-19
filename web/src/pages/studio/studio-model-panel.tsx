@@ -116,7 +116,7 @@ export function StudioModelPanel({
                         >
                             <span className="studio-model-icon"><ModelIcon config={config} model={target} /></span>
                             <span className="studio-model-row-main">
-                                <b>{studioModelTitle(config, target) || group.label}{studioModelChannelName(config, target) ? <em className="studio-model-channel"> · {studioModelChannelName(config, target)}</em> : null}</b>
+                                <b>{studioModelTitle(config, target) || group.label}{studioModelChannelName(config, target) ? <em className="studio-model-channel"> · {studioModelChannelName(config, target)}</em> : null}{(studioModelCost(config, target)?.tags || []).map((tag, index) => <span key={`${tag.text}-${index}`} className="studio-model-tag" data-color={tag.color}>{tag.text}</span>)}</b>
                                 {references.length ? (
                                     <small className="studio-model-references" aria-label={references.map((item) => `${item.label}最多 ${item.count}`).join("，")}>
                                         {references.map(({ key, label, count, Icon }) => (

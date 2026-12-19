@@ -801,6 +801,12 @@ button.studio-block-link { border: 0; background: none; cursor: pointer; font: i
 .studio-model-row:disabled { opacity: 0.45; cursor: not-allowed; }
 .studio-model-row-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .studio-model-row-main b { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.studio-model-tag { --tag-ink: #c8b6ed; display: inline-block; margin-left: 8px; padding: 0 6px; border-radius: 6px; font-size: 10.5px; font-weight: 700; line-height: 16px; vertical-align: 1px; color: var(--tag-ink); background: color-mix(in srgb, var(--tag-ink) 16%, transparent); }
+.studio-model-tag[data-color="blue"] { --tag-ink: #a3c3f5; }
+.studio-model-tag[data-color="green"] { --tag-ink: #94d6b9; }
+.studio-model-tag[data-color="gold"] { --tag-ink: #e6cb83; }
+.studio-model-tag[data-color="orange"] { --tag-ink: #edb08b; }
+.studio-model-tag[data-color="pink"] { --tag-ink: #e8acce; }
 .studio-model-row-main small { font-size: 11.5px; color: var(--studio-muted); }
 .studio-model-row-main small.is-warn { color: #f5a524; }
 .studio-model-row-main small.studio-model-references { display: flex; flex-wrap: nowrap; gap: 12px; margin-top: 2px; font-variant-numeric: tabular-nums; }
