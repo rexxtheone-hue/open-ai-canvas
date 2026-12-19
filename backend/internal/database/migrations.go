@@ -335,10 +335,15 @@ var schemaMigrations = []migration{
 		return tx.AutoMigrate(&model.AgencyClientInvite{})
 	}},
 	{version: 95, name: "payment_order_wallet", checksum: "sha256:payment-order-wallet-v95-20261219", apply: func(tx *gorm.DB) error {
-		if tx.Migrator().HasColumn(&model.PaymentOrder{}, "WalletID") {
-			return nil
+		for _, column := range []string{"WalletID", "BonusMicrocredits"} {
+			if tx.Migrator().HasColumn(&model.PaymentOrder{}, column) {
+				continue
+			}
+			if err := tx.Migrator().AddColumn(&model.PaymentOrder{}, column); err != nil {
+				return err
+			}
 		}
-		return tx.Migrator().AddColumn(&model.PaymentOrder{}, "WalletID")
+		return nil
 	}},
 }
 

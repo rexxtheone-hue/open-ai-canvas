@@ -21,6 +21,7 @@ type AgencyClientSummary struct {
 	ReservedMicrocredits   int64                        `json:"reservedMicrocredits"`
 	MonthSpentMicrocredits int64                        `json:"monthSpentMicrocredits"`
 	PricedSpecs            int                          `json:"pricedSpecs"`
+	Tier                   *AgencyTier                  `json:"tier"`
 	Members                []repository.AgencyMemberRow `json:"members"`
 }
 
@@ -50,8 +51,12 @@ func (s *Service) agencyClientSummary(client model.AgencyClient) (*AgencyClientS
 	if err != nil {
 		return nil, err
 	}
+	tier, err := s.agencyTier(client.ID, time.Now())
+	if err != nil {
+		return nil, err
+	}
 	client.ActiveTaskLimit = client.TaskLimit()
-	summary := &AgencyClientSummary{AgencyClient: client, AvailableMicrocredits: account.AvailableMicrocredits, ReservedMicrocredits: account.ReservedMicrocredits, Members: members}
+	summary := &AgencyClientSummary{Tier: tier, AgencyClient: client, AvailableMicrocredits: account.AvailableMicrocredits, ReservedMicrocredits: account.ReservedMicrocredits, Members: members}
 	for _, spent := range spending {
 		summary.MonthSpentMicrocredits += spent
 	}

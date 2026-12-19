@@ -8,7 +8,7 @@ import { ringgitText } from "@/lib/agency-money";
 import { cn } from "@/lib/utils";
 import { cancelAgencyInvite, createAgencyTopupOrder, getMyAgencyTeam, inviteAgencyStaff, removeMyAgencyStaff, setMyAgencyMemberLimit, type AgencyTeam } from "@/services/api/agency-clients";
 import { listPaymentProviders, queryPaymentOrder } from "@/services/api/payments";
-import { getWallet, type CreditLedgerEntry } from "@/services/api/wallet";
+import { getWallet, type AgencyTier, type CreditLedgerEntry } from "@/services/api/wallet";
 import type { AgencyMembership } from "@/stores/use-user-store";
 import { AgencyLimitInput, AgencyMemberUsage } from "./agency-members";
 import { AgencyStatementPanel } from "./agency-statement";
@@ -68,7 +68,7 @@ export function AgencyWalletModal({ agency, open, paymentOrderId, onClose }: { a
                             公司账户
                         </span>
                         <h2>{agency.name}</h2>
-                        <p>{owner ? "可以在线充值，付多少加多少。生成失败会自动退回。" : "费用从公司余额扣，生成失败会自动退回。"}</p>
+                        <p>{owner ? "可以在线充值，用得越多送得越多。生成失败会自动退回。" : "费用从公司余额扣，生成失败会自动退回。"}</p>
                     </div>
                     <div className="workspace-wallet-balance">
                         <span>{owner ? "可用余额" : "我这个月用了"}</span>
@@ -87,7 +87,7 @@ export function AgencyWalletModal({ agency, open, paymentOrderId, onClose }: { a
                 </div>
                 <div className="workspace-wallet-content thin-scrollbar is-agency">
                     {tab === "topup" ? (
-                        <TopupTab />
+                        <TopupTab tier={mine?.tier} />
                     ) : tab === "statement" ? (
                         <AgencyStatementPanel personal={!owner} />
                     ) : tab === "members" ? (
@@ -105,12 +105,14 @@ export function AgencyWalletModal({ agency, open, paymentOrderId, onClose }: { a
     );
 }
 
-function TopupTab() {
+function TopupTab({ tier }: { tier?: AgencyTier }) {
     const { message } = App.useApp();
     const [amount, setAmount] = useState("300");
     const [paying, setPaying] = useState(false);
     const value = Number(amount);
     const valid = /^\d+(\.\d{1,2})?$/.test(amount.trim()) && value >= TOPUP_MIN && value <= TOPUP_MAX;
+    const bonus = valid && tier?.bonusPercent ? (value * tier.bonusPercent) / 100 : 0;
+    const money = (ringgit: number) => `RM${ringgit.toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     const pay = async () => {
         setPaying(true);
         try {
@@ -127,6 +129,16 @@ function TopupTab() {
     };
     return (
         <div className="agency-topup">
+            {tier ? (
+                <div className="agency-tier">
+                    <strong>{tier.name}</strong>
+                    <span>{tier.bonusPercent ? `充值多送 ${tier.bonusPercent}%` : "充值暂时没有赠送"}</span>
+                    <small>
+                        最近 90 天用了 {ringgitText(tier.spentMicrocredits, 2)}
+                        {tier.nextName && tier.nextSpendMicrocredits ? `，再用 ${ringgitText(tier.nextSpendMicrocredits - tier.spentMicrocredits, 2)} 升到 ${tier.nextName}，充值多送 ${tier.nextBonusPercent}%` : "，已经是最高等级"}
+                    </small>
+                </div>
+            ) : null}
             <div className="agency-topup-presets" role="group" aria-label="充值金额">
                 {TOPUP_PRESETS.map((preset) => (
                     <button key={preset} type="button" aria-pressed={value === preset} onClick={() => setAmount(String(preset))}>RM{preset.toLocaleString("en-MY")}</button>
@@ -136,7 +148,8 @@ function TopupTab() {
                 <Input prefix="RM" inputMode="decimal" value={amount} status={amount && !valid ? "error" : undefined} aria-label="充值金额（马币）" onChange={(event) => setAmount(event.target.value)} onPressEnter={() => (valid ? void pay() : undefined)} />
                 <Button type="primary" loading={paying} disabled={!valid} onClick={() => void pay()}>去付款</Button>
             </div>
-            <p className="agency-hint">每次 RM{TOPUP_MIN} 到 RM{TOPUP_MAX.toLocaleString("en-MY")}，通过 Stripe 用银行卡或 FPX 付款。付款成功后余额马上到账，付多少加多少。</p>
+            {valid ? <p className="agency-topup-total">到账 <strong>{money(value + bonus)}</strong>{bonus ? `（付 ${money(value)}，送 ${money(bonus)}）` : ""}</p> : null}
+            <p className="agency-hint">每次 RM{TOPUP_MIN} 到 RM{TOPUP_MAX.toLocaleString("en-MY")}，通过 Stripe 用银行卡或 FPX 付款。付款成功后余额马上到账。</p>
         </div>
     );
 }

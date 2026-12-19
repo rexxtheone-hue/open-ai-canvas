@@ -90,6 +90,7 @@ export default function AgencyClientsPage() {
         { title: "状态", width: 90, render: (_, client) => <AdminStatusBadge label={client.status === "active" ? "正常" : "已停用"} tone={client.status === "active" ? "success" : "error"} /> },
         { title: "余额", width: 140, align: "right", render: (_, client) => <span className="tabular-nums">{ringgitText(client.availableMicrocredits, 2)}</span> },
         { title: "这个月用了", width: 140, align: "right", render: (_, client) => <span className="tabular-nums">{ringgitText(client.monthSpentMicrocredits, 2)}</span> },
+        { title: "等级", width: 150, render: (_, client) => (client.tier ? <span className="tabular-nums">{client.tier.name}{client.tier.bonusPercent ? ` · 充值送 ${client.tier.bonusPercent}%` : ""}</span> : "—") },
         { title: "已填价钱", width: 110, align: "right", render: (_, client) => (client.pricedSpecs ? `${client.pricedSpecs} 个规格` : <span className="admin-agency-negative">还没填</span>) },
         { title: "成员", width: 220, render: (_, client) => (client.members.length ? <span className="line-clamp-1">{client.members.map((member) => member.displayName || member.username).join("、")}</span> : <span className="text-foreground/40">还没有</span>) },
         { title: "", width: 90, render: (_, client) => <Button size="small" onClick={() => openClient(client.id)}>管理</Button> },

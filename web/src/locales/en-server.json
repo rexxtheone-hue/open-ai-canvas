@@ -1527,6 +1527,7 @@
   "充值积分": "Credit top-up",
   "充值积分必须为 0.000001 至 10 亿积分": "Top-up credits must be between 0.000001 and 1 billion credits",
   "充值缺少幂等标识，请刷新页面重试": "Missing idempotency key. Please refresh the page and try again",
+  "充值赠送": "Top-up bonus",
   "充值金额必须为 1 分至 100 万元": "The top-up amount must be between 0.01 CNY and 1,000,000 CNY",
   "先按 first_frame、last_frame、reference_image 等 role 分流，再按 order 为工作流生成 ref_image_N；不再用数组 0/1 猜测角色。": "Images are first split by role (first_frame, last_frame, reference_image, etc.), then ref_image_N is generated for the workflow by order; array positions 0/1 are no longer used to guess roles.",
   "先用返回的 sceneId 读取一个场景，再使用 shotId 进行布局或预演。创建场景时把 canvasSnapshotHash 原样传回。": "First read a scene using the returned sceneId, then use shotId for layout or previs. When creating a scene, pass canvasSnapshotHash back unchanged.",

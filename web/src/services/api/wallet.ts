@@ -39,8 +39,11 @@ export type WalletSummary = {
         checkedInToday: boolean;
     };
     /** 代理公司成员才有：余额是公司的，员工看不到。 */
-    agency?: { clientId: string; name: string; role: "owner" | "staff"; active: boolean; balanceHidden: boolean; monthSpentMicrocredits: number; monthlyLimitMicrocredits: number; activeTasks: number; activeTaskLimit: number };
+    agency?: { clientId: string; name: string; role: "owner" | "staff"; active: boolean; balanceHidden: boolean; monthSpentMicrocredits: number; monthlyLimitMicrocredits: number; activeTasks: number; activeTaskLimit: number; tier?: AgencyTier };
 };
+
+/** 代理公司等级：最近 90 天用得越多，充值送得越多。 */
+export type AgencyTier = { name: string; bonusPercent: number; spentMicrocredits: number; nextName?: string; nextBonusPercent?: number; nextSpendMicrocredits?: number };
 
 export type CreditPolicy = {
     signupBonusMicrocredits: number;

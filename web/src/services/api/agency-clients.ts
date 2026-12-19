@@ -1,7 +1,7 @@
 import type { AgencyMembership } from "@/stores/use-user-store";
 import { apiBaseURL, http } from "./request";
 import type { PaymentOrder } from "./payments";
-import type { CreditLedgerEntry } from "./wallet";
+import type { AgencyTier, CreditLedgerEntry } from "./wallet";
 
 /** 代理公司（马币钱包）：1 RM = 1 亿微积分。 */
 export type AgencyRole = "owner" | "staff";
@@ -27,6 +27,7 @@ export type AgencyClient = {
     reservedMicrocredits: number;
     monthSpentMicrocredits: number;
     pricedSpecs: number;
+    tier: AgencyTier | null;
     members: AgencyMember[];
 };
 

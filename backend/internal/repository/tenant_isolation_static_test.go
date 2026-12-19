@@ -204,6 +204,7 @@ var tenantIsolationAllowlist = map[string]string{
 	"Repository.TopupPeriodPurchaseCount":                        reasonUserOwned,
 	"Repository.UnpaidTopupOrder":                                reasonUserOwned,
 	"Repository.CreateWalletPaymentOrder":                        reasonHookStamped,
+	"Repository.AgencySettledSpending":                           "按公司钱包 ID 统计，钱包只属于一家公司",
 	// 推广
 	"Repository.AffiliateAccount":           reasonUserOwned,
 	"Repository.AffiliateBalances":          reasonUserOwned,

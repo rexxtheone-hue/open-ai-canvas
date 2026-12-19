@@ -78,13 +78,18 @@ func (s *Service) CreateAgencyTopupOrder(ctx context.Context, actor *model.User,
 		return nil, NewAppError(http.StatusConflict, "未支付订单过多，请先完成或关闭已有订单")
 	}
 	now := time.Now()
+	tier, err := s.agencyTier(client.ID, now)
+	if err != nil {
+		return nil, err
+	}
 	name := "Company balance top-up " + formatRinggit(request.AmountSen*(model.AgencyMicrocreditsPerRinggit/100))
 	order := &model.PaymentOrder{
 		ID: newID(), TenantID: userTenantID(actor), UserID: actor.ID, WalletID: client.ID, IdempotencyKey: idempotencyKey, MerchantOrderNo: newID(),
 		ProductName: name, ProviderID: provider.Descriptor().ID,
 		PluginID: provider.Descriptor().PluginID, PluginVersion: provider.Descriptor().PluginVersion, ProviderConfigID: config.ID, ProviderConfigVersion: config.Version,
 		AmountFen: request.AmountSen, Currency: "MYR", CreditsMicrocredits: request.AmountSen * (model.AgencyMicrocreditsPerRinggit / 100),
-		Status: model.PaymentOrderCreated, CheckoutMode: provider.Descriptor().CheckoutMode,
+		BonusMicrocredits: request.AmountSen * (model.AgencyMicrocreditsPerRinggit / 100) / 100 * tier.BonusPercent,
+		Status:            model.PaymentOrderCreated, CheckoutMode: provider.Descriptor().CheckoutMode,
 		ExpiresAt: now.Add(time.Duration(config.CloseAfterMinutes) * time.Minute),
 	}
 	order, created, err := s.repo.CreateWalletPaymentOrder(order)
@@ -101,7 +106,7 @@ func (s *Service) CreateAgencyTopupOrder(ctx context.Context, actor *model.User,
 	baseURL := strings.TrimRight(values["publicBaseUrl"], "/")
 	checkout, err := provider.CreateOrder(ctx, values, payment.CreateRequest{
 		MerchantOrderNo: order.MerchantOrderNo, Description: s.tenantBrandFor(s.tenantByID(actor.TenantID)).Name + " " + name,
-		Detail: client.Name + ". The full amount is added to the company balance.", AmountFen: order.AmountFen,
+		Detail: agencyTopupDetail(client.Name, order.BonusMicrocredits, tier), AmountFen: order.AmountFen,
 		Currency: order.Currency, ExpiresAt: order.ExpiresAt, CustomerEmail: paymentCustomerEmail(actor),
 		NotifyURL: baseURL + "/api/payments/notify/" + url.PathEscape(order.ProviderID) + "/" + url.PathEscape(config.ID),
 		ReturnURL: baseURL + "/api/payments/return/" + url.PathEscape(order.ProviderID) + "?orderId=" + url.QueryEscape(order.ID),
@@ -119,4 +124,11 @@ func (s *Service) CreateAgencyTopupOrder(ctx context.Context, actor *model.User,
 	}
 	result := paymentOrderView(*order)
 	return &result, nil
+}
+
+func agencyTopupDetail(company string, bonus int64, tier *AgencyTier) string {
+	if bonus <= 0 {
+		return company + ". The full amount is added to the company balance."
+	}
+	return fmt.Sprintf("%s. The full amount plus a %d%% %s bonus (%s) is added to the company balance.", company, tier.BonusPercent, tier.Name, formatRinggit(bonus))
 }

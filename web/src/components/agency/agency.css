@@ -168,3 +168,42 @@
 .agency-topup-row .ant-input-affix-wrapper {
     flex: 1;
 }
+
+.agency-tier {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: baseline;
+    gap: 4px 10px;
+    padding: 12px 14px;
+    border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--foreground) 4%, transparent);
+}
+
+.agency-tier strong {
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.agency-tier span {
+    font-size: 13px;
+}
+
+.agency-tier small {
+    grid-column: 1 / -1;
+    color: color-mix(in srgb, var(--foreground) 60%, transparent);
+    font-size: 12px;
+    line-height: 1.6;
+    font-variant-numeric: tabular-nums;
+}
+
+.agency-topup-total {
+    margin: 0;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+}
+
+.agency-topup-total strong {
+    font-size: 16px;
+    font-weight: 600;
+}

@@ -96,6 +96,8 @@ type PaymentOrder struct {
 	ID       string `json:"id" gorm:"primaryKey;size:36"`
 	TenantID string `json:"-" gorm:"size:36;not null;default:'omnimuse';index"`
 	UserID   string `json:"userId" gorm:"size:36;index;uniqueIndex:idx_payment_user_idempotency,priority:1"`
+	// BonusMicrocredits 是下单时按公司等级定好的充值赠送，入账时一起加进钱包。
+	BonusMicrocredits int64 `json:"bonusMicrocredits,omitempty" gorm:"not null;default:0"`
 	// WalletID 不为空时钱入这个钱包（代理公司的公司账户），UserID 只是付款人。
 	WalletID              string `json:"-" gorm:"size:36;not null;default:''"`
 	IdempotencyKey        string `json:"idempotencyKey" gorm:"size:120;uniqueIndex:idx_payment_user_idempotency,priority:2"`

@@ -429,7 +429,8 @@ func TestCompletePaymentOrderCreditsCompanyWallet(t *testing.T) {
 		ID: "payment-order-wallet", UserID: "owner-1", WalletID: "company-1", IdempotencyKey: "idem-wallet", MerchantOrderNo: "merchant-order-wallet",
 		ProductName: "Company balance top-up RM100.00", ProviderID: "stripe-checkout", PluginID: "plugin",
 		ProviderConfigID: "config", ProviderConfigVersion: 1, AmountFen: 100_00, Currency: "MYR",
-		CreditsMicrocredits: 100 * model.AgencyMicrocreditsPerRinggit, Status: model.PaymentOrderPending, ExpiresAt: time.Now().Add(time.Hour),
+		CreditsMicrocredits: 100 * model.AgencyMicrocreditsPerRinggit, BonusMicrocredits: 5 * model.AgencyMicrocreditsPerRinggit,
+		Status: model.PaymentOrderPending, ExpiresAt: time.Now().Add(time.Hour),
 	}
 	order, created, err := repo.CreateWalletPaymentOrder(&draft)
 	if err != nil || !created {
@@ -450,18 +451,24 @@ func TestCompletePaymentOrderCreditsCompanyWallet(t *testing.T) {
 	if err := db.First(&company, "user_id = ?", "company-1").Error; err != nil {
 		t.Fatal(err)
 	}
-	if company.AvailableMicrocredits != 100*model.AgencyMicrocreditsPerRinggit {
-		t.Fatalf("company balance = %d, want RM100 once", company.AvailableMicrocredits)
+	if company.AvailableMicrocredits != 105*model.AgencyMicrocreditsPerRinggit {
+		t.Fatalf("company balance = %d, want RM100 plus the RM5 bonus once", company.AvailableMicrocredits)
 	}
 	var personal int64
 	if err := db.Model(&model.CreditAccount{}).Where("user_id = ?", "owner-1").Count(&personal).Error; err != nil || personal != 0 {
 		t.Fatalf("the payer must not get personal credits: %d %v", personal, err)
 	}
-	var entry model.CreditLedgerEntry
-	if err := db.First(&entry, "payment_order_id = ?", order.ID).Error; err != nil {
+	var entry, bonus model.CreditLedgerEntry
+	if err := db.First(&entry, "payment_order_id = ? AND type = ?", order.ID, model.CreditLedgerPaymentTopup).Error; err != nil {
 		t.Fatal(err)
 	}
-	if entry.UserID != "company-1" || entry.ActorUserID != "owner-1" || entry.Type != model.CreditLedgerPaymentTopup || entry.AvailableAfterMicrocredits != company.AvailableMicrocredits {
+	if entry.UserID != "company-1" || entry.ActorUserID != "owner-1" || entry.AvailableAfterMicrocredits != 100*model.AgencyMicrocreditsPerRinggit {
 		t.Fatalf("ledger entry = %+v", entry)
+	}
+	if err := db.First(&bonus, "payment_order_id = ? AND type = ?", order.ID, model.CreditLedgerAdminGrant).Error; err != nil {
+		t.Fatal(err)
+	}
+	if bonus.UserID != "company-1" || bonus.AmountMicrocredits != 5*model.AgencyMicrocreditsPerRinggit || bonus.AvailableAfterMicrocredits != company.AvailableMicrocredits {
+		t.Fatalf("bonus entry = %+v", bonus)
 	}
 }

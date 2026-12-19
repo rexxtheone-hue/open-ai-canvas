@@ -391,6 +391,27 @@ func (r *Repository) CompletePaymentOrder(providerID, merchantOrderNo string, ev
 		}).Error; err != nil {
 			return err
 		}
+		if order.WalletID != "" && order.BonusMicrocredits > 0 {
+			bonusKey := "payment-bonus:" + providerID + ":" + merchantOrderNo
+			bonus := model.CreditLedgerEntry{
+				ID: newRepositoryID(), UserID: walletID, Type: model.CreditLedgerAdminGrant,
+				AmountMicrocredits: order.BonusMicrocredits, AvailableDeltaMicrocredits: order.BonusMicrocredits,
+				AvailableAfterMicrocredits: account.AvailableMicrocredits + order.BonusMicrocredits, ReservedAfterMicrocredits: account.ReservedMicrocredits,
+				PaymentOrderID: order.ID, ReferenceKey: &bonusKey, Note: "充值赠送",
+			}
+			if err := tx.Create(&bonus).Error; err != nil {
+				return err
+			}
+			bonusUpdate := tx.Model(&model.CreditAccount{}).
+				Where("user_id = ? AND available_microcredits <= ?", walletID, maxPaymentCreditBalance-order.BonusMicrocredits).
+				Updates(map[string]any{"available_microcredits": gorm.Expr("available_microcredits + ?", order.BonusMicrocredits), "version": gorm.Expr("version + 1"), "updated_at": now})
+			if bonusUpdate.Error != nil {
+				return bonusUpdate.Error
+			}
+			if bonusUpdate.RowsAffected != 1 {
+				return ErrPaymentCreditOverflow
+			}
+		}
 		if order.PlanID != "" && order.PlanMonths > 0 {
 			subscriptionID, subscriptionOrderID := strings.TrimSpace(evidence.SubscriptionID), order.ID
 			if order.RenewalOf != "" {

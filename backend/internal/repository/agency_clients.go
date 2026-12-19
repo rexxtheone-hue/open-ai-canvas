@@ -184,6 +184,14 @@ func (r *Repository) AgencySpending(clientID, userID string, since time.Time) (m
 	return result, nil
 }
 
+// AgencySettledSpending 是公司从 since 起实际用掉的钱：只算已结算的订单，退回的和还在生成的不算。
+func (r *Repository) AgencySettledSpending(clientID string, since time.Time) (int64, error) {
+	var spent int64
+	err := r.db.Model(&model.BillingOrder{}).Where("wallet_id = ? AND created_at >= ? AND status = ?", clientID, since, model.BillingStatusSettled).
+		Select("COALESCE(SUM(actual_amount_microcredits), 0)").Scan(&spent).Error
+	return spent, err
+}
+
 func (r *Repository) AgencyClientPrices(clientID string) ([]model.AgencyClientPrice, error) {
 	var items []model.AgencyClientPrice
 	return items, r.db.Where("client_id = ?", clientID).Find(&items).Error

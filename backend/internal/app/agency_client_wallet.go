@@ -27,6 +27,8 @@ type AgencyWalletView struct {
 	// ActiveTasks 和 ActiveTaskLimit 都是全公司合计。
 	ActiveTasks     int64 `json:"activeTasks"`
 	ActiveTaskLimit int   `json:"activeTaskLimit"`
+	// Tier 只给负责人：现在的等级和充值赠送。
+	Tier *AgencyTier `json:"tier,omitempty"`
 }
 
 // AgencySession 放在登录会话里，页面据此把金额换成 RM、收起积分入口。
@@ -60,7 +62,14 @@ func (s *Service) agencyWalletView(user *model.User) (*AgencyWalletView, error) 
 	if err != nil {
 		return nil, err
 	}
+	var tier *AgencyTier
+	if member.Role == model.AgencyMemberOwner {
+		if tier, err = s.agencyTier(client.ID, time.Now()); err != nil {
+			return nil, err
+		}
+	}
 	return &AgencyWalletView{
+		Tier:     tier,
 		ClientID: client.ID, Name: client.Name, Role: member.Role, Active: client.Status == model.AgencyClientActive,
 		BalanceHidden: member.Role != model.AgencyMemberOwner, MonthSpentMicrocredits: spending[user.ID], MonthlyLimitMicrocredits: member.MonthlyLimitMicrocredits,
 		ActiveTasks: activeTasks, ActiveTaskLimit: client.TaskLimit(),

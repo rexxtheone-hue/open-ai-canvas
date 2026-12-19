@@ -225,6 +225,7 @@ export default function AgencyClientDetailPage() {
                     <AdminStatTile label="可用余额" value={ringgitText(client.availableMicrocredits, 2)} detail={client.availableMicrocredits > 0 ? "全公司共用" : "没有余额，不能生成"} />
                     <AdminStatTile label="生成中" value={ringgitText(client.reservedMicrocredits, 2)} detail="失败会自动退回" />
                     <AdminStatTile label="这个月用了" value={ringgitText(client.monthSpentMicrocredits, 2)} detail={`${client.members.length} 个成员`} />
+                    <AdminStatTile label="等级" value={client.tier?.name || "—"} detail={client.tier ? `近 90 天用了 ${ringgitText(client.tier.spentMicrocredits, 2)}，充值送 ${client.tier.bonusPercent}%` : ""} />
                     <AdminStatTile label="已填价钱" value={`${client.pricedSpecs} 个规格`} detail="没填的规格顾客看不到" />
                 </AgencyStatGrid>
                 <Tabs
