@@ -381,13 +381,18 @@ func TestTack2aiVideoH3AndSeedanceJM(t *testing.T) {
 	}
 }
 
-func TestTack2aiVideoSeedance26FlashJM(t *testing.T) {
+func TestTack2aiVideoSeedance26JM(t *testing.T) {
 	adapter := loadTack2aiVideoAdapter(t)
 	first := MediaReference{URL: "https://cdn.example/a.jpg", Role: "first_frame", Order: 1}
 	last := MediaReference{URL: "https://cdn.example/b.jpg", Role: "last_frame", Order: 2}
 	ref := MediaReference{URL: "https://cdn.example/r.jpg", Role: "reference_image"}
 	clip := MediaReference{URL: "https://cdn.example/m.mp4"}
-	const modelKey = "seedance-2.6-flash jm"
+	for _, modelKey := range []string{"seedance-2.6 jm", "seedance-2.6-flash jm"} {
+		testTack2aiSeedance26(t, adapter, modelKey, first, last, ref, clip)
+	}
+}
+
+func testTack2aiSeedance26(t *testing.T, adapter Adapter, modelKey string, first, last, ref, clip MediaReference) {
 	for name, tc := range map[string]struct {
 		images []MediaReference
 		videos []MediaReference
@@ -400,12 +405,12 @@ func TestTack2aiVideoSeedance26FlashJM(t *testing.T) {
 	} {
 		create, err := adapter.BuildCreate(context.Background(), RequestContext{Request: GenerationRequest{Model: modelKey, Prompt: "p", Duration: 5, AspectRatio: "9:16", Resolution: "1080p", Images: tc.images, Videos: tc.videos}})
 		if err != nil {
-			t.Fatalf("%s: %v", name, err)
+			t.Fatalf("%s %s: %v", modelKey, name, err)
 		}
 		body := create.Body.(map[string]any)
 		// 这条线路没有 adaptive，也不接受任何 parameters。
 		if _, exists := body["parameters"]; exists || body["mode"] != tc.mode || body["ratio"] != "9:16" || body["resolution"] != "1080p" {
-			t.Fatalf("%s: body = %#v", name, body)
+			t.Fatalf("%s %s: body = %#v", modelKey, name, body)
 		}
 	}
 	for name, request := range map[string]GenerationRequest{
@@ -413,7 +418,7 @@ func TestTack2aiVideoSeedance26FlashJM(t *testing.T) {
 		"edit":      {Model: modelKey, Prompt: "p", Duration: 5, Operation: "inpaint", Videos: []MediaReference{clip}},
 	} {
 		if _, err := adapter.BuildCreate(context.Background(), RequestContext{Request: request}); err == nil {
-			t.Fatalf("应拒绝 %s", name)
+			t.Fatalf("%s 应拒绝 %s", modelKey, name)
 		}
 	}
 }
