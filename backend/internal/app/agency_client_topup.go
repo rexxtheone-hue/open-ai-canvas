@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	agencyTopupMinSen int64 = 50_00
+	agencyTopupMinSen int64 = 100_00
 	agencyTopupMaxSen int64 = 20_000_00
 )
 

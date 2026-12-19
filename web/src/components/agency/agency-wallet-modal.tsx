@@ -17,7 +17,7 @@ import "./agency.css";
 const PAGE_SIZE = 20;
 type Tab = "topup" | "statement" | "history" | "members";
 const TOPUP_PRESETS = [100, 300, 500, 1000, 3000];
-const TOPUP_MIN = 50;
+const TOPUP_MIN = 100;
 const TOPUP_MAX = 20000;
 
 /** 代理公司成员的钱包：负责人看余额、账单和成员上限，员工只看自己的用量。 */
