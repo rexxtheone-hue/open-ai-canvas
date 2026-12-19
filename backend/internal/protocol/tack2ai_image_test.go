@@ -305,3 +305,36 @@ func TestTack2aiImageGPTImage26(t *testing.T) {
 		}
 	}
 }
+
+func TestTack2aiImageBanana21Async(t *testing.T) {
+	adapter := officialPackageAdapter(t, "tack2ai-video.yingce-plugin", "tack2ai-image")
+	build := func(ratio, resolution string, refs int) (RequestSpec, error) {
+		images := make([]MediaReference, refs)
+		for i := range images {
+			images[i] = MediaReference{URL: "https://cdn.example/r.png", Order: i + 1}
+		}
+		return adapter.BuildCreate(context.Background(), RequestContext{Request: GenerationRequest{
+			Capability: CapabilityImage, Model: "banana-2.1 async", Prompt: "p", AspectRatio: ratio, Resolution: resolution, Images: images,
+		}})
+	}
+	create, err := build("4:5", "4k", 0)
+	if err != nil || create.Path != "/v1/images/generations" {
+		t.Fatalf("create = %#v err = %v", create, err)
+	}
+	body := manifestTestBody(t, create)
+	if body["model"] != "banana-2.1 async" {
+		t.Fatalf("body = %#v", body)
+	}
+	if body["response_format"] != "url" {
+		t.Fatalf("异步型号要网址结果：%#v", body)
+	}
+	if create, err = build("1:1", "1k", 14); err != nil || create.Path != "/v1/images/edits" {
+		t.Fatalf("edits = %#v err = %v", create, err)
+	}
+	if _, err := build("1:1", "8k", 0); err == nil {
+		t.Fatal("banana-2.1 async 不支持 8K")
+	}
+	if _, err := build("1:1", "1k", 15); err == nil {
+		t.Fatal("banana-2.1 async 参考图最多 14 张")
+	}
+}
