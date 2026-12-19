@@ -422,3 +422,30 @@ func testTack2aiSeedance26(t *testing.T, adapter Adapter, modelKey string, first
 		}
 	}
 }
+
+func TestTack2aiVideoPixVerseV7(t *testing.T) {
+	adapter := loadTack2aiVideoAdapter(t)
+	ref := MediaReference{URL: "https://cdn.example/r.jpg", Role: "reference_image"}
+	clip := MediaReference{URL: "https://cdn.example/m.mp4"}
+	for _, modelKey := range []string{"PixVerse-V7 OR", "PixVerse-V7"} {
+		for name, tc := range map[string]struct {
+			request    GenerationRequest
+			mode       string
+			resolution string
+		}{
+			"text 2k":  {GenerationRequest{Model: modelKey, Prompt: "p", Duration: 60, Resolution: "1440p"}, "text_to_video", "2k"},
+			"image":    {GenerationRequest{Model: modelKey, Prompt: "p", Duration: 4, Resolution: "480p", Images: []MediaReference{{URL: "https://cdn.example/a.jpg", Role: "first_frame"}}}, "image_to_video", "480p"},
+			"refs":     {GenerationRequest{Model: modelKey, Prompt: "p", Duration: 5, Resolution: "1080p", Images: []MediaReference{ref}, Videos: []MediaReference{clip}}, "multi_ref", "1080p"},
+			"two refs": {GenerationRequest{Model: modelKey, Prompt: "p", Duration: 5, Images: []MediaReference{ref, ref}}, "multi_ref", "720p"},
+		} {
+			create, err := adapter.BuildCreate(context.Background(), RequestContext{Request: tc.request})
+			if err != nil {
+				t.Fatalf("%s %s: %v", modelKey, name, err)
+			}
+			body := create.Body.(map[string]any)
+			if _, exists := body["parameters"]; exists || body["model"] != modelKey || body["mode"] != tc.mode || body["resolution"] != tc.resolution {
+				t.Fatalf("%s %s: body = %#v", modelKey, name, body)
+			}
+		}
+	}
+}
