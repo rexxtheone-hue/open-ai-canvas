@@ -123,9 +123,9 @@ export function groupModelsByDisplayName(config: AiConfig, models: string[]): Di
     return placeAcrossChannels(Array.from(groups.values()));
 }
 
-/** 后台只能在渠道内排序；这里把分属不同渠道的同系列模型排到一起：HappyWan 在第一个 Wan 3.0 前面，Seedance 2.6 在第一个 Seedance 2.5 前面。 */
+/** 后台只能在渠道内排序；这里把分属不同渠道的同系列模型排到一起：HappyWan 在第一个 Wan 3.0 前面，Seedance 2.6 在第一个 Seedance 2.5 前面，Kling 4.5 在第一个 Kling 4.0 前面。 */
 function placeAcrossChannels(groups: DisplayModelGroup[]) {
-    return placeBefore(placeBefore(groups, "HappyWan", "Wan 3.0"), "Seedance 2.6", "Seedance 2.5", true);
+    return placeBefore(placeBefore(placeBefore(groups, "HappyWan", "Wan 3.0"), "Seedance 2.6", "Seedance 2.5", true), "Kling 4.5", "Kling 4.0");
 }
 
 function placeBefore(groups: DisplayModelGroup[], prefix: string, before: string, byLabel = false) {
