@@ -53,6 +53,8 @@
 .studio-root.is-collapsed .studio-side-top { flex-direction: column; padding: 12px 8px 8px; }
 .studio-side-brand { display: inline-flex; align-items: center; gap: 10px; color: var(--studio-fg); text-decoration: none; min-width: 0; }
 .studio-side-brand strong { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; }
+.studio-side-brand-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
+.studio-side-brand-text small { color: var(--studio-muted); font-size: 10px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; }
 .studio-side-logo { display: block; width: 30px; height: 30px; object-fit: contain; flex: 0 0 auto; }
 .studio-side-collapse, .studio-icon-button { display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 8px; background: transparent; color: var(--studio-soft); cursor: pointer; }
 .studio-side-collapse:hover, .studio-icon-button:hover { background: var(--studio-hover); color: var(--studio-fg); }

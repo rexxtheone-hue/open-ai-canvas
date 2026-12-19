@@ -129,9 +129,12 @@ export function StudioShell({ title, subtitle, children }: { title?: string; sub
                     <Link to="/studio" className="studio-side-brand" aria-label="AI Studio 首页">
                         <BrandLogo className="studio-side-logo" alt="" fallback={<span className="studio-side-logo" />} />
                         {collapsed ? null : (
-                            <strong>
-                                <StudioBrandName />
-                            </strong>
+                            <span className="studio-side-brand-text">
+                                <strong>
+                                    <StudioBrandName />
+                                </strong>
+                                {agency ? <small>Agencies</small> : null}
+                            </span>
                         )}
                     </Link>
                     <button type="button" className="studio-side-collapse" aria-label={collapsed ? "展开侧栏" : "收起侧栏"} onClick={toggleCollapsed}>
