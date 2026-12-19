@@ -325,8 +325,10 @@ func TestTack2aiImageBanana21Async(t *testing.T) {
 	if body["model"] != "banana-2.1 async" {
 		t.Fatalf("body = %#v", body)
 	}
-	if body["response_format"] != "url" {
-		t.Fatalf("异步型号要网址结果：%#v", body)
+	for _, absent := range []string{"response_format", "thinking_level"} {
+		if _, ok := body[absent]; ok {
+			t.Fatalf("异步型号不发 %s：%#v", absent, body)
+		}
 	}
 	if create, err = build("1:1", "1k", 14); err != nil || create.Path != "/v1/images/edits" {
 		t.Fatalf("edits = %#v err = %v", create, err)
