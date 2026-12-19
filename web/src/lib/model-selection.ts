@@ -120,15 +120,21 @@ export function groupModelsByDisplayName(config: AiConfig, models: string[]): Di
         if (current) current.models.push(model);
         else groups.set(key, { key, label, models: [model] });
     });
-    return placeHappyWanBeforeWan(Array.from(groups.values()));
+    return placeAcrossChannels(Array.from(groups.values()));
 }
 
-/** 后台只能在渠道内排序；HappyWan 和 Wan 3.0 分属不同渠道，这里把 HappyWan 系列提到第一个 Wan 3.0 前面。 */
-function placeHappyWanBeforeWan(groups: DisplayModelGroup[]) {
-    const isHappyWan = (group: DisplayModelGroup) => group.label.startsWith("HappyWan");
-    const rest = groups.filter((group) => !isHappyWan(group));
-    const target = rest.findIndex((group) => group.label.startsWith("Wan 3.0"));
-    return target < 0 ? groups : [...rest.slice(0, target), ...groups.filter(isHappyWan), ...rest.slice(target)];
+/** 后台只能在渠道内排序；这里把分属不同渠道的同系列模型排到一起：HappyWan 在第一个 Wan 3.0 前面，Seedance 2.6 在第一个 Seedance 2.5 前面。 */
+function placeAcrossChannels(groups: DisplayModelGroup[]) {
+    return placeBefore(placeBefore(groups, "HappyWan", "Wan 3.0"), "Seedance 2.6", "Seedance 2.5", true);
+}
+
+function placeBefore(groups: DisplayModelGroup[], prefix: string, before: string, byLabel = false) {
+    const moved = groups.filter((group) => group.label.startsWith(prefix));
+    const rest = groups.filter((group) => !group.label.startsWith(prefix));
+    const target = rest.findIndex((group) => group.label.startsWith(before));
+    if (target < 0 || !moved.length) return groups;
+    if (byLabel) moved.sort((left, right) => left.label.localeCompare(right.label));
+    return [...rest.slice(0, target), ...moved, ...rest.slice(target)];
 }
 
 export function configuredModelDisplayName(config: AiConfig, value: string) {
