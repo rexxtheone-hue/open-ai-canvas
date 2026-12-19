@@ -125,7 +125,13 @@ export function groupModelsByDisplayName(config: AiConfig, models: string[]): Di
 
 /** 后台只能在渠道内排序；这里把分属不同渠道的同系列模型排到一起：HappyWan 在第一个 Wan 3.0 前面，Seedance 2.6 在第一个 Seedance 2.5 前面，Kling 4.5 在第一个 Kling 4.0 前面。 */
 function placeAcrossChannels(groups: DisplayModelGroup[]) {
-    return placeBefore(placeBefore(placeBefore(groups, "HappyWan", "Wan 3.0"), "Seedance 2.6", "Seedance 2.5", true), "Kling 4.5", "Kling 4.0");
+    const placed = placeBefore(placeBefore(groups, "HappyWan", "Wan 3.0"), "Seedance 2.6", "Seedance 2.5", true);
+    // Kling 各版本的显示名都是「Kling」，只能按模型名认出 4.5。
+    const isKling45 = (group: DisplayModelGroup) => group.models.some((model) => modelOptionName(model).startsWith("kling-4.5"));
+    const moved = placed.filter(isKling45);
+    const rest = placed.filter((group) => !isKling45(group));
+    const target = rest.findIndex((group) => group.label.startsWith("Kling"));
+    return target < 0 || !moved.length ? placed : [...rest.slice(0, target), ...moved, ...rest.slice(target)];
 }
 
 function placeBefore(groups: DisplayModelGroup[], prefix: string, before: string, byLabel = false) {
