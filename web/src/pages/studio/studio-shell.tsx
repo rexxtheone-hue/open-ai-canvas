@@ -78,6 +78,11 @@ export function StudioShell({ title, subtitle, children }: { title?: string; sub
     const agency = useUserStore((state) => state.agency);
     const { availableMicrocredits } = useWalletBalance(user?.id, creditsEnabled);
     const balance = balanceNumber(availableMicrocredits);
+    const hydrated = useUserStore((state) => state.hydrated);
+    // 公司邀请邮件的链接带 invite=1：没登录就直接弹出注册窗口，登录后邀请窗口会自己出现。
+    useEffect(() => {
+        if (hydrated && !user && new URLSearchParams(search).has("invite")) openAuth({ mode: "register" });
+    }, [hydrated, user, search, openAuth]);
     const [collapsed, setCollapsed] = useState(() => readJSON(COLLAPSE_KEY, false));
     // 弹窗、下拉、提示消息挂在 body 上，不在 .studio-root 里；进入 Studio 时整页切到 OpenArt 的系统字体。
     useEffect(() => {

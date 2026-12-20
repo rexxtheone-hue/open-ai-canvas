@@ -77,7 +77,7 @@ func (s *Service) InviteAgencyStaff(user *model.User, email string) (*AgencyTeam
 // sendAgencyInviteEmail 寄不出去不影响邀请本身：对方登录后照样能看到邀请。
 func (s *Service) sendAgencyInviteEmail(clientName, email string) {
 	tenant := s.tenantByID(model.PlatformTenantID)
-	err := s.auth.SendNoticeEmail(context.Background(), tenant.ID, email, agencyInviteEmail(clientName, s.studioLink(tenant)))
+	err := s.auth.SendNoticeEmail(context.Background(), tenant.ID, email, agencyInviteEmail(clientName, s.tenantLink(tenant, "/studio?invite=1")))
 	if err != nil && !errors.Is(err, auth.ErrEmailNotConfigured) {
 		log.Printf("agency invite email failed: error=%v", err)
 	}
