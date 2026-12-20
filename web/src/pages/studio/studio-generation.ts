@@ -19,7 +19,7 @@ export type StudioToolState = {
     attachments: CreationAttachment[];
     count: number;
     image: { ratio: string; quality: string; imageResolution: string; imageParameters: string };
-    video: { ratio: string; seconds: string; videoQuality: string; generateAudio: boolean; mode?: VideoMode; adaptive?: boolean; autoUpscale?: boolean };
+    video: { ratio: string; seconds: string; videoQuality: string; generateAudio: boolean; mode?: VideoMode; adaptive?: boolean };
     audio: { voice: string; format: string; speed: string };
     /** 选中的品牌套件。配音不使用品牌（朗读文案必须原样）。 */
     brand?: StudioBrandContext;
@@ -503,7 +503,6 @@ export function studioSubmission(config: AiConfig, state: StudioToolState, model
         metadata.studioPrompt = state.prompt.trim();
     }
     const videoCount = state.specialty && !state.specialty.allowCount ? 1 : Math.max(1, Math.min(studioMaxCount(config, "video", model), Math.floor(state.count) || 1));
-    if (state.kind === "video" && state.video.autoUpscale && !state.specialty) metadata.autoUpscale = true;
     if (state.kind === "video" && state.specialty?.operation) {
         // 专项操作按槽位顺序发送全部素材，不走视频模式的素材挑选。
         metadata.videoEditOperation = studioSpecialtyOperation(config, { ...state, model }) || state.specialty.operation;

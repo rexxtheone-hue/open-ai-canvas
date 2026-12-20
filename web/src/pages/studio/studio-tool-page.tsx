@@ -35,7 +35,6 @@ import { studioAttachmentFromMedia, uploadStudioFile, useStudioTool } from "./us
 import { StudioPanelFooter, StudioPanelTabs, StudioToolSwitcher } from "./studio-workspace";
 import { StudioToolThumb } from "./studio-tool-thumb";
 import { StudioModelCard, StudioModelPanel } from "./studio-model-panel";
-import { studioUpscaleModel } from "./studio-auto-upscale";
 import { studioVideoSeconds, studioFrameRatioNotice, studioImagesPerRequest, studioImageDefaultRatio, studioImageRatioSupported, studioModelSupportsSpecialty } from "./studio-generation";
 import { useStudioToolCovers } from "./use-studio-tool-meta";
 import { buildSpecialtyState, defaultSpecialtyOptions, orderedSlotAttachments, ratioOfChoice, restoreSpecialtyOptions, slotAccepts, slotItems, studioSpecialtySpec, type StudioSlot, type StudioSlotValues } from "./studio-specialty";
@@ -387,10 +386,6 @@ export default function StudioToolPage({ toolId }: { toolId: string }) {
 
     const isCreateVideo = tool.id === "create-video";
     const videoTask: VideoTask = state.video.mode === "inpaint" ? "edit" : state.video.mode === "extend" ? "extend" : "reference";
-    const draftOn = state.video.videoQuality.replace(/p$/i, "") === "480";
-    const draftSupported = Boolean(videoProfile?.resolutions.some((value) => value.replace(/p$/i, "") === "480"));
-    const draftBackRef = useRef("720");
-    const upscaleAvailable = isCreateVideo && Boolean(studioUpscaleModel(config));
     const variantCount = specialty?.variants?.length || 0;
     const showCount = !variantCount && (kind === "image" || (kind === "video" && (!specialtySpec || Boolean(specialtySpec.count))));
 
@@ -727,31 +722,12 @@ export default function StudioToolPage({ toolId }: { toolId: string }) {
                             </div>
                         ) : null}
 
-                        {isCreateVideo ? (
+                        {isCreateVideo && videoTask === "edit" ? (
                             <div className="studio-block">
                                 <div className="studio-block-title">生成选项</div>
                                 <div className="studio-chip-list studio-gen-options" role="group" aria-label="生成选项">
-                                    {videoTask === "edit" ? (
-                                        <button type="button" aria-pressed={Boolean(state.video.adaptive)} title="输出时长跟原视频一致" onClick={() => studio.updateVideo({ adaptive: !state.video.adaptive })}>自适应时长</button>
-                                    ) : null}
-                                    <button
-                                        type="button"
-                                        aria-pressed={draftOn}
-                                        disabled={!draftSupported}
-                                        title={draftSupported ? "先用 480p 快速出草稿，满意再出高清" : "当前模型不支持 480p"}
-                                        onClick={() => {
-                                            if (draftOn) studio.updateVideo({ videoQuality: draftBackRef.current });
-                                            else {
-                                                draftBackRef.current = state.video.videoQuality;
-                                                studio.updateVideo({ videoQuality: "480" });
-                                            }
-                                        }}
-                                    >草稿 480p</button>
-                                    {upscaleAvailable ? (
-                                        <button type="button" aria-pressed={Boolean(state.video.autoUpscale)} title="生成完成后自动交给视频高清再出一版（另外收费）" onClick={() => studio.updateVideo({ autoUpscale: !state.video.autoUpscale })}>自动高清</button>
-                                    ) : null}
+                                    <button type="button" aria-pressed={Boolean(state.video.adaptive)} title="输出时长跟原视频一致" onClick={() => studio.updateVideo({ adaptive: !state.video.adaptive })}>自适应时长</button>
                                 </div>
-                                {state.video.autoUpscale && upscaleAvailable ? <p className="studio-hint">完成后会自动提交视频高清，另按高清价格收费；需要保持 Studio 页面打开。</p> : null}
                             </div>
                         ) : null}
 

@@ -36,7 +36,6 @@ import {
 } from "./studio-generation";
 import { notifyStudioWorksChanged } from "./use-studio-works";
 import { StudioTrimCancelled, trimStudioVideoIfNeeded } from "./studio-video-trim";
-import { rememberAutoUpscale } from "./studio-auto-upscale";
 
 type StoredToolSettings = Pick<StudioToolState, "model" | "count" | "image" | "video" | "audio">;
 
@@ -322,7 +321,6 @@ export function useStudioTool(kind: StudioKind, tool: string, options: { special
                         clientOperationId: crypto.randomUUID(),
                     });
                     settled.push({ status: "fulfilled", value: task });
-                    if (submission.metadata.autoUpscale && task?.id) rememberAutoUpscale(task.id);
                     notifyStudioWorksChanged();
                 } catch (reason) {
                     settled.push({ status: "rejected", reason });
