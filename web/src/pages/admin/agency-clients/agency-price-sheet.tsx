@@ -1,10 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Alert, Checkbox, InputNumber, Skeleton } from "antd";
+import { Alert, App, Checkbox, InputNumber, Select, Skeleton } from "antd";
 import { useMemo, useRef, useState } from "react";
 
 import { agencySpecLabel, fromRinggit, toRinggit } from "@/lib/agency-money";
 import { cn } from "@/lib/utils";
-import { getAgencyClientPrices, saveAgencyClientPrices, saveAgencyPriceReference, type AgencyPriceModel, type AgencyPriceOption, type AgencyPriceRow } from "@/services/api/agency-clients";
+import { getAgencyClientPrices, listAgencyClients, saveAgencyClientPrices, saveAgencyPriceReference, type AgencyPriceModel, type AgencyPriceOption, type AgencyPriceRow } from "@/services/api/agency-clients";
 import { agencyClientsQueryKey } from "./agency-clients-page";
 import "./agency-price-sheet.css";
 
@@ -84,6 +84,8 @@ export function AgencyPriceSheet({ clientId }: { clientId: string }) {
     const key = ["admin", "agency-client-prices", clientId];
     const query = useQuery({ queryKey: key, queryFn: async ({ signal }) => (await getAgencyClientPrices(clientId, signal)).models, staleTime: Infinity, gcTime: 0, refetchOnWindowFocus: false });
     const models = query.data;
+    const { modal } = App.useApp();
+    const others = (useQuery({ queryKey: agencyClientsQueryKey, queryFn: async ({ signal }) => (await listAgencyClients(signal)).clients }).data || []).filter((client) => client.id !== clientId && client.pricedSpecs > 0);
     const [status, setStatus] = useState("可以填，会自动保存");
     const [failed, setFailed] = useState(false);
     const pending = useRef(0);
@@ -171,6 +173,26 @@ export function AgencyPriceSheet({ clientId }: { clientId: string }) {
         }
         saveRows(changed);
     };
+    // 整张照抄另一家：售价、参考视频价和渠道开关都换成那家的，那家没填的这里也清空。
+    const copyFrom = (sourceId: string, name: string) =>
+        modal.confirm({
+            title: `套用「${name}」的价目表？`,
+            content: "这家公司现在填的价钱和渠道开关会全部换成那家的，之后两家可以分开改。",
+            okText: "套用",
+            cancelText: "取消",
+            onOk: async () => {
+                const source = new Map((await getAgencyClientPrices(sourceId)).models.flatMap((model) => model.rows).map((row) => [rowId(row), row]));
+                const same = (a: string[] | null, b: string[] | null) => (a === null || b === null ? a === b : a.length === b.length && a.every((id) => b.includes(id)));
+                const changed = rows.flatMap((row) => {
+                    const from = source.get(rowId(row));
+                    const next = { ...row, unitPriceMicrocredits: from?.unitPriceMicrocredits ?? null, referenceSecondMicrocredits: from?.referenceSecondMicrocredits ?? null, channels: from?.channels ?? null };
+                    return next.unitPriceMicrocredits === row.unitPriceMicrocredits && next.referenceSecondMicrocredits === row.referenceSecondMicrocredits && same(next.channels, row.channels) ? [] : [next];
+                });
+                parked.current = null;
+                for (let start = 0; start < changed.length; start += 400) saveRows(changed.slice(start, start + 400));
+                if (!changed.length) setStatus("两家的价目表本来就一样");
+            },
+        });
     const saveOfficial = (row: AgencyPriceRow, value: number | null) => {
         saveReference(row.channelModelId, row.selectorKey, { official: value, cost: row.options.find((option) => option.channelModelId === row.channelModelId)?.costMicrocredits ?? null }, "请再改一次官方价");
     };
@@ -227,6 +249,7 @@ export function AgencyPriceSheet({ clientId }: { clientId: string }) {
                     }
                     return <Checkbox key={supplier} checked={open === total} indeterminate={open > 0 && open < total} onChange={(event) => toggleSupplier(supplier, event.target.checked)}>{supplier}</Checkbox>;
                 })}
+                {others.length ? <Select className="agency-price-copy" size="small" value={null} placeholder="套用另一家的价目表" options={others.map((client) => ({ value: client.id, label: `${client.name}（${client.pricedSpecs} 个规格）` }))} onChange={(id: string | null) => { const picked = others.find((client) => client.id === id); if (picked) copyFrom(picked.id, picked.name); }} /> : null}
             </div>
             <div className="agency-price-bar">
                 <span>{`已填 ${filled.length} / ${routed.length}`}{losing ? `，${losing} 个有渠道会亏` : ""}{closed ? `，${closed} 个规格没有渠道，不能卖` : ""}</span>

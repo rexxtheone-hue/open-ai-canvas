@@ -154,3 +154,8 @@
     font-size: 13px;
     cursor: pointer;
 }
+
+.agency-price-copy {
+    width: 240px;
+    margin-left: auto;
+}
