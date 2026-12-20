@@ -249,7 +249,7 @@ function MembersTab({ clientId }: { clientId: string }) {
         if (!email.trim() || inviting) return;
         setInviting(true);
         try {
-            await save(inviteAgencyStaff(email.trim()), "已邀请，请通知对方登录网站点「加入公司」", "没有邀请成功");
+            await save(inviteAgencyStaff(email.trim()), "已邀请，我们会发邮件通知对方，对方登录后点「加入公司」", "没有邀请成功");
             setEmail("");
         } catch {
             // 失败原因已经提示，保留填好的邮箱。

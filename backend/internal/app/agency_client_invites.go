@@ -3,10 +3,14 @@
 package app
 
 import (
+	"context"
+	"errors"
+	"log"
 	"slices"
 	"strings"
 	"time"
 
+	"yingce/backend/internal/auth"
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/repository"
 )
@@ -38,7 +42,7 @@ func (s *Service) MyAgencyTeam(user *model.User) (*AgencyTeam, error) {
 	return s.agencyTeam(client.ID)
 }
 
-// InviteAgencyStaff 只记下邮箱，不说对方有没有注册或属于哪家公司，免得被用来查别人的账号。
+// InviteAgencyStaff 记下邮箱并寄一封通知邮件；不管对方有没有注册都寄同一封，也不说对方属于哪家公司，免得被用来查别人的账号。
 func (s *Service) InviteAgencyStaff(user *model.User, email string) (*AgencyTeam, error) {
 	client, err := s.requireAgencyOwner(user)
 	if err != nil {
@@ -64,7 +68,38 @@ func (s *Service) InviteAgencyStaff(user *model.User, email string) (*AgencyTeam
 	if err := s.repo.AddAgencyInvite(&model.AgencyClientInvite{ID: newID(), ClientID: client.ID, Email: email, InvitedBy: user.ID, CreatedAt: time.Now()}); err != nil {
 		return nil, err
 	}
+	if !slices.ContainsFunc(team.Invites, func(item model.AgencyClientInvite) bool { return item.Email == email }) {
+		go s.sendAgencyInviteEmail(client.Name, email)
+	}
 	return s.agencyTeam(client.ID)
+}
+
+// sendAgencyInviteEmail 寄不出去不影响邀请本身：对方登录后照样能看到邀请。
+func (s *Service) sendAgencyInviteEmail(clientName, email string) {
+	tenant := s.tenantByID(model.PlatformTenantID)
+	err := s.auth.SendNoticeEmail(context.Background(), tenant.ID, email, agencyInviteEmail(clientName, s.studioLink(tenant)))
+	if err != nil && !errors.Is(err, auth.ErrEmailNotConfigured) {
+		log.Printf("agency invite email failed: error=%v", err)
+	}
+}
+
+func agencyInviteEmail(clientName, link string) auth.EmailContent {
+	content := auth.EmailContent{
+		Subject:   clientName + " invited you to join their team",
+		Preheader: "Sign in with this email address to accept the invitation.",
+		Heading:   "You're invited to join " + clientName,
+		Intro: []string{
+			clientName + " has invited you to join their company account. Once you join, what you create is paid for from the company balance.",
+		},
+		Body: []string{
+			"To accept, sign in with this email address. If you don't have an account yet, sign up with this email address and verify it first. The invitation appears as soon as you're signed in.",
+		},
+		Notice: "If you weren't expecting this invitation, you can ignore this email. Nothing happens unless you accept.",
+	}
+	if link != "" {
+		content.ButtonText, content.ButtonURL = "Open the invitation", link
+	}
+	return content
 }
 
 func (s *Service) CancelAgencyInvite(user *model.User, inviteID string) (*AgencyTeam, error) {
