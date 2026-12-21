@@ -37,7 +37,7 @@ import {
 import { notifyStudioWorksChanged } from "./use-studio-works";
 import { StudioTrimCancelled, trimStudioVideoIfNeeded } from "./studio-video-trim";
 
-type StoredToolSettings = Pick<StudioToolState, "model" | "count" | "image" | "video" | "audio">;
+type StoredToolSettings = Pick<StudioToolState, "model" | "count" | "image" | "video" | "audio"> & { audioChoiceKept?: boolean };
 
 function storageKey(tool: string) {
     return `studio.tool.${getActiveUserScope()}.${tool}.v1`;
@@ -54,7 +54,7 @@ function readStoredSettings(tool: string): Partial<StoredToolSettings> {
 
 function writeStoredSettings(tool: string, state: StudioToolState) {
     try {
-        const stored: StoredToolSettings = { model: state.model, count: state.count, image: state.image, video: state.video, audio: state.audio };
+        const stored: StoredToolSettings = { model: state.model, count: state.count, image: state.image, video: state.video, audio: state.audio, audioChoiceKept: true };
         window.localStorage.setItem(storageKey(tool), JSON.stringify(stored));
     } catch {
         // 浏览器存储不可用时只在本次会话生效。
@@ -63,6 +63,8 @@ function writeStoredSettings(tool: string, state: StudioToolState) {
 
 function initialState(kind: StudioKind, tool: string): StudioToolState {
     const stored = readStoredSettings(tool);
+    // 旧版换模型时会把声音误存成关，没有 audioChoiceKept 标记的记录不采用它的声音设置。
+    if (stored.video && !stored.audioChoiceKept) stored.video = { ...stored.video, generateAudio: true };
     return {
         kind,
         tool,
@@ -170,7 +172,8 @@ export function useStudioTool(kind: StudioKind, tool: string, options: { special
                 // 编辑、延长在模型不支持时改走参考生视频，不因换模型被清掉。
                 const keepMode = current.video.mode === "inpaint" || current.video.mode === "extend";
                 const mode = current.video.mode && !keepMode && videoModeShouldReset(videoProfile, current.video.mode, counts) ? undefined : current.video.mode;
-                const generateAudio = videoProfile.generateAudio.supported ? current.video.generateAudio : false;
+                // 模型没有声音开关时也保留用户的选择，提交时再按模型能力处理；在这里改成 false 会被记住，换回有声模型仍是关。
+                const generateAudio = current.video.generateAudio;
                 const next = { ratio: normalized.ratio, seconds: normalized.seconds, videoQuality: normalized.resolution.replace(/p$/i, ""), generateAudio, mode };
                 const count = Math.max(1, Math.min(studioMaxCount(config, "video", resolvedModel), current.count));
                 if (JSON.stringify(next) === JSON.stringify(current.video) && count === current.count) return current;
@@ -282,11 +285,11 @@ export function useStudioTool(kind: StudioKind, tool: string, options: { special
             const next: StudioToolState = { ...current, prompt: work.prompt };
             if (typeof settings.model === "string" && settings.model) next.model = settings.model;
             if (current.kind === "image") next.image = { ...current.image, ...(typeof settings.size === "string" ? { ratio: settings.size } : {}), ...(typeof settings.quality === "string" ? { quality: settings.quality } : {}), ...(typeof settings.imageResolution === "string" ? { imageResolution: settings.imageResolution } : {}) };
-            if (current.kind === "video") next.video = { ...current.video, ...(typeof settings.size === "string" ? { ratio: settings.size } : {}), ...(settings.videoSeconds !== undefined ? { seconds: String(settings.videoSeconds) } : {}), ...(settings.vquality !== undefined ? { videoQuality: String(settings.vquality).replace(/p$/i, "") } : {}), ...(settings.videoGenerateAudio !== undefined ? { generateAudio: String(settings.videoGenerateAudio) === "true" } : {}), mode: typeof settings.videoMode === "string" ? (settings.videoMode as VideoMode) : undefined };
+            if (current.kind === "video") next.video = { ...current.video, ...(typeof settings.size === "string" ? { ratio: settings.size } : {}), ...(settings.videoSeconds !== undefined ? { seconds: String(settings.videoSeconds) } : {}), ...(settings.vquality !== undefined ? { videoQuality: String(settings.vquality).replace(/p$/i, "") } : {}), ...(settings.videoGenerateAudio !== undefined && modelCapabilityConfigFor(config, next.model).video?.generateAudio.supported ? { generateAudio: String(settings.videoGenerateAudio) === "true" } : {}), mode: typeof settings.videoMode === "string" ? (settings.videoMode as VideoMode) : undefined };
             if (current.kind === "audio") next.audio = { ...current.audio, ...(typeof settings.audioVoice === "string" ? { voice: settings.audioVoice } : {}), ...(typeof settings.audioFormat === "string" ? { format: settings.audioFormat } : {}), ...(settings.audioSpeed !== undefined ? { speed: String(settings.audioSpeed) } : {}) };
             return next;
         });
-    }, []);
+    }, [config]);
 
     /** T9：任务建好就解锁，可以继续提交；同一次点击不会重复提交。 */
     /** promptOverride：自动润色后的提示词，直接用它提交（同时写回输入框由页面负责）。 */
