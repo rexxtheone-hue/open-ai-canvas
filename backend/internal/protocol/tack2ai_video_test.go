@@ -318,7 +318,7 @@ func TestTack2aiVideoH3AndSeedanceJM(t *testing.T) {
 		}
 		return create.Body.(map[string]any), nil
 	}
-	jm := []string{"seedance-2.5 jm", "seedance-2.0 jm", "seedance-2.0-fast jm", "seedance-2.0-mini jm"}
+	jm := []string{"seedance-2.5 jm", "seedance-2.5-flash jm", "seedance-2.0 jm", "seedance-2.0-fast jm", "seedance-2.0-mini jm"}
 	for _, modelKey := range append([]string{"minimax h3"}, jm...) {
 		for name, tc := range map[string]struct {
 			images []MediaReference
