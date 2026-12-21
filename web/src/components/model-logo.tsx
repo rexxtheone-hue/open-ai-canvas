@@ -14,7 +14,11 @@ const iconModules = "Bun" in globalThis ? {} : import.meta.glob("../../node_modu
 const colorIconModules = "Bun" in globalThis ? {} : import.meta.glob("../../node_modules/@lobehub/icons/es/*/components/Color.js", { import: "default" });
 // 平台自有品牌不在 lobehub 图标库里，用 public/brand 下的图片补上，排在列表最前。
 const OmniMuseIcon: LobeIconComponent = ({ size = 18, className }) => <img src="/brand/omnimuse-mark.png" width={size} height={size} className={cn("object-contain", className)} alt="" />;
-const ownIcons: Array<{ id: string; title: string; component: LobeIconComponent }> = [{ id: "omnimuse", title: "OmniMuse", component: OmniMuseIcon }];
+const MagiIcon: LobeIconComponent = ({ size = 18, className }) => <img src="/brand/magi.svg" width={size} height={size} className={cn("object-contain", className)} alt="" />;
+const ownIcons: Array<{ id: string; title: string; component: LobeIconComponent }> = [
+    { id: "omnimuse", title: "OmniMuse", component: OmniMuseIcon },
+    { id: "magi", title: "Magi (Sand AI)", component: MagiIcon },
+];
 
 const iconLoaders = Object.fromEntries([
     ...[...Object.entries(iconModules), ...Object.entries(colorIconModules)]
