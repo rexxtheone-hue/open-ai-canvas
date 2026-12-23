@@ -24,7 +24,7 @@ func (s *Service) AccountFileStorageUsage(userID string) (*AccountFileStorageUsa
 	}
 	return &AccountFileStorageUsage{
 		UsedBytes:  usedBytes,
-		TotalBytes: gigabytes(policy.Resource.StoredFileGB),
+		TotalBytes: s.storedFileLimitBytes(userID, policy),
 	}, nil
 }
 
@@ -174,4 +174,17 @@ func (s *Service) saveTaskCompletionWithinStorageQuota(task *model.Task, resultJ
 	}
 	*task = completed
 	return nil
+}
+
+const adminStoredFileGB = 200
+
+// 管理员账号的文件容量固定为 200GB（设置值更大时跟设置），普通用户按设置值。
+func (s *Service) storedFileLimitBytes(userID string, policy RuntimePolicySetting) int64 {
+	limit := policy.Resource.StoredFileGB
+	if limit > 0 && limit < adminStoredFileGB {
+		if user, err := s.repo.User(userID); err == nil && user != nil && user.Role == model.UserRoleAdmin {
+			limit = adminStoredFileGB
+		}
+	}
+	return gigabytes(limit)
 }
