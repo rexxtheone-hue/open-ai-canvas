@@ -21,9 +21,9 @@
 | `images`（其他角色） | `content[]` 中 `role: "reference_image"` | 建议最多 9 张 |
 | `videos` | `content[]` 中 `{"type":"video_url",...,"role":"reference_video"}` | 按 Seedance 2.5：最多 10 段，每段 2–30 秒（编辑类 4–30 秒），合计不超过 30 秒 |
 | `audios` | `content[]` 中 `{"type":"audio_url",...,"role":"reference_audio"}` | 建议最多 3 个 |
-| `duration` | `duration` | 整数 4–30 秒；未指定时不发送，上游默认 5。编辑类操作不发送（时长跟随原视频） |
+| `duration` | `duration` | 整数 4–30 秒；未指定时不发送，上游默认 5。编辑类操作固定发送 `-1`（时长跟随原视频，上游要求） |
 | `aspectRatio` | `ratio` | 21:9、16:9、4:3、1:1、3:4、9:16；未指定、auto 或自适应时不发送（上游默认 adaptive）。编辑类操作不发送（比例跟随原视频） |
-| `operation` | — | 局部重绘 `inpaint`、换元素 `replace_element`、换风格 `style_transfer`、运镜重拍 `camera_motion` 与普通生成同一请求体，只是不发送 `ratio`、`duration`；对口型、动作迁移按参考视频生成。视频续写 `extend` 不支持 |
+| `operation` | — | 局部重绘 `inpaint`、换元素 `replace_element`、换风格 `style_transfer`、运镜重拍 `camera_motion` 与普通生成同一请求体，只是不发送 `ratio`，`duration` 固定发 `-1`；对口型、动作迁移按参考视频生成。视频续写 `extend` 不支持 |
 | `resolution` | `resolution` | 转大写发送；纯数字补 P（720 → 720P），2160P → 4K，1440P → 2K。超出型号档位时上游返回 400 |
 
 ## Provider 扩展键
@@ -46,7 +46,7 @@
   "apiVersion": "yingce.plugin/v2",
   "id": "tencent-wand-video",
   "name": "WAND 视频",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "author": "Rexx",
   "description": "TokenHub WAND-Vega-Video 视频协议插件（POST /v1/wand/vega-videos/tasks，异步轮询），支持文生视频、首尾帧和全能参考。",
   "permissions": [
@@ -391,7 +391,7 @@
                       ]
                     ]
                   },
-                  "then": null,
+                  "then": -1,
                   "else": {
                     "$omitEmpty": {
                       "$if": {

@@ -2,6 +2,7 @@ package protocol
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -146,7 +147,7 @@ func TestTencentWandVideoRejectsEditAndEmptyPrompt(t *testing.T) {
 	}
 }
 
-func TestTencentWandVideoEditOperationsOmitRatioAndDuration(t *testing.T) {
+func TestTencentWandVideoEditOperationsOmitRatioAndSendFollowDuration(t *testing.T) {
 	adapter := loadTencentWandVideoAdapter(t)
 	for _, operation := range []string{"inpaint", "replace_element", "style_transfer", "camera_motion"} {
 		create, err := adapter.BuildCreate(context.Background(), RequestContext{Request: GenerationRequest{
@@ -157,8 +158,8 @@ func TestTencentWandVideoEditOperationsOmitRatioAndDuration(t *testing.T) {
 			t.Fatalf("%s rejected: %v", operation, err)
 		}
 		body := create.Body.(map[string]any)
-		if _, has := body["duration"]; has {
-			t.Fatalf("%s must not send duration: %#v", operation, body)
+		if fmt.Sprint(body["duration"]) != "-1" {
+			t.Fatalf("%s must send duration -1: %#v", operation, body)
 		}
 		if _, has := body["ratio"]; has {
 			t.Fatalf("%s must not send ratio: %#v", operation, body)
