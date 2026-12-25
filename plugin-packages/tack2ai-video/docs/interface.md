@@ -39,7 +39,7 @@ Wan 3.0（`wan3.0-video`、`wan3.0-video-prime`）的差别：
 
 - 都支持 `first_last_frame`；`image_to_video` 与 `first_last_frame` 的 `ratio` 固定 adaptive。
 - `minimax h3`：`resolution` 为 480P / 768P / 1080P / 2K（大写，1440p 转 2K），不发 `parameters`。
-- `jm`：发 `parameters.generate_audio`；视频编辑类操作由插件拒绝，交给备用线路。
+- `jm`：发 `parameters.generate_audio`；视频编辑类操作（换人、局部重绘、换风格、运镜重拍）与全能参考同一请求体，`seedance-2.5 jm` 直接发送（2026-12-25 实测换人、局部重绘可用）；其余 jm 型号未测，仍由插件拒绝，交给备用线路。
 - `seedance-2.5-flash OR-s` 不收 `parameters`，关闭声音时由插件拒绝。
 
 响应：`{"id": "...", "object": "video", "model": "...", "status": "queued", "progress": 0, "created_at": 1732780800, "error": {...}}`
@@ -96,7 +96,7 @@ Wan 3.0（`wan3.0-video`、`wan3.0-video-prime`）的差别：
   "apiVersion": "yingce.plugin/v2",
   "id": "tack2ai-video",
   "name": "tack2ai 视频、图片与语音（TD 协议）",
-  "version": "1.20.0",
+  "version": "1.20.1",
   "author": "Rexx",
   "description": "源点动力 tack2ai 网关的 TD 公共视频协议插件（POST /v1/videos + X-TD-Contract: td.video.v1，异步轮询，结果从 /v1/videos/{id}/content 下载），适配 seedance-2.5 OR-s、seedance-2.5 stable 等 Seedance 2.5 模型，以及 kling-4.0、kling-4.0-flash、kling-4.5、kling-4.5 OR、wan3.0-video、wan3.0-video-prime、minimax h3 和 Seedance 2.0 / 2.0 Fast / 2.0 Mini / 2.5 的 jm 线路；另含 TD 图片协议（POST /v1/images/generations 或 /v1/images/edits + X-TD-Contract: td.image.v1，同步返回），适配 doubao-seedream-5-5、doubao-seedream-5-0-pro、nano-banana-3、seedream-5.5、seedream-5-pro、banana-2.1、midjourney-v8.2、midjourney-v9；另含 TD 语音协议（POST /v1/audio/tasks + X-TD-Contract: td.audio.v1，异步任务，轮询 /v1/tasks/{id}，从 /v1/tasks/{id}/artifacts 取音频），适配 seed-audio-1.0 OR（参考音频最多 3 段或参考图 1 张，不收音色 ID）。",
   "permissions": [
@@ -972,7 +972,6 @@ Wan 3.0（`wan3.0-video`、`wan3.0-video-prime`）的差别：
                         }
                       },
                       [
-                        "seedance-2.5 jm",
                         "seedance-2.0 jm",
                         "seedance-2.0-fast jm",
                         "seedance-2.0-mini jm",

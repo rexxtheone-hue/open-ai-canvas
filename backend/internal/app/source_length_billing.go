@@ -11,6 +11,9 @@ import (
 // 输出与原视频等长的专项操作：按原视频时长计费，时长取服务器入库时测得的资源时长，不信任请求里的 videoSeconds。
 var sourceLengthVideoOperations = map[string]bool{"video_upscale": true, "video_sfx": true, "video_matting": true, "dubbing": true}
 
+// 编辑类操作的成片与原视频等长：计费时长不低于原视频时长，防止 API / MCP 请求只按默认 5 秒计费。
+var sourceLengthEditOperations = map[string]bool{"inpaint": true, "replace_element": true, "style_transfer": true, "camera_motion": true}
+
 // 这些动作同步协议输出时长等于动作参考视频，同样按参考视频时长计费；其它动作同步模型按所选时长生成。
 var sourceLengthMotionProtocols = map[string]bool{"replicate-dreamactor": true, "replicate-kling-motion": true}
 
@@ -19,7 +22,8 @@ func (s *Service) applySourceLengthVideoSeconds(userID string, input map[string]
 	operation = firstNonEmpty(metadataString(metadata, "videoEditOperation"), strings.TrimSpace(operation))
 	config, _ := input["config"].(map[string]any)
 	sourceLength := sourceLengthVideoOperations[operation] || operation == "motion_transfer" && sourceLengthMotionProtocols[stringValue(config["interfaceType"])]
-	if !sourceLength || normalizeCapability(stringValue(input["mode"])) != "video" {
+	edit := sourceLengthEditOperations[operation]
+	if !sourceLength && !edit || normalizeCapability(stringValue(input["mode"])) != "video" {
 		return nil
 	}
 	references, _ := input["referenceVideos"].([]any)
@@ -34,7 +38,12 @@ func (s *Service) applySourceLengthVideoSeconds(userID string, input map[string]
 		}
 		if resource.DurationMs > 0 {
 			media["durationMs"] = resource.DurationMs
-			config["videoSeconds"] = strconv.FormatInt((resource.DurationMs+999)/1000, 10)
+			seconds := (resource.DurationMs + 999) / 1000
+			// 编辑类：Studio 已按模型时长档位取整后提交，这里只补足没按原视频时长提交的请求。
+			if edit {
+				seconds = max(seconds, billingQuantity("video", config["videoSeconds"]))
+			}
+			config["videoSeconds"] = strconv.FormatInt(seconds, 10)
 			return nil
 		}
 	}

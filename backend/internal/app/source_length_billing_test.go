@@ -163,6 +163,24 @@ func TestSourceLengthOperationsBillServerDuration(t *testing.T) {
 	if got := seedanceMotion["config"].(map[string]any)["videoSeconds"]; got != "1" {
 		t.Fatalf("other motion videoSeconds = %v, want untouched", got)
 	}
+	for _, operation := range []string{"inpaint", "replace_element", "style_transfer", "camera_motion"} {
+		short := input(operation)
+		short["config"].(map[string]any)["videoSeconds"] = "5"
+		if err := svc.applySourceLengthVideoSeconds("user-1", short, ""); err != nil {
+			t.Fatal(err)
+		}
+		if got := short["config"].(map[string]any)["videoSeconds"]; got != "38" {
+			t.Fatalf("%s videoSeconds = %v, want raised to 38", operation, got)
+		}
+		fitted := input(operation)
+		fitted["config"].(map[string]any)["videoSeconds"] = "40"
+		if err := svc.applySourceLengthVideoSeconds("user-1", fitted, ""); err != nil {
+			t.Fatal(err)
+		}
+		if got := fitted["config"].(map[string]any)["videoSeconds"]; got != "40" {
+			t.Fatalf("%s videoSeconds = %v, want 40 kept", operation, got)
+		}
+	}
 	other := input("lip_sync")
 	if err := svc.applySourceLengthVideoSeconds("user-1", other, ""); err != nil {
 		t.Fatal(err)

@@ -365,8 +365,9 @@ func TestTack2aiVideoH3AndSeedanceJM(t *testing.T) {
 		if parameters, _ := body["parameters"].(map[string]any); parameters["generate_audio"] != false || body["resolution"] != "4k" {
 			t.Fatalf("%s: body = %#v", modelKey, body)
 		}
-		if _, err := build(GenerationRequest{Model: modelKey, Operation: "inpaint", GenerateAudio: true, Videos: []MediaReference{clip}}); err == nil {
-			t.Fatalf("%s 应拒绝视频编辑", modelKey)
+		// seedance-2.5 jm 实测可做编辑类操作，其余 jm 型号未测，仍拒绝。
+		if _, err := build(GenerationRequest{Model: modelKey, Operation: "inpaint", GenerateAudio: true, Videos: []MediaReference{clip}}); (err == nil) != (modelKey == "seedance-2.5 jm") {
+			t.Fatalf("%s 视频编辑: err = %v", modelKey, err)
 		}
 	}
 	body, err := build(GenerationRequest{Model: "seedance-2.5-flash OR-s", AspectRatio: "9:16", Resolution: "720p", GenerateAudio: true, Images: []MediaReference{first}})
