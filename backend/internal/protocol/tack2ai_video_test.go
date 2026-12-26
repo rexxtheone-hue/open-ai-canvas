@@ -144,10 +144,13 @@ func TestTack2aiVideoKling(t *testing.T) {
 		mode    string
 		types   []string
 	}{
-		"text":       {GenerationRequest{Model: "kling-4.0-flash", Prompt: "p", Duration: 3}, "text_to_video", nil},
-		"first":      {GenerationRequest{Model: "kling-4.0", Prompt: "p", Duration: 5, Images: []MediaReference{first}}, "image_to_video", []string{"reference_image"}},
-		"first+last": {GenerationRequest{Model: "kling-4.0", Prompt: "p", Duration: 30, Images: []MediaReference{first, last}}, "first_last_frame", []string{"first_frame", "last_frame"}},
-		"refs":       {GenerationRequest{Model: "kling-4.0", Prompt: "p", Duration: 5, Images: []MediaReference{ref}, Videos: []MediaReference{clip, clip}}, "multi_ref", []string{"reference_image", "reference_video", "reference_video"}},
+		"text":            {GenerationRequest{Model: "kling-4.0-flash", Prompt: "p", Duration: 3}, "text_to_video", nil},
+		"first":           {GenerationRequest{Model: "kling-4.0", Prompt: "p", Duration: 5, Images: []MediaReference{first}}, "image_to_video", []string{"reference_image"}},
+		"first+last":      {GenerationRequest{Model: "kling-4.0", Prompt: "p", Duration: 30, Images: []MediaReference{first, last}}, "first_last_frame", []string{"first_frame", "last_frame"}},
+		"refs":            {GenerationRequest{Model: "kling-4.0", Prompt: "p", Duration: 5, Images: []MediaReference{ref}, Videos: []MediaReference{clip, clip}}, "multi_ref", []string{"reference_image", "reference_video", "reference_video"}},
+		"muse first+last": {GenerationRequest{Model: "muse-video", Prompt: "p", Duration: 10, Images: []MediaReference{first, last}}, "first_last_frame", []string{"first_frame", "last_frame"}},
+		"muse first":      {GenerationRequest{Model: "muse-video", Prompt: "p", Duration: 10, Images: []MediaReference{first}}, "image_to_video", []string{"reference_image"}},
+		"muse refs":       {GenerationRequest{Model: "muse-video", Prompt: "p", Duration: 10, Images: []MediaReference{ref, ref}}, "multi_ref", []string{"reference_image", "reference_image"}},
 	} {
 		create, err := adapter.BuildCreate(context.Background(), RequestContext{Request: tc.request})
 		if err != nil {
