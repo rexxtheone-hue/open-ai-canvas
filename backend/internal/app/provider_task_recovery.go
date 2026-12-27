@@ -11,10 +11,20 @@ import (
 	"time"
 
 	"yingce/backend/internal/model"
+	"yingce/backend/internal/protocol"
 	"yingce/backend/internal/repository"
 )
 
 const providerTaskRecoveryLeaseDuration = 10 * time.Minute
+
+// 失败后可以回查上游并补发作品的任务：视频、图片、音频走同一套流程。
+func providerRecoverableTaskType(taskType string) bool {
+	return strings.HasPrefix(taskType, "canvas_video") || strings.HasPrefix(taskType, "video_") || strings.HasPrefix(taskType, "canvas_image") || strings.HasPrefix(taskType, "canvas_audio")
+}
+
+func providerRecoverableCapability(capability string) bool {
+	return capability == "video" || capability == "image" || capability == "audio"
+}
 
 type ProviderTaskQueryResult struct {
 	Task           *model.Task `json:"task"`
@@ -79,8 +89,8 @@ func (s *Service) AdminQueryFailedVideoTask(ctx context.Context, actor *model.Us
 		}
 		_ = s.appendAdminAudit(actor, "api_log.query_provider_task", "api_call_log", log.ID, "人工查询失败视频任务", metadata)
 	}()
-	if log.Capability != "video" || strings.TrimSpace(log.TaskID) == "" {
-		return nil, BadAuthRequest("该请求没有可查询的视频任务")
+	if !providerRecoverableCapability(log.Capability) || strings.TrimSpace(log.TaskID) == "" {
+		return nil, BadAuthRequest("该请求没有可查询的生成任务")
 	}
 	task, returnErr = s.repo.Task(log.TaskID)
 	if returnErr != nil {
@@ -221,8 +231,8 @@ func (s *Service) AdminBatchQueryFailedVideoTasks(ctx context.Context, actor *mo
 				result.Items[index] = item
 				return
 			}
-			if log.Capability != "video" {
-				item.Error = "跳过：不是视频请求明细"
+			if !providerRecoverableCapability(log.Capability) {
+				item.Error = "跳过：不是视频、图片或音频请求明细"
 				_ = s.appendAdminAudit(actor, "api_log.query_provider_task", "api_call_log", id, "批量查询跳过非视频请求", map[string]any{"apiCallLogId": id, "outcome": "skipped", "error": item.Error})
 				result.Items[index] = item
 				return
@@ -293,6 +303,18 @@ func (s *Service) settleRecoveredBilling(task *model.Task, providerRequestID str
 	if order.Status == model.BillingStatusRefunded {
 		return billing.RestoreRefundedBilling(task.BillingOrderID, providerRequestID)
 	}
+	if capabilityFromTaskType(task.Type) == "audio" && order.Capability == "audio" && order.BillingMode == "per_second" {
+		// 按秒计费的音频和正常成功一样，按实际成片时长结算。
+		saved, err := s.repo.Task(task.ID)
+		if err != nil {
+			return err
+		}
+		durationMs, err := s.AudioOutputDurationMs(*saved)
+		if err != nil {
+			return err
+		}
+		return billing.SettleBillingWithAudioDuration(task.BillingOrderID, providerRequestID, durationMs)
+	}
 	return billing.SettleBilling(task.BillingOrderID, providerRequestID)
 }
 
@@ -322,8 +344,8 @@ func (s *Service) queryFailedVideoTask(ctx context.Context, task *model.Task, cl
 	if task.MediaRecoveryJSON != "" {
 		return nil, BadAuthRequest("该任务已生成作品，请在任务中心重试保存，无需重新查询生成")
 	}
-	if !strings.HasPrefix(task.Type, "canvas_video") && !strings.HasPrefix(task.Type, "video_") {
-		return nil, BadAuthRequest("该任务不是视频生成任务")
+	if !providerRecoverableTaskType(task.Type) {
+		return nil, BadAuthRequest("该任务不是视频、图片或音频生成任务")
 	}
 
 	s.hydrateTaskProviderRequestID(task)
@@ -436,4 +458,36 @@ func (s *Service) queryFailedVideoTask(ctx context.Context, task *model.Task, cl
 
 func providerTaskRecoveryContext(parent context.Context) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.WithoutCancel(parent), providerTaskRecoveryLeaseDuration)
+}
+
+// providerTaskPollable 判断任务所用的协议能不能按上游任务 ID 回查。同步出图、同步配音的
+// 协议没有查询接口，这类任务失败后拿不回作品，按原规则直接退回。
+func (s *Service) providerTaskPollable(ctx context.Context, task *model.Task) bool {
+	if task == nil {
+		return false
+	}
+	if strings.HasPrefix(task.Type, "canvas_video") || strings.HasPrefix(task.Type, "video_") {
+		return true
+	}
+	decryptedInput, err := s.decryptTaskInputJSON(task.InputJSON)
+	if err != nil {
+		return false
+	}
+	var input canvasGenerationInput
+	if json.Unmarshal([]byte(decryptedInput), &input) != nil {
+		return false
+	}
+	config, err := s.resolveProviderConfig(input.Config)
+	if err != nil {
+		return false
+	}
+	ctx = ensureOfficialProtocolAdapter(withProtocolRegistry(ctx, s.protocolRegistry()), config.InterfaceType)
+	adapter, declarative := declarativeProtocolAdapterForContext(ctx, config.InterfaceType)
+	if !declarative {
+		return false
+	}
+	input.Config = config
+	request := protocolRequestFromInput(input)
+	_, err = adapter.BuildPoll(ctx, protocol.PollContext{BaseURL: config.BaseURL, Model: request.Model, Request: request, TaskID: strings.TrimSpace(task.ProviderRequestID)})
+	return err == nil
 }

@@ -51,8 +51,8 @@ export function ApiLogDetailDrawer({ logId, onClose, onLogUpdated }: { logId: st
             await refresh(log.id);
             if (result.recovered) {
                 window.dispatchEvent(new CustomEvent("wallet:updated"));
-                setResultText(result.billingSettled ? "查询成功，视频已转存并完成结算。" : "视频已转存，计费状态待核对。");
-                message.success("视频任务恢复成功");
+                setResultText(result.billingSettled ? "查询成功，作品已转存并完成结算。" : "作品已转存，计费状态待核对。");
+                message.success("任务恢复成功");
             } else {
                 setResultText(`上游仍在生成中${result.providerStatus ? `（${result.providerStatus}）` : ""}，暂不扣费。`);
             }
@@ -152,7 +152,7 @@ function LogDetail({ log, providerRequestId, videoURL, resultText, querying, onP
                 ) : null}
             </section>
 
-            {log.capability === "video" ? (
+            {["video", "image", "audio"].includes(log.capability) ? (
                 <section className="api-log-detail-section api-log-recovery-section">
                     <div className="api-log-detail-section-heading">
                         <div className="flex items-center gap-2.5">
@@ -160,8 +160,8 @@ function LogDetail({ log, providerRequestId, videoURL, resultText, querying, onP
                                 <Video className="size-4" aria-hidden="true" />
                             </div>
                             <div>
-                                <div className="api-log-detail-eyebrow">VIDEO RECOVERY</div>
-                                <h2>视频任务恢复</h2>
+                                <div className="api-log-detail-eyebrow">TASK RECOVERY</div>
+                                <h2>{capabilityText(log.capability)}任务恢复</h2>
                             </div>
                         </div>
                         <span className="text-xs text-foreground/45">失败任务可用</span>
@@ -176,14 +176,14 @@ function LogDetail({ log, providerRequestId, videoURL, resultText, querying, onP
                             <Button icon={<RefreshCw className="size-3.5" />} loading={querying} onClick={onQuery}>自动查询</Button>
                             <Button type="primary" icon={<Save className="size-3.5" />} loading={querying} onClick={onQuery}>保存并查询</Button>
                         </div>
-                        <div className="api-log-recovery-row">
+                        {log.capability === "video" ? <div className="api-log-recovery-row">
                             <div className="api-log-recovery-label">
                                 <span>视频 URL 转存</span>
                                 <small>仅支持公网 HTTP / HTTPS 视频地址</small>
                             </div>
                             <Input className="api-log-recovery-input" prefix={<Link2 className="size-4 text-foreground/35" />} value={videoURL} onChange={(event) => onVideoURLChange(event.target.value)} placeholder="https://example.com/video.mp4" />
                             <Button icon={<Save className="size-3.5" />} loading={querying} disabled={!videoURL.trim()} onClick={onRecoverURL}>转存并回写</Button>
-                        </div>
+                        </div> : null}
                         {resultText ? <Alert className="api-log-recovery-result" type={resultText.includes("失败") || resultText.includes("错误") ? "error" : resultText.includes("生成中") ? "warning" : "success"} showIcon message={resultText} /> : null}
                     </div>
                 </section>

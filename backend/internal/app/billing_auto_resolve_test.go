@@ -28,6 +28,7 @@ func TestAutoResolveBillingOrders(t *testing.T) {
 		{name: "video_waiting_upstream", taskType: "canvas_video", taskStatus: model.TaskStatusFailed, providerID: "req-1", updatedAt: old, createdAt: old, want: model.BillingStatusUncertain},
 		{name: "video_gave_up", taskType: "canvas_video", taskStatus: model.TaskStatusFailed, providerID: "req-2", updatedAt: expired, createdAt: expired, want: model.BillingStatusRefunded},
 		{name: "image_failed_with_id", taskType: "canvas_image", taskStatus: model.TaskStatusFailed, providerID: "req-3", updatedAt: old, createdAt: old, want: model.BillingStatusRefunded},
+		{name: "audio_failed_with_id", taskType: "canvas_audio", taskStatus: model.TaskStatusFailed, providerID: "req-4", updatedAt: old, createdAt: old, want: model.BillingStatusRefunded},
 	}
 	orderIDs := map[string]string{}
 	for _, tc := range cases {
@@ -62,6 +63,14 @@ func TestAutoResolveBillingOrders(t *testing.T) {
 		}
 		if tc.want == model.BillingStatusRefunded && (account.AvailableMicrocredits != 1000 || account.ReservedMicrocredits != 0 || got.ResolvedBy != billingAutoResolveActorID) {
 			t.Errorf("%s: account=%+v resolvedBy=%q", tc.name, account, got.ResolvedBy)
+		}
+	}
+}
+
+func TestProviderRecoverableTaskType(t *testing.T) {
+	for taskType, want := range map[string]bool{"canvas_video": true, "video_extend": true, "canvas_image": true, "canvas_audio": true, "canvas_text": false, "timeline_render": false} {
+		if got := providerRecoverableTaskType(taskType); got != want {
+			t.Errorf("%s: got %v want %v", taskType, got, want)
 		}
 	}
 }

@@ -23,7 +23,7 @@ const (
 type billingAutoResolveStats struct{ Refunded, Settled, Recovered, Skipped, Failed int }
 
 // AutoResolveBillingOrders 闭合长期未结的任务订单。用户没有拿到作品就退回预授权：
-// 没有上游任务 ID 时作品不可能取回；有 ID 的视频任务先查询上游，成功则补发并结算，
+// 没有上游任务 ID 时作品不可能取回；有 ID 的视频、图片、音频任务先查询上游，成功则补发并结算，
 // 超过 24 小时仍查不到结果才退回。上游可能已经扣费的成本由平台承担，不转嫁给用户。
 func (s *Service) AutoResolveBillingOrders(ctx context.Context) (billingAutoResolveStats, error) {
 	stats := billingAutoResolveStats{}
@@ -92,8 +92,7 @@ func (s *Service) autoResolveBillingOrder(ctx context.Context, order *model.Bill
 		note := "上游未确认接收（无上游任务 ID），用户未获得作品，自动退回"
 		return "refund", note, s.RefundBilling(order.ID, billingAutoResolveNotePrefix+note)
 	}
-	isVideo := strings.HasPrefix(task.Type, "canvas_video") || strings.HasPrefix(task.Type, "video_")
-	if isVideo && task.Status == model.TaskStatusFailed {
+	if providerRecoverableTaskType(task.Type) && task.Status == model.TaskStatusFailed && s.providerTaskPollable(ctx, task) {
 		result, queryErr := s.queryFailedVideoTask(ctx, task, "")
 		if queryErr == nil && result != nil && result.Recovered {
 			return "recovered", "上游已生成，作品已补发并结算", nil
