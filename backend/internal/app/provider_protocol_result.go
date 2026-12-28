@@ -106,21 +106,30 @@ func finishProtocolAdapterResult(ctx context.Context, input canvasGenerationInpu
 		return nil, err
 	}
 	if jsonResult, ok := adapter.(protocol.ResultJSONCapability); ok && jsonResult.ResultIsJSON() {
-		body, err := executeProtocolRequest(withProviderRequestKind(ctx, "poll"), input.Config, spec)
-		if err != nil {
-			return nil, fmt.Errorf("声明式协议结果获取失败：%w", err)
+		sleep := pollPolicy.Sleep
+		if sleep == nil {
+			sleep = sleepContext
 		}
-		state, err := adapter.ParsePoll(ctx, pollContext, body)
-		if err != nil {
-			return nil, err
+		// 上游可能先报完成、稍后才放出成片：结果接口还没有素材时等一下再取。
+		for attempt := 1; ; attempt++ {
+			body, err := executeProtocolRequest(withProviderRequestKind(ctx, "poll"), input.Config, spec)
+			if err != nil {
+				return nil, fmt.Errorf("声明式协议结果获取失败：%w", err)
+			}
+			state, err := adapter.ParsePoll(ctx, pollContext, body)
+			if err != nil {
+				return nil, err
+			}
+			if state.Status == protocol.StatusFailed || state.Status == protocol.StatusCancelled {
+				return nil, protocolResultError(state.Message, taskID)
+			}
+			if protocolResultHasOutput(input.Mode, state.Result) {
+				return finishProtocolResult(ctx, input.Config, input.Mode, taskID, state.Result, pollPolicy)
+			}
+			if state.Status == protocol.StatusSucceeded || attempt >= mediaDownloadTries || sleep(ctx, mediaDownloadInterval) != nil {
+				return nil, errors.New("声明式协议结果接口没有返回素材")
+			}
 		}
-		if state.Status == protocol.StatusFailed || state.Status == protocol.StatusCancelled {
-			return nil, protocolResultError(state.Message, taskID)
-		}
-		if !protocolResultHasOutput(input.Mode, state.Result) {
-			return nil, errors.New("声明式协议结果接口没有返回素材")
-		}
-		return finishProtocolResult(ctx, input.Config, input.Mode, taskID, state.Result, pollPolicy)
 	}
 	download := func(ctx context.Context) ([]byte, string, error) {
 		return executeProtocolBinaryRequest(withProviderRequestKind(ctx, "download"), input.Config, spec)

@@ -229,13 +229,15 @@ func agencyPriceModelName(item *model.ChannelModel) string {
 	return firstNonEmpty(strings.TrimSpace(item.ChannelLabel), strings.TrimSpace(item.DisplayName), item.ModelKey)
 }
 
-// agencyModelNames 把订单里的模型键换成前台名称；只作后台线路的模型不进来。
+// agencyModelNames 把订单里的模型键换成前台名称；只作后台线路的模型用它所属入口模型的名称。
 func (s *Service) agencyModelNames() (map[string]string, error) {
 	channels, err := s.repo.SystemChannels(true)
 	if err != nil {
 		return nil, err
 	}
 	names := map[string]string{}
+	keys := map[string]string{}
+	var entries []*model.ChannelModel
 	for _, channel := range channels {
 		models, err := s.repo.ChannelModels(channel.ID, true)
 		if err != nil {
@@ -243,8 +245,21 @@ func (s *Service) agencyModelNames() (map[string]string, error) {
 		}
 		for index := range models {
 			item := &models[index]
+			keys[item.ID] = item.ModelKey
 			if !item.RouteOnly && (names[item.ModelKey] == "" || item.Enabled) {
 				names[item.ModelKey] = agencyPriceModelName(item)
+			}
+			if !item.RouteOnly && item.Enabled && len(item.RouteRules) > 0 {
+				entries = append(entries, item)
+			}
+		}
+	}
+	for _, item := range entries {
+		for _, rule := range item.RouteRules {
+			for _, target := range rule.Targets {
+				if key := keys[target]; key != "" && names[key] == "" {
+					names[key] = agencyPriceModelName(item)
+				}
 			}
 		}
 	}
