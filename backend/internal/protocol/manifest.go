@@ -482,6 +482,15 @@ func validateManifestOperation(operation ManifestOperation) error {
 	return nil
 }
 
+func manifestArtifactNotReady(payload map[string]any, paths ...string) bool {
+	for _, path := range paths {
+		if text, ok := pathValue(payload, path).(string); ok && strings.EqualFold(strings.TrimSpace(text), "artifact_not_ready") {
+			return true
+		}
+	}
+	return false
+}
+
 func manifestError(payload map[string]any, paths ...string) bool {
 	for _, path := range paths {
 		value := pathValue(payload, path)

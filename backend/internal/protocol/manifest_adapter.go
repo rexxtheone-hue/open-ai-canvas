@@ -312,7 +312,10 @@ func (a manifestAdapter) parse(payload map[string]any, c PollContext) CreateResu
 	if message == "" {
 		message = firstPathValue(payload, response.MessagePaths...)
 	}
-	if manifestError(payload, response.ErrorPaths...) {
+	if manifestArtifactNotReady(payload, response.ErrorPaths...) {
+		// 上游已完成但成片还没放出：当作仍在生成，继续查询。
+		status = StatusPending
+	} else if manifestError(payload, response.ErrorPaths...) {
 		status = StatusFailed
 	}
 	result := &Result{
