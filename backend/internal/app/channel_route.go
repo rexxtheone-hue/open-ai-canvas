@@ -18,6 +18,9 @@ import (
 
 const channelRouteSelf = "self"
 
+// 音频没有分辨率，路由规则统一记成这个值。
+const channelRouteAnyResolution = "any"
+
 // normalizeRouteResolution 把 720、720P、4k、2160 等写法统一成 720p、2160p。
 func normalizeRouteResolution(value string) string {
 	value = strings.ToLower(strings.TrimSpace(value))
@@ -39,8 +42,11 @@ func normalizeRouteResolution(value string) string {
 
 func (s *Service) normalizeChannelModelRouteRules(item *model.ChannelModel, rules []model.ChannelModelRouteRule) ([]model.ChannelModelRouteRule, error) {
 	capability := normalizeCapability(item.Capability)
-	if len(rules) > 0 && capability != "video" && capability != "image" {
-		return nil, BadAuthRequest("只有视频和图片模型支持按分辨率路由")
+	if len(rules) > 0 && capability != "video" && capability != "image" && capability != "audio" {
+		return nil, BadAuthRequest("只有视频、图片和音频模型支持路由")
+	}
+	if capability == "audio" && len(rules) > 1 {
+		return nil, BadAuthRequest("音频模型只能有一条路由规则")
 	}
 	if len(rules) > 10 {
 		return nil, BadAuthRequest("路由规则最多 10 条")
@@ -51,8 +57,11 @@ func (s *Service) normalizeChannelModelRouteRules(item *model.ChannelModel, rule
 		if rule.MinSeconds < 0 || rule.MaxSeconds < 0 || rule.MaxSeconds > 0 && rule.MaxSeconds < rule.MinSeconds {
 			return nil, BadAuthRequest("路由规则的时长区间无效")
 		}
-		if capability == "image" && (rule.MinSeconds > 0 || rule.MaxSeconds > 0 || rule.WithReferenceVideo) {
-			return nil, BadAuthRequest("图片模型的路由规则不能按时长或参考视频区分")
+		if capability != "video" && (rule.MinSeconds > 0 || rule.MaxSeconds > 0 || rule.WithReferenceVideo) {
+			return nil, BadAuthRequest("图片和音频模型的路由规则不能按时长或参考视频区分")
+		}
+		if capability == "audio" {
+			rule.Resolutions = []string{channelRouteAnyResolution}
 		}
 		next := model.ChannelModelRouteRule{MinSeconds: rule.MinSeconds, MaxSeconds: rule.MaxSeconds, WithReferenceVideo: rule.WithReferenceVideo, SelfRetired: rule.SelfRetired}
 		low, high := routeSecondsRange(rule)
@@ -153,8 +162,11 @@ func channelRouteTargets(item *model.ChannelModel, resolution string, seconds in
 	return nil
 }
 
-// channelRouteTargetsForConfig 按任务参数取执行顺序；图片只看分辨率。
+// channelRouteTargetsForConfig 按任务参数取执行顺序；图片只看分辨率，音频不分规格。
 func channelRouteTargetsForConfig(item *model.ChannelModel, config map[string]any, hasReferenceVideo bool) []string {
+	if item != nil && normalizeCapability(item.Capability) == "audio" {
+		return channelRouteTargets(item, channelRouteAnyResolution, 0, false)
+	}
 	if item != nil && normalizeCapability(item.Capability) == "image" {
 		return channelRouteTargets(item, metadataString(config, "imageResolution"), 0, false)
 	}
