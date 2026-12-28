@@ -130,7 +130,7 @@ func finishProtocolAdapterResult(ctx context.Context, input canvasGenerationInpu
 	if input.Mode == "video" {
 		data, mimeType, err = runVideoDownload(ctx, taskID, pollPolicy, download)
 	} else {
-		data, mimeType, err = download(ctx)
+		data, mimeType, err = runMediaDownload(ctx, pollPolicy, download)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("声明式协议结果下载失败：%w", err)

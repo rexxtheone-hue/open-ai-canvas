@@ -173,6 +173,40 @@ func runVideoDownload(ctx context.Context, taskID string, policy videoPollPolicy
 	return nil, "", videoDownloadError{TaskID: taskID, Cause: lastErr}
 }
 
+const (
+	mediaDownloadTries    = 12
+	mediaDownloadInterval = 5 * time.Second
+)
+
+// 图片和音频的上游可能先报完成、稍后才放出成片，取成片遇到暂时性错误时等一下再取。
+func runMediaDownload(ctx context.Context, policy videoPollPolicy, download func(context.Context) ([]byte, string, error)) ([]byte, string, error) {
+	sleep := policy.Sleep
+	if sleep == nil {
+		sleep = sleepContext
+	}
+	for attempt := 1; ; attempt++ {
+		data, mimeType, err := download(ctx)
+		if err == nil {
+			return data, mimeType, nil
+		}
+		retry, _ := retryableVideoPollError(ctx, err)
+		if !retry {
+			retry = isProviderArtifactNotReadyError(err)
+		}
+		if !retry || attempt >= mediaDownloadTries {
+			return nil, "", err
+		}
+		if sleepErr := sleep(ctx, max(mediaDownloadInterval, providerRetryAfter(err))); sleepErr != nil {
+			return nil, "", err
+		}
+	}
+}
+
+func isProviderArtifactNotReadyError(err error) bool {
+	var httpErr providerHTTPError
+	return errors.As(err, &httpErr) && strings.Contains(strings.ToLower(httpErr.Body), "artifact_not_ready")
+}
+
 func retryableVideoPollError(ctx context.Context, err error) (retry bool, notFound bool) {
 	if err == nil || ctx.Err() != nil || errors.Is(err, context.Canceled) {
 		return false, false
