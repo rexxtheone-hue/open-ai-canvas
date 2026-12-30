@@ -18,7 +18,8 @@ import (
 )
 
 // onetake、video-montage 是我们自己用的工作流，只给管理员；顾客做口播用 promo-reel。
-var mcpAdminOnlyWorkflows = map[string]bool{"onetake": true, "video-montage": true}
+// viral（照参考视频复刻）还在试，先只给管理员。
+var mcpAdminOnlyWorkflows = map[string]bool{"onetake": true, "video-montage": true, "viral": true}
 
 func mcpWorkflowAllowed(ctx context.Context, name string) bool {
 	if !mcpAdminOnlyWorkflows[strings.TrimSpace(name)] {

@@ -98,6 +98,30 @@ func skillDescription(skill string) string {
 	return ""
 }
 
+// skillFrontMatter 把 SKILL.md 分成开头的 YAML 和正文；没有 YAML 时前者为空。
+func skillFrontMatter(skill string) (string, string) {
+	skill = strings.ReplaceAll(skill, "\r\n", "\n")
+	if !strings.HasPrefix(skill, "---\n") {
+		return "", skill
+	}
+	end := strings.Index(skill[4:], "\n---")
+	if end < 0 {
+		return "", skill
+	}
+	return skill[4 : 4+end], strings.TrimLeft(skill[4+end+4:], "\n")
+}
+
+// skillBase 取 YAML 里的 base：这个工作流建立在哪个工作流的制作方法上（如 viral 建立在 promo-reel 上）。
+func skillBase(skill string) string {
+	front, _ := skillFrontMatter(skill)
+	for _, line := range strings.Split(front, "\n") {
+		if strings.HasPrefix(line, "base:") {
+			return strings.TrimSpace(strings.TrimPrefix(line, "base:"))
+		}
+	}
+	return ""
+}
+
 func (s *Service) WorkflowInstructions(name string) (*WorkflowInstructions, error) {
 	if !validWorkflowName(name) {
 		return nil, fmt.Errorf("没有这个工作流：%s", name)
@@ -117,7 +141,16 @@ func (s *Service) WorkflowInstructions(name string) (*WorkflowInstructions, erro
 		return nil
 	})
 	sort.Strings(paths)
-	return &WorkflowInstructions{Workflow: name, Content: string(skill), AvailablePaths: paths}, nil
+	content := string(skill)
+	if base := skillBase(content); base != "" && base != name && validWorkflowName(base) {
+		baseSkill, err := os.ReadFile(filepath.Join(s.workflowsRoot(), base, "SKILL.md"))
+		if err != nil {
+			return nil, fmt.Errorf("工作流 %s 的制作方法 %s 不在", name, base)
+		}
+		_, body := skillFrontMatter(string(baseSkill))
+		content += "\n\n---\n\nPRODUCTION METHOD. Everything from here on is the " + base + " workflow this one is built on. Follow it exactly for making the film; where the text above differs, the text above wins.\n\n" + body
+	}
+	return &WorkflowInstructions{Workflow: name, Content: content, AvailablePaths: paths}, nil
 }
 
 func (s *Service) WorkflowBundleFile(name, filePath string, includeContents bool) (*WorkflowFile, error) {
