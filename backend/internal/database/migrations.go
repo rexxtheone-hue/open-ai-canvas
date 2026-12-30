@@ -11,7 +11,7 @@ import (
 	"gorm.io/gorm"
 )
 
-const CurrentSchemaVersion int64 = 95
+const CurrentSchemaVersion int64 = 96
 
 const baselineSchemaChecksum = "sha256:open-ai-canvas-schema-v1-20260830"
 const schemaMigrationAppliedAtIndexChecksum = "sha256:schema-migrations-applied-at-index-v2-20260830"
@@ -340,6 +340,17 @@ var schemaMigrations = []migration{
 				continue
 			}
 			if err := tx.Migrator().AddColumn(&model.PaymentOrder{}, column); err != nil {
+				return err
+			}
+		}
+		return nil
+	}},
+	{version: 96, name: "topup_product_hidden_affiliate_fixed", checksum: "sha256:topup-product-hidden-affiliate-fixed-v96-20261230", apply: func(tx *gorm.DB) error {
+		for _, column := range []string{"Hidden", "AffiliateFixedFen"} {
+			if tx.Migrator().HasColumn(&model.TopupProduct{}, column) {
+				continue
+			}
+			if err := tx.Migrator().AddColumn(&model.TopupProduct{}, column); err != nil {
 				return err
 			}
 		}

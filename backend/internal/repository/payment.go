@@ -77,6 +77,7 @@ func (r *Repository) UpdateTopupProduct(id string, build func(existing *model.To
 			"credits_microcredits": product.CreditsMicrocredits, "enabled": product.Enabled,
 			"currency": product.Currency, "plan_id": product.PlanID, "plan_months": product.PlanMonths,
 			"members_only": product.MembersOnly, "credit_valid_months": product.CreditValidMonths,
+			"hidden": product.Hidden, "affiliate_fixed_fen": product.AffiliateFixedFen,
 			"sort_order": product.SortOrder, "sale_strategy": product.SaleStrategy,
 			"period_days": product.PeriodDays, "period_purchase_limit": product.PeriodPurchaseLimit,
 			"stock_total": product.StockTotal, "stock_remaining": product.StockRemaining,

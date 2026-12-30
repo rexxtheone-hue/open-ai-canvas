@@ -47,6 +47,7 @@ const SITE_SLOTS = [
         ["short-drama", "短剧"],
     ].map(([genre, label]) => ({ id: `site-case-${genre}`, label: `应用场景 · ${label}` })),
     { id: "site-final", label: "收尾画面" },
+    ...["Personal IP", "Story Animation", "UGC Video", "Short Drama", "Drama Ads", "Viral Remake"].map((label, index) => ({ id: `site-course-${index + 1}`, label: `课程页 · ${label}（竖屏 9:16）` })),
 ];
 
 /**

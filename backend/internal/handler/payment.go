@@ -41,6 +41,15 @@ func RegisterPaymentRoutes(r *gin.RouterGroup, svc *service.Service) {
 		}
 		ok(c, gin.H{"products": products})
 	})
+	r.GET("/payments/products/:id", func(c *gin.Context) {
+		user, _ := currentUser(c, svc)
+		product, err := svc.TopupProductByID(c.Request.Context(), user, c.Param("id"))
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, gin.H{"product": product})
+	})
 	r.POST("/payments/orders", func(c *gin.Context) {
 		user, err := currentUser(c, svc)
 		if err != nil {

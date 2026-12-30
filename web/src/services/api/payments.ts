@@ -31,6 +31,10 @@ export type TopupProduct = {
     membersOnly?: boolean;
     /** 大于 0 时购买的积分在这么多个月后过期。 */
     creditValidMonths?: number;
+    /** 不出现在充值列表，只能从专属页面购买（如课程）。 */
+    hidden?: boolean;
+    /** 大于 0 时推广佣金按这个固定金额算（最小货币单位），不按比例。 */
+    affiliateFixedFen?: number;
     enabled: boolean;
     sortOrder: number;
     saleStrategy: TopupSaleStrategy;
@@ -106,6 +110,11 @@ export function listTopupProducts() {
     return http.get<{ products: TopupProduct[] }>("/payments/products");
 }
 
+/** 读取一款商品，隐藏的商品（如课程）也读得到。 */
+export function getTopupProduct(id: string) {
+    return http.get<{ product: TopupProduct }>(`/payments/products/${encodeURIComponent(id)}`);
+}
+
 export function createPaymentOrder(input: { productId: string; providerId: string; idempotencyKey: string }) {
     return http.post<{ order: PaymentOrder }>("/payments/orders", input);
 }
@@ -145,6 +154,8 @@ export type TopupProductInput = Pick<TopupProduct, "name" | "amountFen" | "credi
     planMonths?: number;
     membersOnly?: boolean;
     creditValidMonths?: number;
+    hidden?: boolean;
+    affiliateFixedFen?: number;
     periodDays?: number;
     periodPurchaseLimit?: number;
     stockTotal?: number;

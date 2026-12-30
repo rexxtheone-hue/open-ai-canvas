@@ -59,6 +59,8 @@ type ProductFormValues = {
     planMonths?: number;
     membersOnly?: boolean;
     creditValidMonths?: number;
+    hidden?: boolean;
+    affiliateFixedYuan?: number;
     credits: number;
     enabled: boolean;
     sortOrder: number;
@@ -286,6 +288,8 @@ export default function AdminPaymentsPage() {
                       planMonths: product.planMonths || 0,
                       membersOnly: Boolean(product.membersOnly),
                       creditValidMonths: product.creditValidMonths || 0,
+                      hidden: Boolean(product.hidden),
+                      affiliateFixedYuan: (product.affiliateFixedFen || 0) / 100,
                       credits: product.creditsMicrocredits / 1_000_000,
                       enabled: product.enabled,
                       sortOrder: product.sortOrder,
@@ -313,6 +317,8 @@ export default function AdminPaymentsPage() {
             planMonths: values.planId ? values.planMonths || 0 : 0,
             membersOnly: Boolean(values.membersOnly),
             creditValidMonths: values.planId ? 0 : values.creditValidMonths || 0,
+            hidden: Boolean(values.hidden),
+            affiliateFixedFen: Math.round((values.affiliateFixedYuan || 0) * 100),
             creditsMicrocredits: Math.round(values.credits * 1_000_000),
             enabled: values.enabled,
             sortOrder: values.sortOrder || 0,
@@ -1025,6 +1031,12 @@ export default function AdminPaymentsPage() {
                         </Form.Item>
                         <Form.Item name="creditValidMonths" label="积分有效期（月）" extra="0 表示永久有效。会员商品不适用。" rules={[{ type: "number", min: 0, max: 120 }]}>
                             <InputNumber min={0} max={120} precision={0} className="w-full" />
+                        </Form.Item>
+                        <Form.Item name="hidden" label="不在充值列表显示" valuePropName="checked" extra="只能从专属页面购买，例如课程。">
+                            <Switch />
+                        </Form.Item>
+                        <Form.Item name="affiliateFixedYuan" label="推广固定佣金" extra="填了就按这个金额给推广者，不再按比例算。0 表示按比例。" rules={[{ type: "number", min: 0 }]}>
+                            <InputNumber min={0} precision={2} className="w-full" />
                         </Form.Item>
                     </div>
                     <Form.Item name="saleStrategy" label="上架策略" rules={[{ required: true }]}>

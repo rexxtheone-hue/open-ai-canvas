@@ -58,7 +58,11 @@ type TopupProduct struct {
 	// CreditValidMonths 大于 0 时，购买的积分在这么多个月后过期。
 	CreditValidMonths int `json:"creditValidMonths,omitempty"`
 	// MembersOnly 的商品只有会员有效期内才能购买。
-	MembersOnly         bool              `json:"membersOnly,omitempty"`
+	MembersOnly bool `json:"membersOnly,omitempty"`
+	// Hidden 的商品不出现在充值列表，只能从专属页面购买（如课程）。
+	Hidden bool `json:"hidden,omitempty" gorm:"not null;default:false"`
+	// AffiliateFixedFen 大于 0 时，这款商品的推广佣金按这个固定金额算，不按比例。
+	AffiliateFixedFen   int64             `json:"affiliateFixedFen,omitempty" gorm:"not null;default:0"`
 	Enabled             bool              `json:"enabled" gorm:"index"`
 	SortOrder           int               `json:"sortOrder" gorm:"index"`
 	SaleStrategy        TopupSaleStrategy `json:"saleStrategy" gorm:"size:24;index"`

@@ -140,6 +140,14 @@ func (s *Service) MyPartnerStatus(user *model.User) (*PartnerStatus, error) {
 	return result, nil
 }
 
+// agencyNoAffiliateMessage：公司（Agency）账户不参加推广计划，不能申请，也不产生佣金。
+const agencyNoAffiliateMessage = "公司账户不参加推广计划"
+
+func (s *Service) isAgencyMember(userID string) (bool, error) {
+	client, _, err := s.repo.AgencyMembership(userID)
+	return client != nil, err
+}
+
 func (s *Service) SubmitPartnerApplication(user *model.User, req PartnerApplicationRequest) (*model.PartnerApplication, error) {
 	if user == nil {
 		return nil, Unauthorized("请先登录")
@@ -147,6 +155,13 @@ func (s *Service) SubmitPartnerApplication(user *model.User, req PartnerApplicat
 	kind := strings.TrimSpace(req.Kind)
 	if _, ok := partnerKinds[kind]; !ok {
 		return nil, BadAuthRequest("申请类型无效")
+	}
+	if kind == model.PartnerKindAffiliate {
+		if agency, err := s.isAgencyMember(user.ID); err != nil {
+			return nil, err
+		} else if agency {
+			return nil, BadAuthRequest(agencyNoAffiliateMessage)
+		}
 	}
 	message, contact := strings.TrimSpace(req.Message), strings.TrimSpace(req.Contact)
 	if utf8.RuneCountInString(message) < 10 || utf8.RuneCountInString(message) > 1000 {
@@ -263,6 +278,11 @@ func (s *Service) grantPartnerKind(userID, kind string, rateBP int, now time.Tim
 		}
 		return s.repo.SetStudioProfileVerification(userID, kind, &now)
 	case model.PartnerKindAffiliate:
+		if agency, err := s.isAgencyMember(userID); err != nil {
+			return err
+		} else if agency {
+			return BadAuthRequest(agencyNoAffiliateMessage)
+		}
 		account, err := s.repo.AffiliateAccount(userID)
 		if err != nil {
 			return err
@@ -352,7 +372,8 @@ func (s *Service) attachReferral(userID, code string) error {
 
 // recordAffiliateCommission 在充值订单入账后调用；以订单为唯一键，重复调用安全。
 func (s *Service) recordAffiliateCommission(order *model.PaymentOrder) {
-	if order == nil || order.Status != model.PaymentOrderCredited || order.AmountFen <= 0 {
+	// 公司账户（WalletID 不为空）的充值不算推广佣金。
+	if order == nil || order.Status != model.PaymentOrderCredited || order.AmountFen <= 0 || order.WalletID != "" {
 		return
 	}
 	if err := s.createAffiliateCommission(order); err != nil {
@@ -368,6 +389,12 @@ func (s *Service) createAffiliateCommission(order *model.PaymentOrder) error {
 	account, err := s.repo.AffiliateAccount(referral.AffiliateUserID)
 	if err != nil || account == nil || account.Status != model.AffiliateStatusActive {
 		return err
+	}
+	// 推广者后来加入了公司账户，或付款人是公司成员，都不再产生佣金。
+	for _, id := range []string{account.UserID, order.UserID} {
+		if agency, agencyErr := s.isAgencyMember(id); agencyErr != nil || agency {
+			return agencyErr
+		}
 	}
 	setting, err := s.affiliateSetting()
 	if err != nil {
@@ -385,6 +412,12 @@ func (s *Service) createAffiliateCommission(order *model.PaymentOrder) error {
 		rate = setting.DefaultRateBP
 	}
 	amount := order.AmountFen * int64(rate) / 10000
+	// 设了固定佣金的商品（如课程）按固定金额算，不再按比例，同一笔钱不会给两次。
+	if order.ProductID != "" {
+		if product, productErr := s.repo.TopupProduct(order.ProductID); productErr == nil && product.AffiliateFixedFen > 0 {
+			rate, amount = 0, min(product.AffiliateFixedFen, order.AmountFen)
+		}
+	}
 	if amount <= 0 {
 		return nil
 	}

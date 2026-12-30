@@ -59,6 +59,8 @@ type UpdatePaymentProviderConfigRequest struct {
 }
 
 type TopupProductRequest struct {
+	// ID 只在新建时使用：专属页面要用固定编号找到商品（如课程页）；不填则自动生成。
+	ID                  string                  `json:"id"`
 	Name                string                  `json:"name"`
 	Description         string                  `json:"description"`
 	AmountFen           int64                   `json:"amountFen"`
@@ -76,6 +78,8 @@ type TopupProductRequest struct {
 	PlanMonths          int                     `json:"planMonths"`
 	MembersOnly         bool                    `json:"membersOnly"`
 	CreditValidMonths   int                     `json:"creditValidMonths"`
+	Hidden              bool                    `json:"hidden"`
+	AffiliateFixedFen   int64                   `json:"affiliateFixedFen"`
 }
 
 type CreatePaymentOrderRequest struct {
@@ -597,10 +601,7 @@ func (s *Service) applyPaymentResult(providerID string, result payment.Result) (
 			AmountFen: result.AmountFen, Currency: result.Currency, PaidAt: result.PaidAt, SubscriptionID: result.SubscriptionID,
 		})
 		if err == nil {
-			// 公司账户充值不算推广佣金。
-			if completed.WalletID == "" {
-				s.recordAffiliateCommission(completed)
-			}
+			s.recordAffiliateCommission(completed)
 			if previous != nil && completed.PlanMonths > 0 && completed.RenewalOf == "" {
 				s.cancelReplacedSubscription(previous, completed)
 			}

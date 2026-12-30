@@ -5,6 +5,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -12,6 +13,8 @@ import (
 
 	"gorm.io/gorm"
 )
+
+var topupProductIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{2,35}$`)
 
 // TopupProducts 未登录访客也能看价格（充值页、官网），但只能看，下单仍要登录。只列出当前网站（租户）的商品。
 func (s *Service) TopupProducts(ctx context.Context, actor *model.User) ([]model.TopupProduct, error) {
@@ -30,6 +33,7 @@ func (s *Service) TopupProducts(ctx context.Context, actor *model.User) ([]model
 	if err != nil {
 		return nil, err
 	}
+	products = visibleTopupProducts(products)
 	now := time.Now()
 	products = s.withPlanMonthlyCredits(decorateTopupProducts(products, now))
 	if actor == nil {
@@ -66,6 +70,44 @@ func (s *Service) TopupProducts(ctx context.Context, actor *model.User) ([]model
 		}
 	}
 	return products, nil
+}
+
+// visibleTopupProducts 去掉只能从专属页面购买的商品（如课程），充值列表不显示它们。
+func visibleTopupProducts(products []model.TopupProduct) []model.TopupProduct {
+	visible := make([]model.TopupProduct, 0, len(products))
+	for _, product := range products {
+		if !product.Hidden {
+			visible = append(visible, product)
+		}
+	}
+	return visible
+}
+
+// TopupProductByID 给专属页面（如课程页）读取一款商品，隐藏的商品也读得到；访客可看，下单仍要登录。
+func (s *Service) TopupProductByID(ctx context.Context, actor *model.User, id string) (*model.TopupProduct, error) {
+	if err := s.RequireFeature(FeatureCredits); err != nil {
+		return nil, err
+	}
+	tenantID := requestTenantID(ctx)
+	if actor != nil {
+		tenantID = userTenantID(actor)
+	}
+	product, err := s.repo.TenantTopupProduct(tenantID, id)
+	if err != nil || !product.Enabled || !agencyOnlinePaymentEnabled(tenantID) {
+		return nil, BadAuthRequest("充值商品不存在或已停用")
+	}
+	now := time.Now()
+	item := &decorateTopupProducts([]model.TopupProduct{*product}, now)[0]
+	if actor != nil && item.CanPurchase && item.SaleStrategy == model.TopupSaleStrategyPeriodic && item.PeriodDays > 0 && item.PeriodPurchaseLimit > 0 {
+		count, err := s.repo.TopupPeriodPurchaseCount(actor.ID, item.ID, now.Add(-time.Duration(item.PeriodDays)*24*time.Hour))
+		if err != nil {
+			return nil, err
+		}
+		if count >= int64(item.PeriodPurchaseLimit) {
+			item.CanPurchase, item.SaleStatus = false, "purchase_limit"
+		}
+	}
+	return item, nil
 }
 
 // withPlanMonthlyCredits 把按月发放的会员商品的展示积分换成套餐的每月积分。
@@ -130,7 +172,17 @@ func (s *Service) CreateTopupProduct(actor *model.User, request TopupProductRequ
 	if err := s.RequireAdmin(actor); err != nil {
 		return nil, err
 	}
-	product, err := topupProductFromRequest(newID(), actor.ID, request, 0, 0)
+	id := newID()
+	if custom := strings.TrimSpace(request.ID); custom != "" {
+		if !topupProductIDPattern.MatchString(custom) {
+			return nil, BadAuthRequest("商品编号只能用小写字母、数字和连字符，3 到 36 位")
+		}
+		if _, err := s.repo.TopupProduct(custom); err == nil {
+			return nil, BadAuthRequest("商品编号已被使用")
+		}
+		id = custom
+	}
+	product, err := topupProductFromRequest(id, actor.ID, request, 0, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -206,6 +258,9 @@ func topupProductFromRequest(id, actorID string, request TopupProductRequest, st
 	} else if request.CreditsMicrocredits <= 0 || request.CreditsMicrocredits > maxTopupCreditsMicrocredits {
 		return nil, BadAuthRequest("充值积分必须为 0.000001 至 10 亿积分")
 	}
+	if request.AffiliateFixedFen < 0 || request.AffiliateFixedFen > request.AmountFen {
+		return nil, BadAuthRequest("固定推广佣金必须在 0 到售价之间")
+	}
 	currency := normalizedTopupCurrency(request.Currency)
 	if !supportedTopupCurrency(currency) {
 		return nil, BadAuthRequest("不支持的结算币种")
@@ -240,6 +295,7 @@ func topupProductFromRequest(id, actorID string, request TopupProductRequest, st
 		ID: id, Name: name, Description: truncateRunes(strings.TrimSpace(request.Description), 500),
 		AmountFen: request.AmountFen, Currency: currency, CreditsMicrocredits: request.CreditsMicrocredits,
 		PlanID: planID, PlanMonths: request.PlanMonths, MembersOnly: request.MembersOnly, CreditValidMonths: request.CreditValidMonths,
+		Hidden: request.Hidden, AffiliateFixedFen: request.AffiliateFixedFen,
 		Enabled: request.Enabled, SortOrder: request.SortOrder, SaleStrategy: strategy,
 		PeriodDays: request.PeriodDays, PeriodPurchaseLimit: request.PeriodPurchaseLimit,
 		StockTotal: request.StockTotal, StockRemaining: stockRemaining,

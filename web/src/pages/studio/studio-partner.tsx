@@ -41,6 +41,9 @@ export default function StudioPartnerPage() {
     const query = useQuery({ queryKey: ["partner", "status", user?.id || ""], queryFn: getPartnerStatus, enabled: Boolean(user) });
     const applications = query.data?.applications || [];
     const affiliate = query.data?.affiliate;
+    // 公司（Agency）账户不参加推广计划，不显示推广者申请。
+    const agency = useUserStore((state) => state.agency);
+    const openPrograms = agency ? programs.filter((program) => program.kind !== "affiliate") : programs;
 
     return (
         <StudioShell title="认证与推广">
@@ -60,7 +63,7 @@ export default function StudioPartnerPage() {
                 ) : null}
                 {affiliate ? <AffiliatePanel dashboard={affiliate} /> : null}
                 <div className="studio-plan-grid">
-                    {programs.map((program) => (
+                    {openPrograms.map((program) => (
                         <ProgramCard key={program.kind} program={program} application={applications.find((item) => item.kind === program.kind)} />
                     ))}
                 </div>
@@ -140,15 +143,18 @@ function ProgramCard({ program, application }: { program: (typeof programs)[numb
 }
 
 function AffiliatePanel({ dashboard }: { dashboard: AffiliateDashboard }) {
-    const link = affiliateLink(dashboard.code);
-    const [copied, setCopied] = useState(false);
-    const copy = async () => {
+    const links = [
+        { label: "首页", link: affiliateLink(dashboard.code) },
+        { label: "实战课", link: affiliateLink(dashboard.code, "/course") },
+    ];
+    const [copied, setCopied] = useState("");
+    const copy = async (link: string) => {
         try {
             await navigator.clipboard.writeText(link);
-            setCopied(true);
-            window.setTimeout(() => setCopied(false), 1500);
+            setCopied(link);
+            window.setTimeout(() => setCopied(""), 1500);
         } catch {
-            setCopied(false);
+            setCopied("");
         }
     };
 
@@ -163,13 +169,16 @@ function AffiliatePanel({ dashboard }: { dashboard: AffiliateDashboard }) {
                 </div>
                 <span className="studio-affiliate-count">已推荐 {dashboard.referrals} 人</span>
             </div>
-            <div className="studio-affiliate-link">
-                <code>{link}</code>
-                <button type="button" className="studio-mini-button" onClick={() => void copy()}>
-                    <Copy aria-hidden />
-                    {copied ? "已复制" : "复制"}
-                </button>
-            </div>
+            {links.map((item) => (
+                <div key={item.label} className="studio-affiliate-link">
+                    <span>{item.label}</span>
+                    <code>{item.link}</code>
+                    <button type="button" className="studio-mini-button" onClick={() => void copy(item.link)}>
+                        <Copy aria-hidden />
+                        {copied === item.link ? "已复制" : "复制"}
+                    </button>
+                </div>
+            ))}
             {dashboard.balances.length ? dashboard.balances.map((balance) => <BalanceRow key={balance.currency} balance={balance} dashboard={dashboard} />) : <p className="studio-hint">还没有佣金。被推荐的用户充值后，这里会显示收益。</p>}
             {dashboard.commissions.length ? (
                 <details className="studio-affiliate-history">

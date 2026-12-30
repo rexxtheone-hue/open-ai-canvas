@@ -25,6 +25,6 @@ export function readReferralCode(): string | undefined {
     }
 }
 
-export function affiliateLink(code: string) {
-    return `${window.location.origin}/?ref=${encodeURIComponent(code)}`;
+export function affiliateLink(code: string, path = "/") {
+    return `${window.location.origin}${path}?ref=${encodeURIComponent(code)}`;
 }

@@ -1,0 +1,740 @@
+/* 课程报名页：沿用官网的深灰底和一个强调色，颜色交给作品画面。整页只有一个动作：报名。 */
+.course h2 {
+    font-family: var(--l-display);
+    font-size: clamp(30px, 4vw, 56px);
+    font-weight: 600;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+}
+:where(.course) ul,
+:where(.course) ol,
+:where(.course) dl,
+:where(.course) dd {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+/* 划掉的原价一律用红线 */
+.course del {
+    text-decoration-color: #ff3b30;
+}
+.course .landing-button:disabled {
+    cursor: default;
+    opacity: 0.6;
+}
+.course .landing-head > div {
+    max-width: 960px;
+}
+.course .landing-head h2 {
+    margin-top: 0;
+}
+.course .landing-head p {
+    max-width: 640px;
+}
+
+/* 首屏：左边一句话讲清楚，右边三条竖屏作品。手机上按钮交给底部常驻的报名条。 */
+.course-hero {
+    padding: 132px 0 0;
+}
+.course-hero-inner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 620px);
+    grid-template-areas:
+        "copy phones"
+        "cta phones";
+    align-items: center;
+    column-gap: 64px;
+}
+.course-hero-copy {
+    grid-area: copy;
+    align-self: end;
+}
+.course-hero-cta {
+    grid-area: cta;
+    align-self: start;
+    margin-top: 24px;
+}
+.course-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    height: 32px;
+    padding: 0 14px;
+    border: 1px solid var(--l-line-strong);
+    border-radius: 999px;
+    color: var(--l-soft);
+    font-size: 14px;
+}
+.course-hero h1 {
+    margin-top: 24px;
+    font-family: var(--l-display);
+    font-size: clamp(48px, 6.4vw, 104px);
+    font-weight: 600;
+    line-height: 1.04;
+    letter-spacing: -0.03em;
+}
+.course-hero h1 em {
+    color: var(--l-accent-text);
+    font-style: normal;
+}
+.course .course-hero-lead {
+    max-width: 520px;
+    margin-top: 24px;
+    color: var(--l-soft);
+    font-size: 19px;
+    line-height: 1.7;
+}
+.course-ticks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 24px;
+    margin-top: 24px;
+    font-size: 16px;
+    font-weight: 500;
+}
+.course-ticks li {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+.course-ticks svg {
+    width: 18px;
+    height: 18px;
+    color: var(--l-accent);
+}
+.course .course-hero-note {
+    margin-top: 16px;
+    color: var(--l-muted);
+    font-size: 14px;
+}
+.course .course-hero-price {
+    display: flex;
+    align-items: baseline;
+    gap: 20px;
+    margin-top: 36px;
+    font-family: var(--l-display);
+    line-height: 1;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+}
+.course-hero-price del {
+    color: var(--l-muted);
+    font-size: 56px;
+    font-weight: 500;
+    text-decoration-thickness: 3px;
+}
+.course-hero-price strong {
+    font-size: 72px;
+    font-weight: 600;
+}
+.course-hero-note strong {
+    color: var(--l-fg);
+    font-weight: 600;
+}
+
+.course-phones {
+    grid-area: phones;
+    display: grid;
+    grid-template-columns: 1fr 1.16fr 1fr;
+    align-items: center;
+    gap: 16px;
+}
+.course-phone {
+    position: relative;
+    overflow: hidden;
+    aspect-ratio: 9 / 16;
+    border: 1px solid var(--l-line-strong);
+    border-radius: 20px;
+    background: var(--l-panel);
+}
+.course-phone:first-child {
+    transform: translateY(28px);
+}
+.course-phone:last-child {
+    transform: translateY(-28px);
+}
+.course-phone .landing-media,
+.course-work-media .landing-media {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.course-phone figcaption {
+    position: absolute;
+    inset: auto 0 0;
+    padding: 48px 16px 16px;
+    background: linear-gradient(to top, rgba(9, 10, 10, 0.88), rgba(9, 10, 10, 0));
+    font-size: 15px;
+    font-weight: 600;
+}
+
+/* 现在 / 上完课 对照 */
+.course-shift {
+    border-top: 1px solid var(--l-line);
+}
+.course-shift-head,
+.course-shift-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.course-shift-head span {
+    padding: 16px 24px 16px 0;
+    color: var(--l-muted);
+    font-size: 14px;
+    font-weight: 600;
+}
+.course-shift-head span:last-child,
+.course-shift-row .is-after {
+    padding-left: 24px;
+    background: rgba(214, 92, 255, 0.08);
+}
+.course-shift-head span:last-child {
+    color: var(--l-accent-text);
+}
+.course-shift-row p {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr);
+    gap: 12px;
+    padding: 24px 24px 24px 0;
+    border-top: 1px solid var(--l-line);
+    font-size: 18px;
+    line-height: 1.55;
+}
+.course-shift-row svg {
+    width: 20px;
+    height: 20px;
+    margin-top: 4px;
+}
+.course-shift-row .is-before {
+    color: var(--l-muted);
+}
+.course-shift-row .is-after {
+    color: var(--l-fg);
+    font-weight: 500;
+}
+.course-shift-row .is-after svg {
+    color: var(--l-accent);
+}
+.course-shift-row:last-child .is-after {
+    border-radius: 0 0 16px 16px;
+}
+.course-shift-head span:last-child {
+    border-radius: 16px 16px 0 0;
+}
+
+/* 六种作品：桌面一排六条，手机左右滑。 */
+.course-works {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 32px 16px;
+}
+.course-work-media {
+    position: relative;
+    overflow: hidden;
+    aspect-ratio: 9 / 16;
+    border-radius: 14px;
+    background: var(--l-panel);
+}
+.course-work figcaption {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 12px;
+}
+.course-work strong {
+    font-size: 16px;
+    font-weight: 600;
+}
+.course-work figcaption > span {
+    color: var(--l-muted);
+    font-size: 14px;
+    line-height: 1.5;
+}
+.course-showcase {
+    display: block;
+    color: inherit;
+    text-decoration: none;
+}
+.course-showcase .course-work-media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: transform 0.4s ease;
+}
+.course-showcase .course-work-media.is-wide {
+    background: #000;
+}
+.course-showcase .course-work-media.is-wide img {
+    object-fit: contain;
+}
+.course-showcase:hover .course-work-media img {
+    transform: scale(1.03);
+}
+.course-showcase-kind {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(9, 10, 10, 0.72);
+    color: var(--l-fg);
+    font-size: 12px;
+    font-weight: 600;
+    backdrop-filter: blur(8px);
+}
+.course-showcase-text {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 12px;
+}
+.course-showcase-text > span {
+    color: var(--l-muted);
+    font-size: 13px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+.course-showcase-text > .course-showcase-stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    margin-top: 4px;
+    color: var(--l-soft);
+    font-variant-numeric: tabular-nums;
+}
+.course-showcase-stats > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+.course-showcase-stats svg {
+    width: 14px;
+    height: 14px;
+    color: var(--l-muted);
+}
+
+/* 课程表：只有名字和带走的成果 */
+.course-lessons-wrap {
+    display: grid;
+    grid-template-columns: minmax(0, 440px) minmax(0, 1fr);
+    gap: 80px;
+}
+.course-lessons-head {
+    position: sticky;
+    top: 104px;
+    align-self: start;
+}
+.course-lessons-head p {
+    margin: 16px 0 32px;
+    color: var(--l-soft);
+    font-size: 17px;
+}
+.course-lessons {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+}
+.course-lessons li {
+    display: flex;
+    flex-direction: column;
+    padding: 24px;
+    border: 1px solid var(--l-line);
+    border-radius: 16px;
+    background: var(--l-panel);
+}
+.course-lesson-no {
+    color: var(--l-muted);
+    font-family: var(--l-display);
+    font-size: 28px;
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: -0.02em;
+}
+.course-lessons strong {
+    display: block;
+    margin: 20px 0;
+    font-size: 20px;
+    font-weight: 600;
+    line-height: 1.35;
+    text-wrap: balance;
+}
+.course .course-lesson-take {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    margin-top: auto;
+    padding-top: 16px;
+    border-top: 1px solid var(--l-line);
+    color: var(--l-soft);
+    font-size: 15px;
+    line-height: 1.5;
+}
+.course-lesson-take span {
+    flex: none;
+    color: var(--l-accent-text);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+/* 报名 */
+.course-buy {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 480px);
+    align-items: center;
+    gap: 64px;
+}
+.course-included {
+    max-width: 640px;
+    margin-top: 32px;
+    border-top: 1px solid var(--l-line);
+}
+.course-included li {
+    display: grid;
+    grid-template-columns: 52px minmax(0, 1fr);
+    gap: 16px;
+    padding: 20px 0;
+    border-bottom: 1px solid var(--l-line);
+}
+.course-included svg {
+    width: 20px;
+    height: 20px;
+    margin-top: 4px;
+    color: var(--l-accent);
+}
+.course-bonus {
+    align-self: start;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 26px;
+    margin-top: 1px;
+    border-radius: 6px;
+    background: var(--l-accent);
+    color: #0b0b0c;
+    font-size: 13px;
+    font-weight: 700;
+}
+.course-included strong {
+    display: block;
+    font-size: 18px;
+    font-weight: 600;
+}
+.course-included div span {
+    display: block;
+    margin-top: 4px;
+    color: var(--l-muted);
+    font-size: 15px;
+}
+.course-price {
+    display: flex;
+    flex-direction: column;
+    padding: 40px;
+    border: 1px solid var(--l-line-strong);
+    border-radius: 24px;
+    background: var(--l-panel);
+}
+.course-price-label {
+    color: var(--l-soft);
+    font-size: 15px;
+    font-weight: 500;
+}
+.course-price-was {
+    margin-top: 24px;
+    color: var(--l-muted);
+    font-family: var(--l-display);
+    font-size: 56px;
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: -0.02em;
+    text-decoration-thickness: 3px;
+}
+.course-price-figure {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin-top: 8px;
+    font-family: var(--l-display);
+    font-size: 112px;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: -0.04em;
+    font-variant-numeric: tabular-nums;
+}
+.course-price-figure span {
+    color: var(--l-soft);
+    font-size: 32px;
+    letter-spacing: 0;
+}
+.course .course-price-gift {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 24px 0;
+    padding: 16px 20px;
+    border-radius: 12px;
+    background: rgba(214, 92, 255, 0.12);
+    color: var(--l-accent-text);
+    font-size: 18px;
+    font-weight: 600;
+}
+.course-price-gift span {
+    font-size: 14px;
+    font-weight: 500;
+    opacity: 0.85;
+}
+.course-price .landing-button {
+    width: 100%;
+}
+
+/* 常见问题 */
+.course-faq {
+    display: grid;
+    grid-template-columns: 360px minmax(0, 1fr);
+    gap: 64px;
+}
+.course-faq-list {
+    border-top: 1px solid var(--l-line);
+}
+.course-faq-list details {
+    border-bottom: 1px solid var(--l-line);
+}
+.course-faq-list summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 24px 8px 24px 0;
+    font-size: 18px;
+    font-weight: 600;
+    cursor: pointer;
+    list-style: none;
+}
+.course-faq-list summary::-webkit-details-marker {
+    display: none;
+}
+.course-faq-list summary:focus-visible {
+    outline: 2px solid var(--l-accent);
+    outline-offset: 2px;
+}
+.course-faq-list summary svg {
+    width: 20px;
+    height: 20px;
+    color: var(--l-muted);
+    transition: transform 0.2s var(--l-ease);
+}
+.course-faq-list details[open] summary svg {
+    transform: rotate(180deg);
+}
+.course-faq-list p {
+    max-width: 720px;
+    padding: 0 0 24px;
+    color: var(--l-soft);
+    font-size: 16px;
+    line-height: 1.7;
+}
+.course-final {
+    margin-top: 112px;
+}
+
+/* 手机底部常驻的报名条 */
+.course-sticky {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 30;
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--l-line);
+    background: rgba(9, 10, 10, 0.94);
+    backdrop-filter: blur(12px);
+}
+.course-sticky > div {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    line-height: 1.3;
+}
+.course-sticky strong {
+    font-family: var(--l-display);
+    font-size: 20px;
+    font-weight: 600;
+}
+.course-sticky del {
+    margin-left: 8px;
+    color: var(--l-muted);
+    font-size: 18px;
+    font-weight: 500;
+}
+.course-sticky span {
+    color: var(--l-soft);
+    font-size: 13px;
+}
+
+@media (max-width: 1080px) {
+    .course-hero-inner {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-areas:
+            "copy"
+            "phones"
+            "cta";
+    }
+    .course-phones {
+        max-width: 620px;
+        margin-top: 48px;
+    }
+    .course-hero-cta {
+        margin-top: 56px;
+    }
+    .course-works {
+        grid-auto-flow: column;
+        grid-auto-columns: 200px;
+        grid-template-columns: none;
+        overflow-x: auto;
+        margin-inline: calc(var(--l-gutter) * -1);
+        padding-inline: var(--l-gutter);
+        scroll-snap-type: x mandatory;
+        scroll-padding-inline: var(--l-gutter);
+        scrollbar-width: none;
+    }
+    .course-works::-webkit-scrollbar {
+        display: none;
+    }
+    .course-work {
+        scroll-snap-align: start;
+    }
+    .course-lessons-wrap,
+    .course-buy,
+    .course-faq {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 40px;
+    }
+    .course-lessons-head {
+        position: static;
+    }
+}
+
+@media (max-width: 860px) {
+    .course-sticky {
+        display: flex;
+    }
+    .course-hero-cta,
+    .course-lessons-head .landing-button {
+        display: none;
+    }
+    .course .landing-footer {
+        padding-bottom: 76px;
+    }
+    .course-lessons-head p {
+        margin-bottom: 0;
+    }
+}
+
+@media (max-width: 560px) {
+    .course-hero {
+        padding-top: 92px;
+    }
+    .course-hero h1 {
+        margin-top: 20px;
+    }
+    .course .course-hero-lead {
+        margin-top: 16px;
+        font-size: 16px;
+    }
+    .course-ticks {
+        gap: 6px 16px;
+        margin-top: 16px;
+        font-size: 15px;
+    }
+    .course .course-hero-price {
+        gap: 14px;
+        margin-top: 24px;
+    }
+    .course-hero-price del {
+        font-size: 36px;
+    }
+    .course-hero-price strong {
+        font-size: 48px;
+    }
+    .course-price-was {
+        font-size: 44px;
+    }
+    .course-phones {
+        gap: 8px;
+        margin-top: 32px;
+    }
+    .course-phone {
+        border-radius: 14px;
+    }
+    .course-phone:first-child {
+        transform: translateY(12px);
+    }
+    .course-phone:last-child {
+        transform: translateY(-12px);
+    }
+    .course-phone figcaption {
+        padding: 32px 10px 10px;
+        font-size: 12px;
+    }
+    .course-shift-head {
+        display: none;
+    }
+    .course-shift-row {
+        grid-template-columns: minmax(0, 1fr);
+        padding: 20px 0;
+        border-top: 1px solid var(--l-line);
+    }
+    .course-shift-row p {
+        padding: 0;
+        border-top: 0;
+        font-size: 16px;
+    }
+    .course-shift-row .is-after {
+        margin-top: 12px;
+        padding: 14px 16px;
+        border-radius: 12px;
+    }
+    .course-shift-row:last-child .is-after {
+        border-radius: 12px;
+    }
+    .course-works {
+        grid-auto-columns: 62vw;
+    }
+    .course-lessons {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 12px;
+    }
+    .course-lessons li {
+        padding: 20px;
+    }
+    .course-lesson-no {
+        font-size: 22px;
+    }
+    .course-lessons strong {
+        margin: 14px 0;
+        font-size: 18px;
+    }
+    .course-price {
+        padding: 24px;
+    }
+    .course-price-figure {
+        font-size: 88px;
+    }
+    .course-faq-list summary {
+        font-size: 17px;
+    }
+    .course-final {
+        margin-top: 80px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .course-faq-list summary svg {
+        transition: none;
+    }
+}

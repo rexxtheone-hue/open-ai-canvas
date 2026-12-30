@@ -126,7 +126,7 @@ const shouldHoldMotion = () => {
  * 懒加载视频：快滚到时（上下 600px）才挂上地址开始下载，滚远了就卸掉释放内存和解码器；
  * 露出至少 30% 才播放，其余时间暂停。一页几十段视频时，同时在播的只有画面里那几段。
  */
-function LandingMedia({ src, label, eager = false }: { src?: string; label: string; eager?: boolean }) {
+export function LandingMedia({ src, label, eager = false }: { src?: string; label: string; eager?: boolean }) {
     const ref = useRef<HTMLVideoElement>(null);
     const showing = useRef(false);
     const [near, setNear] = useState(eager);

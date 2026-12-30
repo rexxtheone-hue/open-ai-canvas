@@ -99,6 +99,7 @@ const ImageWorkbenchPage = lazy(() => import("@/pages/workbench/image-workbench-
 const VideoWorkbenchPage = lazy(() => import("@/pages/workbench/video-workbench-page"));
 const InspirationsPage = lazy(loadInspirationsPage);
 const NotFound = lazy(() => import("@/pages/not-found"));
+const CoursePage = lazy(() => import("@/pages/course"));
 const SkillsPage = lazy(() => import("@/pages/skills"));
 const PluginsPage = lazy(() => import("@/pages/plugins"));
 const EagleLibraryPage = lazy(() => import("@/pages/plugins/eagle"));
@@ -169,6 +170,7 @@ export const router = createBrowserRouter([
         ],
     },
     { path: "/", element: fullScreenDeferred(<RootEntry />), errorElement: <RouteErrorPage /> },
+    { path: "/course", element: fullScreenDeferred(<CoursePage />), errorElement: <RouteErrorPage /> },
     { path: "/share/canvas/:token", element: fullScreenDeferred(<SharedCanvasPage />), errorElement: <RouteErrorPage /> },
     { path: "/u/:handle", element: fullScreenDeferred(<StudioPublicProfilePage />), errorElement: <RouteErrorPage /> },
     { path: "/portrait-verified", element: fullScreenDeferred(<PortraitVerifiedPage />), errorElement: <RouteErrorPage /> },

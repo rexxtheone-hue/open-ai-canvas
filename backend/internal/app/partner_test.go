@@ -20,7 +20,7 @@ func newPartnerTestService(t *testing.T) (*Service, *gorm.DB) {
 	}
 	if err := db.AutoMigrate(&model.User{}, &model.SystemSetting{}, &model.AdminAuditEvent{}, &model.StudioProfile{}, &model.PartnerApplication{},
 		&model.AffiliateAccount{}, &model.AffiliateReferral{}, &model.AffiliateCommission{}, &model.AffiliatePayout{},
-		&model.CreditAccount{}, &model.CreditLedgerEntry{}); err != nil {
+		&model.CreditAccount{}, &model.CreditLedgerEntry{}, &model.AgencyClient{}, &model.AgencyClientMember{}); err != nil {
 		t.Fatal(err)
 	}
 	return &Service{repo: repository.New(db)}, db
