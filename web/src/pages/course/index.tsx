@@ -9,6 +9,7 @@ import { BrandLogo } from "@/components/brand/brand-logo";
 import { LandingMedia } from "@/pages/landing";
 import { readReferralCode } from "@/lib/referral";
 import { claimGuestPaymentOrder, createGuestPaymentOrder, getTopupProduct, setGuestPaymentPassword } from "@/services/api/payments";
+import { currentLocale } from "@/lib/i18n/runtime";
 import { COURSE_LESSONS as LESSONS, COURSE_ORIGINAL_PRICE as ORIGINAL_PRICE, COURSE_PRODUCT_ID, courseCheckoutUrl } from "./course-shared";
 import { listStudioToolCovers } from "@/services/api/studio";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
@@ -493,7 +494,7 @@ export default function CoursePage() {
                                 <label className="course-gig-count" htmlFor="course-gig-count">
                                     一个月接
                                     <strong>{gigCount}</strong>
-                                    {gig.unit}
+                                    {currentLocale === "en" && gigCount !== 1 ? `${gig.unit}s` : gig.unit}
                                 </label>
                                 <input
                                     id="course-gig-count"
