@@ -442,6 +442,9 @@ func (s *Service) AcceptPaymentNotification(ctx context.Context, providerID, con
 	if err != nil || order.ProviderConfigID != config.ID {
 		return BadAuthRequest("支付通知订单不存在或配置版本不匹配")
 	}
+	if err := s.captureGuestPayerEmail(order, rawBody); err != nil {
+		return err
+	}
 	normalized, err := json.Marshal(notification.Result)
 	if err != nil {
 		return err
@@ -594,6 +597,14 @@ func (s *Service) applyPaymentResult(providerID string, result payment.Result) (
 				return nil, err
 			}
 			order = renewal
+		}
+		if order.UserID == "" {
+			// 游客订单：先按付款人邮箱找到或新开账号，再入账。
+			bound, err := s.bindGuestPaymentOrder(order)
+			if err != nil {
+				return nil, err
+			}
+			order = bound
 		}
 		previous, _ := s.repo.UserMembership(order.UserID)
 		completed, _, err := s.repo.CompletePaymentOrder(providerID, order.MerchantOrderNo, repository.PaymentEvidence{
@@ -834,6 +845,10 @@ func checkoutLabels(brand string, product *model.TopupProduct, planName string, 
 	}
 	if planName != "" {
 		return fmt.Sprintf("%s %s membership", brand, planName), fmt.Sprintf("Includes %s credits.", amount)
+	}
+	// 课程商品（编号以 course- 开头）卖的是课程加送积分，支付页不写成充值。
+	if strings.HasPrefix(product.ID, "course-") {
+		return fmt.Sprintf("%s Course & %s Credit", brand, amount), "One-time payment. Credits never expire."
 	}
 	detail := "One-time credit top-up. Credits never expire."
 	if product.CreditValidMonths > 0 {

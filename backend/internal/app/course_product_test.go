@@ -162,3 +162,14 @@ func TestAgencyAccountsStayOutOfAffiliate(t *testing.T) {
 		t.Fatalf("only the normal top-up may pay a commission, got %+v", commissions)
 	}
 }
+
+func TestCheckoutLabelsNameTheCourse(t *testing.T) {
+	name, _ := checkoutLabels("OmniMuse", &model.TopupProduct{ID: "course-599"}, "", 0, 29_900_000_000)
+	if name != "OmniMuse Course & 29,900 Credit" {
+		t.Fatalf("course checkout name = %q", name)
+	}
+	name, detail := checkoutLabels("OmniMuse", &model.TopupProduct{ID: "pack"}, "", 0, 1_000_000_000)
+	if name != "OmniMuse 1,000 credits" || detail != "One-time credit top-up. Credits never expire." {
+		t.Fatalf("a normal top-up keeps its labels, got %q / %q", name, detail)
+	}
+}

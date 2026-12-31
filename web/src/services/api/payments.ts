@@ -119,6 +119,34 @@ export function createPaymentOrder(input: { productId: string; providerId: strin
     return http.post<{ order: PaymentOrder }>("/payments/orders", input);
 }
 
+/** 游客订单：不用登录就能下单付款，付款时填的邮箱会成为账号邮箱。只支持课程商品。 */
+export type GuestPaymentOrder = { id: string; status: PaymentOrderStatus; checkoutUrl?: string };
+
+export type GuestPaymentClaim = {
+    status: PaymentOrderStatus;
+    /** 钱已经付了，还在等开账号和入账。 */
+    processing: boolean;
+    /** 付款时填的邮箱，入账后才有。 */
+    email?: string;
+    /** 这次请求已经登录了新开的账号。 */
+    signedIn: boolean;
+    /** 账号是这笔订单新开的，还没有密码。 */
+    needsPassword: boolean;
+};
+
+export function createGuestPaymentOrder(input: { productId: string; idempotencyKey: string; guestToken: string; referralCode?: string }) {
+    return http.post<{ order: GuestPaymentOrder }>("/payments/guest/orders", input);
+}
+
+export function claimGuestPaymentOrder(id: string, guestToken: string) {
+    return http.post<{ claim: GuestPaymentClaim }>(`/payments/guest/orders/${encodeURIComponent(id)}/claim`, { guestToken });
+}
+
+/** 给付款后新开的账号设第一个密码。 */
+export function setGuestPaymentPassword(id: string, guestToken: string, password: string) {
+    return http.post<{ set: boolean }>(`/payments/guest/orders/${encodeURIComponent(id)}/password`, { guestToken, password });
+}
+
 export function getPaymentOrder(id: string) {
     return http.get<{ order: PaymentOrder }>(`/payments/orders/${encodeURIComponent(id)}`);
 }

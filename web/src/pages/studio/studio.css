@@ -1824,8 +1824,10 @@ html.studio-active .ant-select-dropdown .ant-select-item-option-selected { backg
 /* 认证与推广 */
 .studio-partner-title { display: flex; align-items: center; gap: 8px; }
 .studio-partner-title svg { width: 18px; height: 18px; color: var(--studio-accent); flex-shrink: 0; }
-.studio-partner-form { display: flex; flex-direction: column; gap: 10px; }
-.studio-partner-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+/* 卡片等高时按钮贴底、保持自己的高度，不被拉成一大块。 */
+.studio-plan-card > .studio-generate-button { flex: 0 0 auto; margin-top: auto; }
+.studio-partner-form { display: flex; flex-direction: column; gap: 10px; margin-top: auto; }
+.studio-partner-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
 .studio-error { margin: 0; color: #ff6b7a; font-size: 12.5px; }
 .studio-affiliate { gap: 14px; padding: 16px; border: 1px solid rgba(var(--studio-accent-rgb), 0.35); }
 .studio-affiliate-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px; }

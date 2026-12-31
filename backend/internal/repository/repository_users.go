@@ -170,7 +170,8 @@ func (r *Repository) CreateUserWithEmailVerification(user *model.User, verificat
 	})
 }
 
-func (r *Repository) ResetUserPasswordWithEmailVerification(userID string, email string, purpose string, verificationCodeID string, passwordHash string, usedAt time.Time) error {
+// allowFirstPassword：没有密码的账号一般不能用邮箱找回；游客付款新开的账号例外，由调用方核对后传 true。
+func (r *Repository) ResetUserPasswordWithEmailVerification(userID string, email string, purpose string, verificationCodeID string, passwordHash string, usedAt time.Time, allowFirstPassword bool) error {
 	return r.db.Transaction(func(tx *gorm.DB) error {
 		codeResult := tx.Model(&model.EmailVerificationCode{}).
 			Where("id = ? AND email = ? AND purpose = ? AND used_at IS NULL AND expires_at > ?", verificationCodeID, email, purpose, usedAt).
@@ -182,8 +183,11 @@ func (r *Repository) ResetUserPasswordWithEmailVerification(userID string, email
 			return ErrEmailVerificationCodeInvalid
 		}
 
-		userResult := r.tenantScope(tx.Model(&model.User{})).
-			Where("id = ? AND email <> '' AND lower(email) = lower(?) AND status = ? AND password_hash <> ''", userID, email, model.UserStatusActive).
+		users := r.tenantScope(tx.Model(&model.User{})).Where("id = ? AND email <> '' AND lower(email) = lower(?) AND status = ?", userID, email, model.UserStatusActive)
+		if !allowFirstPassword {
+			users = users.Where("password_hash <> ''")
+		}
+		userResult := users.
 			Updates(map[string]any{"password_hash": passwordHash, "updated_at": usedAt})
 		if userResult.Error != nil {
 			return userResult.Error
@@ -198,6 +202,14 @@ func (r *Repository) ResetUserPasswordWithEmailVerification(userID string, email
 			Where("email = ? AND purpose = ? AND used_at IS NULL", email, purpose).
 			Update("used_at", usedAt).Error
 	})
+}
+
+// SetUserFirstPassword 给还没有密码的账号设第一个密码；已经有密码的不动，返回 false。
+func (r *Repository) SetUserFirstPassword(userID string, passwordHash string, now time.Time) (bool, error) {
+	result := r.tenantScope(r.db.Model(&model.User{})).
+		Where("id = ? AND password_hash = '' AND status = ?", userID, model.UserStatusActive).
+		Updates(map[string]any{"password_hash": passwordHash, "updated_at": now})
+	return result.RowsAffected == 1, result.Error
 }
 
 func (r *Repository) DeleteExpiredEmailVerificationCodes(now time.Time) error {

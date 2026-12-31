@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "react-router";
-import { ChatFill, ChevronDown, ChevronRight, Clapperboard, Compass, Crown, FolderOpen, Grid2x2, Home, Layers, LayoutTemplate, Library, Megaphone, MessageSquareText, Hourglass, Palette, PanelLeft, Pin, UserPen, UserRound, Users, Wand2, X } from "./studio-icons";
+import { ChatFill, ChevronDown, ChevronRight, Clapperboard, Compass, Crown, FolderOpen, GraduationCap, Grid2x2, Home, Layers, LayoutTemplate, Library, Megaphone, MessageSquareText, Hourglass, Palette, PanelLeft, Pin, UserPen, UserRound, Users, Wand2, X } from "./studio-icons";
 
 import "@fontsource-variable/space-grotesk/index.css";
 
@@ -76,6 +76,8 @@ export function StudioShell({ title, subtitle, children }: { title?: string; sub
     const openAuth = useAuthGateStore((state) => state.openAuth);
     const creditsEnabled = useUserStore((state) => state.features.creditsEnabled);
     const agency = useUserStore((state) => state.agency);
+    // 实战课只在平台自己的网站上，公司（Agency）账户没有。
+    const courseOpen = useAppearanceStore((state) => state.appearance.isPlatform !== false) && !agency;
     const { availableMicrocredits } = useWalletBalance(user?.id, creditsEnabled);
     const balance = balanceNumber(availableMicrocredits);
     const hydrated = useUserStore((state) => state.hydrated);
@@ -171,6 +173,7 @@ export function StudioShell({ title, subtitle, children }: { title?: string; sub
                 ) : (
                     <div className="studio-side-scroll">
                         {link("/studio", "首页", Home)}
+                        {courseOpen ? link("/studio/course", "实战课", GraduationCap) : null}
                         {section(
                             "agents",
                             "智能体",

@@ -34,6 +34,10 @@ func (s *Service) StudioToolCovers() (map[string]string, error) {
 	expires := time.Now().Add(studioToolCoverTTL)
 	result := make(map[string]string, len(covers))
 	for _, cover := range covers {
+		// 课程视频借用这张表存放，但不是公开内容，只从课程接口按权限给出。
+		if isCourseVideoCover(cover.ToolID) {
+			continue
+		}
 		resource, err := s.repo.Resource(cover.ResourceID)
 		if err != nil || resource == nil {
 			continue
@@ -56,7 +60,7 @@ func (s *Service) SetStudioToolCover(actor *model.User, toolID, resourceID strin
 		return err
 	}
 	toolID = strings.TrimSpace(toolID)
-	if !studioToolIDPattern.MatchString(toolID) {
+	if !studioToolIDPattern.MatchString(toolID) || isCourseVideoCover(toolID) {
 		return BadAuthRequest("工具 ID 无效")
 	}
 	resourceID = strings.TrimSpace(resourceID)

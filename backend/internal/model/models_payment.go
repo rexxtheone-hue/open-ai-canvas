@@ -104,6 +104,14 @@ type PaymentOrder struct {
 	BonusMicrocredits int64 `json:"bonusMicrocredits,omitempty" gorm:"not null;default:0"`
 	// WalletID 不为空时钱入这个钱包（代理公司的公司账户），UserID 只是付款人。
 	WalletID              string `json:"-" gorm:"size:36;not null;default:''"`
+	// 游客订单（先付款、后开账号）：下单时 UserID 为空，付款成功后按付款人邮箱找到或新开账号再入账。
+	// GuestTokenHash 是下单浏览器手上凭证的哈希，GuestReferralCode 是下单时带的推广码，PayerEmail 取自支付渠道的付款通知。
+	// GuestAccountCreated 表示账号是这笔订单新开的，只有这种订单才能凭凭证直接登录，而且只能登录一次。
+	GuestTokenHash        string     `json:"-" gorm:"size:64;not null;default:''"`
+	GuestReferralCode     string     `json:"-" gorm:"size:32;not null;default:''"`
+	PayerEmail            string     `json:"-" gorm:"size:254;not null;default:''"`
+	GuestAccountCreated   bool       `json:"-" gorm:"not null;default:false"`
+	GuestClaimedAt        *time.Time `json:"-"`
 	IdempotencyKey        string `json:"idempotencyKey" gorm:"size:120;uniqueIndex:idx_payment_user_idempotency,priority:2"`
 	MerchantOrderNo       string `json:"merchantOrderNo" gorm:"size:32;uniqueIndex"`
 	ProductID             string `json:"productId" gorm:"size:36;index"`

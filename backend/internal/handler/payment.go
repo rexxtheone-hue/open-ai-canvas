@@ -71,6 +71,67 @@ func RegisterPaymentRoutes(r *gin.RouterGroup, svc *service.Service) {
 		}
 		ok(c, gin.H{"order": order})
 	})
+	// 游客下单（先付款、后开账号）：不用登录，凭浏览器自己生成的凭证查订单。
+	r.POST("/payments/guest/orders", func(c *gin.Context) {
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 16<<10)
+		// 手机网络常常很多人共用一个出口 IP，限得太紧会挡住真正要付款的人。
+		if !enforceRateLimit(c, "payment-guest-order:"+c.ClientIP(), 30, time.Hour) {
+			return
+		}
+		var request service.CreateGuestPaymentOrderRequest
+		if err := c.ShouldBindJSON(&request); err != nil {
+			fail(c, http.StatusBadRequest, err)
+			return
+		}
+		order, err := svc.CreateGuestPaymentOrder(c.Request.Context(), request)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, gin.H{"order": order})
+	})
+	r.POST("/payments/guest/orders/:id/claim", func(c *gin.Context) {
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 16<<10)
+		// 付款回来的页面每 2.5 秒问一次，最多问 3 分钟；按「订单 + IP」限，不同买家互不影响。
+		if !enforceRateLimit(c, "payment-guest-claim:"+c.Param("id")+":"+c.ClientIP(), 240, time.Hour) {
+			return
+		}
+		var request struct {
+			GuestToken string `json:"guestToken"`
+		}
+		if err := c.ShouldBindJSON(&request); err != nil {
+			fail(c, http.StatusBadRequest, err)
+			return
+		}
+		claim, err := svc.ClaimGuestPaymentOrder(c.Request.Context(), c.Param("id"), request.GuestToken, loginRequestContext(c))
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		if claim.Session != nil {
+			setSessionCookie(c, claim.Session.Session, claim.Session.MaxAgeSecs)
+		}
+		ok(c, gin.H{"claim": claim})
+	})
+	r.POST("/payments/guest/orders/:id/password", func(c *gin.Context) {
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 16<<10)
+		if !enforceRateLimit(c, "payment-guest-password:"+c.Param("id")+":"+c.ClientIP(), 20, time.Hour) {
+			return
+		}
+		var request struct {
+			GuestToken string `json:"guestToken"`
+			Password   string `json:"password"`
+		}
+		if err := c.ShouldBindJSON(&request); err != nil {
+			fail(c, http.StatusBadRequest, err)
+			return
+		}
+		if err := svc.SetGuestPaymentPassword(c.Request.Context(), c.Param("id"), request.GuestToken, request.Password); err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, gin.H{"set": true})
+	})
 	r.GET("/payments/orders/:id", func(c *gin.Context) {
 		user, err := currentUser(c, svc)
 		if err != nil {
@@ -183,6 +244,11 @@ func RegisterPaymentRoutes(r *gin.RouterGroup, svc *service.Service) {
 		orderID := strings.ToLower(strings.TrimSpace(c.Query("orderId")))
 		if !paymentOrderIDPattern.MatchString(orderID) {
 			c.Redirect(http.StatusFound, "/wallet?payment=invalid")
+			return
+		}
+		if c.Query("guest") == "1" {
+			// 游客订单没有登录态，回到课程页，由页面凭本地凭证查订单并登录新账号。
+			c.Redirect(http.StatusFound, "/course?paidOrder="+url.QueryEscape(orderID))
 			return
 		}
 		c.Redirect(http.StatusFound, "/wallet?paymentOrder="+url.QueryEscape(orderID))

@@ -1,0 +1,54 @@
+/* 实战课：左边是播放器，右边是课程表（已报名）或报名卡（未报名）。 */
+.studio-course-watch, .studio-course-pitch { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; align-items: start; }
+.studio-course-pitch { align-items: stretch; }
+.studio-course-stage { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.studio-course-video { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: var(--studio-radius); background: #000; box-shadow: inset 0 0 0 1px var(--studio-line-strong); object-fit: contain; }
+.studio-course-video.is-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: var(--studio-panel); color: var(--studio-muted); font-size: 13px; }
+.studio-course-video.is-empty svg { width: 28px; height: 28px; color: var(--studio-soft); }
+.studio-course-now small { color: var(--studio-accent-text); font-size: 12px; font-weight: 600; }
+.studio-course-now h3 { margin: 4px 0 0; font-size: 20px; font-weight: 600; line-height: 1.35; }
+.studio-course-now p { margin: 8px 0 0; color: var(--studio-soft); font-size: 13px; }
+
+.studio-course-list { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 8px; list-style: none; border-radius: var(--studio-radius); background: var(--studio-panel); box-shadow: inset 0 0 0 1px var(--studio-line); }
+.studio-course-item { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 12px; border: 0; border-radius: var(--studio-radius-sm); background: transparent; color: var(--studio-fg); text-align: left; cursor: pointer; }
+.studio-course-item:hover { background: var(--studio-hover); }
+.studio-course-item:focus-visible, .studio-course-buy:focus-visible, .studio-course-retry:focus-visible { outline: 2px solid var(--studio-accent); outline-offset: 2px; }
+.studio-course-item[aria-current="true"] { background: var(--studio-chip); box-shadow: inset 0 0 0 1px var(--studio-line-strong); }
+.studio-course-item > svg { width: 16px; height: 16px; flex: 0 0 auto; color: var(--studio-soft); }
+.studio-course-item[aria-current="true"] > svg { color: var(--studio-accent); }
+.studio-course-item-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.studio-course-item-text strong { font-size: 13px; font-weight: 500; line-height: 1.4; }
+.studio-course-item-text small { color: var(--studio-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.studio-course-num { display: grid; place-items: center; width: 28px; height: 28px; flex: 0 0 auto; border-radius: 8px; background: var(--studio-chip); color: var(--studio-soft); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.studio-course-item[aria-current="true"] .studio-course-num { background: var(--studio-accent); color: var(--studio-accent-ink); }
+
+.studio-course-offer { display: flex; flex-direction: column; padding: 24px; border-radius: var(--studio-radius); background: var(--studio-panel); box-shadow: inset 0 0 0 1px var(--studio-line-strong); }
+.studio-course-offer h3 { margin: 0; font-family: var(--studio-display); font-size: 28px; font-weight: 600; line-height: 1.25; letter-spacing: -0.01em; }
+.studio-course-works { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; padding: 0; list-style: none; }
+.studio-course-works li { padding: 4px 10px; border-radius: 8px; background: var(--studio-chip); color: var(--studio-soft); font-size: 12px; }
+.studio-course-price { display: flex; align-items: baseline; gap: 12px; margin-top: 24px; font-variant-numeric: tabular-nums; }
+.studio-course-price s { color: var(--studio-soft); font-size: 28px; font-weight: 500; text-decoration-color: #ff3b30; text-decoration-thickness: 3px; }
+.studio-course-price strong { font-family: var(--studio-display); font-size: 40px; font-weight: 600; line-height: 1; }
+.studio-course-bonus { margin: 12px 0 24px; color: var(--studio-accent-text); font-size: 14px; font-weight: 500; }
+.studio-course-bonus + .studio-course-buy { margin-top: auto; }
+.studio-course-buy { height: 48px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--studio-accent); color: var(--studio-accent-ink); font-size: 15px; font-weight: 600; cursor: pointer; }
+.studio-course-buy:hover { background: var(--studio-accent-strong); }
+.studio-course-buy:disabled { opacity: 0.6; cursor: default; }
+.studio-course-retry { height: 32px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--studio-chip); color: var(--studio-fg); font-size: 13px; cursor: pointer; }
+
+.studio-course-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin: 8px 0 0; padding: 0; list-style: none; }
+.studio-course-card { display: flex; flex-direction: column; gap: 8px; padding: 16px; border-radius: var(--studio-radius-sm); background: var(--studio-panel); box-shadow: inset 0 0 0 1px var(--studio-line); }
+.studio-course-card-top { display: flex; align-items: center; justify-content: space-between; }
+.studio-course-card-top svg { width: 16px; height: 16px; color: var(--studio-muted); }
+.studio-course-card strong { font-size: 14px; font-weight: 500; line-height: 1.45; }
+.studio-course-card small { color: var(--studio-muted); font-size: 12px; line-height: 1.5; }
+
+@media (max-width: 1100px) {
+    .studio-course-watch, .studio-course-pitch { grid-template-columns: minmax(0, 1fr); }
+    .studio-course-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 520px) {
+    .studio-course-grid { grid-template-columns: minmax(0, 1fr); }
+    .studio-course-offer { padding: 20px; }
+    .studio-course-price strong { font-size: 34px; }
+}

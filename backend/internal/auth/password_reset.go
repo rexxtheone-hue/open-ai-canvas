@@ -47,7 +47,7 @@ func (s *Service) SendPasswordResetEmailCode(ctx context.Context, rawEmail strin
 	if err != nil {
 		return err
 	}
-	if user.Status != model.UserStatusActive || strings.TrimSpace(user.PasswordHash) == "" {
+	if user.Status != model.UserStatusActive || !s.passwordResettable(user) {
 		return nil
 	}
 	if latest, latestErr := s.repo.LatestEmailVerificationCode(email, passwordResetEmailPurpose); latestErr == nil && time.Since(latest.CreatedAt) < time.Minute {
@@ -111,7 +111,7 @@ func (s *Service) ResetPassword(req PasswordResetRequest) error {
 		}
 		return err
 	}
-	if user.Status != model.UserStatusActive || strings.TrimSpace(user.PasswordHash) == "" {
+	if user.Status != model.UserStatusActive || !s.passwordResettable(user) {
 		return invalidPasswordResetCode()
 	}
 	record, err := s.repo.LatestEmailVerificationCode(email, passwordResetEmailPurpose)
@@ -135,13 +135,23 @@ func (s *Service) ResetPassword(req PasswordResetRequest) error {
 	if err != nil {
 		return err
 	}
-	if err := s.repo.ResetUserPasswordWithEmailVerification(user.ID, email, passwordResetEmailPurpose, record.ID, passwordHash, time.Now()); err != nil {
+	if err := s.repo.ResetUserPasswordWithEmailVerification(user.ID, email, passwordResetEmailPurpose, record.ID, passwordHash, time.Now(), strings.TrimSpace(user.PasswordHash) == ""); err != nil {
 		if errors.Is(err, repository.ErrEmailVerificationCodeInvalid) {
 			return invalidPasswordResetCode()
 		}
 		return err
 	}
 	return nil
+}
+
+// passwordResettable：没有密码的账号一般是第三方登录开的，不让用邮箱找回；
+// 游客付款新开的账号例外，邮箱验证码是它设第一个密码的后路。
+func (s *Service) passwordResettable(user *model.User) bool {
+	if strings.TrimSpace(user.PasswordHash) != "" {
+		return true
+	}
+	opened, err := s.repo.UserOpenedByGuestPayment(user.ID)
+	return err == nil && opened
 }
 
 func invalidPasswordResetCode() *AuthError {

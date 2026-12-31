@@ -11,7 +11,7 @@ import (
 	"gorm.io/gorm"
 )
 
-const CurrentSchemaVersion int64 = 96
+const CurrentSchemaVersion int64 = 97
 
 const baselineSchemaChecksum = "sha256:open-ai-canvas-schema-v1-20260830"
 const schemaMigrationAppliedAtIndexChecksum = "sha256:schema-migrations-applied-at-index-v2-20260830"
@@ -351,6 +351,17 @@ var schemaMigrations = []migration{
 				continue
 			}
 			if err := tx.Migrator().AddColumn(&model.TopupProduct{}, column); err != nil {
+				return err
+			}
+		}
+		return nil
+	}},
+	{version: 97, name: "payment_order_guest_checkout", checksum: "sha256:payment-order-guest-checkout-v97-20261231", apply: func(tx *gorm.DB) error {
+		for _, column := range []string{"GuestTokenHash", "GuestReferralCode", "PayerEmail", "GuestAccountCreated", "GuestClaimedAt"} {
+			if tx.Migrator().HasColumn(&model.PaymentOrder{}, column) {
+				continue
+			}
+			if err := tx.Migrator().AddColumn(&model.PaymentOrder{}, column); err != nil {
 				return err
 			}
 		}

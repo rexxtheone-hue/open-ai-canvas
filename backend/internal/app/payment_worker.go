@@ -155,7 +155,7 @@ func safePaymentError(err error) string {
 		return truncateRunes(providerErr.Code, 1000)
 	}
 	// 本站自己的订单错误不含密钥，直接记原文，后台才看得出为什么卡住。
-	for _, known := range []error{repository.ErrPaymentOrderStateConflict, repository.ErrPaymentEvidenceMismatch, repository.ErrPaymentTradeNoConflict, repository.ErrPaymentCreditOverflow} {
+	for _, known := range []error{repository.ErrPaymentOrderStateConflict, repository.ErrPaymentEvidenceMismatch, repository.ErrPaymentTradeNoConflict, repository.ErrPaymentCreditOverflow, errGuestPayerEmailPending} {
 		if errors.Is(err, known) {
 			return known.Error()
 		}

@@ -365,6 +365,37 @@ func RegisterStudioCommunityRoutes(r *gin.RouterGroup, svc *service.Service) {
 		}
 		ok(c, gin.H{"saved": true})
 	}))
+	// 实战课：介绍视频登录后都能看，每堂课的播放地址只给买了课程的账号。
+	r.GET("/studio/course", withUser(func(c *gin.Context, user *model.User) {
+		course, err := svc.Course(user)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, gin.H{"course": course})
+	}))
+	r.GET("/admin/studio/course-videos", withUser(func(c *gin.Context, user *model.User) {
+		videos, err := svc.AdminCourseVideos(user)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, gin.H{"videos": videos})
+	}))
+	r.PUT("/admin/studio/course-videos/:slot", withUser(func(c *gin.Context, user *model.User) {
+		var req struct {
+			ResourceID string `json:"resourceId"`
+		}
+		if err := c.ShouldBindJSON(&req); err != nil {
+			fail(c, http.StatusBadRequest, err)
+			return
+		}
+		if err := svc.SetCourseVideo(user, c.Param("slot"), req.ResourceID); err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, gin.H{"saved": true})
+	}))
 	r.POST("/admin/studio/plans", withUser(func(c *gin.Context, user *model.User) { savePlan(c, user, "") }))
 	r.PUT("/admin/studio/plans/:id", withUser(func(c *gin.Context, user *model.User) { savePlan(c, user, c.Param("id")) }))
 }

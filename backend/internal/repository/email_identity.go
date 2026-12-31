@@ -1,6 +1,8 @@
 package repository
 
 import (
+	"errors"
+
 	"yingce/backend/internal/emailidentity"
 	"yingce/backend/internal/kernel"
 	"yingce/backend/internal/model"
@@ -8,11 +10,8 @@ import (
 	"gorm.io/gorm"
 )
 
-// CheckEmailAvailable compares legacy rows without rewriting their login address.
-func (r *Repository) CheckEmailAvailable(email, ownID string) error {
-	if email == "" {
-		return nil
-	}
+// canonicalEmailExpr 是把 users.email 换算成等价邮箱（Gmail 忽略点和 + 后缀）的 SQL 表达式。
+func (r *Repository) canonicalEmailExpr() string {
 	value := "lower(trim(email))"
 	local := "split_part(" + value + ",'@',1)"
 	if r.Dialect() == "sqlite" {
@@ -22,9 +21,31 @@ func (r *Repository) CheckEmailAvailable(email, ownID string) error {
 	if r.Dialect() == "sqlite" {
 		untagged = "CASE WHEN instr(" + local + ",'+') > 0 THEN substr(" + local + ",1,instr(" + local + ",'+')-1) ELSE " + local + " END"
 	}
-	canonical := "CASE WHEN " + value + " LIKE '%@gmail.com' OR " + value + " LIKE '%@googlemail.com' THEN replace((" + untagged + "),'.','') || '@gmail.com' ELSE " + value + " END"
+	return "CASE WHEN " + value + " LIKE '%@gmail.com' OR " + value + " LIKE '%@googlemail.com' THEN replace((" + untagged + "),'.','') || '@gmail.com' ELSE " + value + " END"
+}
+
+// UserByCanonicalEmail 按和 CheckEmailAvailable 相同的等价规则找账号：这里找不到，这个邮箱就一定能注册。
+// 先找写法完全一样的；同一个等价邮箱有多个旧账号时取最早的。
+func (r *Repository) UserByCanonicalEmail(email string) (*model.User, error) {
+	if user, err := r.UserByEmail(email); err == nil {
+		return user, nil
+	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, err
+	}
+	var user model.User
+	if err := r.tenantScope(r.db.Where("email <> '' AND ("+r.canonicalEmailExpr()+") = ?", emailidentity.Canonical(email))).Order("created_at asc").First(&user).Error; err != nil {
+		return nil, err
+	}
+	return &user, nil
+}
+
+// CheckEmailAvailable compares legacy rows without rewriting their login address.
+func (r *Repository) CheckEmailAvailable(email, ownID string) error {
+	if email == "" {
+		return nil
+	}
 	var count int64
-	if err := r.tenantScope(r.db.Model(&model.User{})).Where("id <> ? AND ("+canonical+") = ?", ownID, emailidentity.Canonical(email)).Count(&count).Error; err != nil {
+	if err := r.tenantScope(r.db.Model(&model.User{})).Where("id <> ? AND ("+r.canonicalEmailExpr()+") = ?", ownID, emailidentity.Canonical(email)).Count(&count).Error; err != nil {
 		return err
 	}
 	if count > 0 {

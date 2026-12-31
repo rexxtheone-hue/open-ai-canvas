@@ -305,3 +305,45 @@ func isInvalidPasswordResetError(err error) bool {
 	var appErr *kernel.AppError
 	return errors.As(err, &appErr) && appErr.Status == 400 && appErr.Message == "验证码无效或已过期"
 }
+
+// 游客付款新开的账号没有密码：它可以用「忘记密码」的邮箱验证码设第一个密码，别的无密码账号仍然不行。
+func TestPasswordResetSetsFirstPasswordForGuestCheckoutAccount(t *testing.T) {
+	svc, db := newPasswordResetTestService(t)
+	if err := db.AutoMigrate(&model.PaymentOrder{}); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	users := []model.User{
+		{ID: "buyer", Username: "buyer", Email: "buyer@example.com", EmailVerifiedAt: &now, Status: model.UserStatusActive},
+		{ID: "oauth-user", Username: "oauth-user", Email: "oauth@example.com", Status: model.UserStatusActive},
+	}
+	if err := db.Create(&users).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&model.PaymentOrder{ID: "order-1", UserID: "buyer", IdempotencyKey: "k1", MerchantOrderNo: "m1", ProductID: "course-599", ProviderID: "stripe-checkout", AmountFen: 59_900, Currency: "MYR", CreditsMicrocredits: 1, Status: model.PaymentOrderCredited, GuestTokenHash: "hash", GuestAccountCreated: true, ExpiresAt: now}).Error; err != nil {
+		t.Fatal(err)
+	}
+	delivered := map[string]string{}
+	svc.SetMailSender(func(_ EmailSettingValue, recipient string, _ string, body string) error {
+		delivered[recipient] = codeFromEmailBody(body)
+		return nil
+	})
+	for _, email := range []string{"buyer@example.com", "oauth@example.com"} {
+		if err := svc.SendPasswordResetEmailCode(context.Background(), email); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(delivered) != 1 || len(delivered["buyer@example.com"]) != 6 {
+		t.Fatalf("only the guest checkout account may receive a code, delivered = %v", delivered)
+	}
+	if err := svc.ResetPassword(PasswordResetRequest{Email: "buyer@example.com", EmailCode: delivered["buyer@example.com"], Password: "first-password"}); err != nil {
+		t.Fatal(err)
+	}
+	var buyer model.User
+	if err := db.First(&buyer, "id = ?", "buyer").Error; err != nil {
+		t.Fatal(err)
+	}
+	if bcrypt.CompareHashAndPassword([]byte(buyer.PasswordHash), []byte("first-password")) != nil {
+		t.Fatal("the first password was not set")
+	}
+}

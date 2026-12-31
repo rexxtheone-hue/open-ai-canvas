@@ -83,6 +83,7 @@ const StudioPublicProfilePage = lazy(() => import("@/pages/studio/studio-profile
 const StudioPricingPage = lazy(() => import("@/pages/studio/studio-pricing"));
 const StudioMcpPage = lazy(() => import("@/pages/studio/studio-mcp"));
 const StudioPartnerPage = lazy(() => import("@/pages/studio/studio-partner"));
+const StudioCoursePage = lazy(() => import("@/pages/studio/studio-course"));
 const StudioCanvasPage = lazy(() => import("@/pages/studio/studio-canvas"));
 const StudioSettingsPage = lazy(() => import("@/pages/studio/studio-settings"));
 const StudioCanvasLibraryPage = lazy(() => import("@/pages/studio/studio-canvas-library"));
@@ -203,6 +204,7 @@ export const router = createBrowserRouter([
             { path: "/studio/pricing", element: deferred(<StudioPricingPage />) },
             { path: "/studio/mcp", element: deferred(<StudioMcpPage />) },
             { path: "/studio/partner", element: <RequireAuth>{deferred(<StudioPartnerPage />)}</RequireAuth> },
+            { path: "/studio/course", element: <RequireAuth>{deferred(<StudioCoursePage />)}</RequireAuth> },
             { path: "/studio/canvas", element: <RequireAuth>{deferred(<StudioCanvasPage />)}</RequireAuth> },
             { path: "/studio/canvas/library", element: <RequireAuth>{deferred(<StudioCanvasLibraryPage />)}</RequireAuth> },
             { path: "/studio/skills", element: <RequireAuth>{deferred(<StudioSkillsPage />)}</RequireAuth> },

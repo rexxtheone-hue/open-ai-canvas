@@ -137,7 +137,8 @@ func (r *Repository) CreatePaymentOrderWithProductReservation(order *model.Payme
 		if strategy == model.TopupSaleStrategyTimed && ((product.SaleStartAt != nil && now.Before(*product.SaleStartAt)) || (product.SaleEndAt != nil && !now.Before(*product.SaleEndAt))) {
 			return ErrTopupUnavailable
 		}
-		if strategy == model.TopupSaleStrategyPeriodic && product.PeriodDays > 0 && product.PeriodPurchaseLimit > 0 {
+		// 游客订单下单时还没有账号，没法按人限购；付款后入到哪个账号由付款邮箱决定。
+		if order.UserID != "" && strategy == model.TopupSaleStrategyPeriodic && product.PeriodDays > 0 && product.PeriodPurchaseLimit > 0 {
 			// 未关闭的订单都占用周期名额：只数已入账订单的话，用户可以先建多笔
 			// 待付款订单再逐笔付款，全部入账。订单关闭（含超时关单）后名额释放。
 			// 商品行已加锁，同一商品的下单在这里串行。
@@ -229,6 +230,22 @@ func (r *Repository) SetPaymentOrderCreateFailure(id, message string) error {
 func (r *Repository) PaymentOrderForUser(userID, id string) (*model.PaymentOrder, error) {
 	var order model.PaymentOrder
 	return &order, r.db.First(&order, "id = ? AND user_id = ?", strings.TrimSpace(id), strings.TrimSpace(userID)).Error
+}
+
+// SetGuestPaymentPayerEmail 记下游客订单付款人的邮箱；只在还没绑定账号、也没记过邮箱时写入。
+func (r *Repository) SetGuestPaymentPayerEmail(id, email string) error {
+	return r.db.Model(&model.PaymentOrder{}).Where("id = ? AND user_id = '' AND guest_token_hash <> '' AND payer_email = ''", id).Updates(map[string]any{"payer_email": email}).Error
+}
+
+// BindGuestPaymentOrder 把游客订单绑定到账号；已经绑定过的订单不改。
+func (r *Repository) BindGuestPaymentOrder(id, userID string, accountCreated bool) error {
+	return r.db.Model(&model.PaymentOrder{}).Where("id = ? AND user_id = '' AND guest_token_hash <> ''", id).Updates(map[string]any{"user_id": userID, "guest_account_created": accountCreated}).Error
+}
+
+// ClaimGuestPaymentOrder 标记游客订单的凭证已经用来登录，只有第一次返回 true。
+func (r *Repository) ClaimGuestPaymentOrder(id string, now time.Time) (bool, error) {
+	updated := r.db.Model(&model.PaymentOrder{}).Where("id = ? AND guest_claimed_at IS NULL", id).Update("guest_claimed_at", &now)
+	return updated.RowsAffected == 1, updated.Error
 }
 
 func (r *Repository) PaymentOrderByIdempotency(userID, idempotencyKey string) (*model.PaymentOrder, error) {
@@ -330,6 +347,10 @@ func (r *Repository) CompletePaymentOrder(providerID, merchantOrderNo string, ev
 			return ErrPaymentEvidenceMismatch
 		}
 		if order.AmountFen <= 0 || order.CreditsMicrocredits <= 0 {
+			return ErrPaymentOrderStateConflict
+		}
+		// 游客订单要先绑定账号才能入账，否则积分会记到空账号上。
+		if order.UserID == "" && order.WalletID == "" {
 			return ErrPaymentOrderStateConflict
 		}
 		if order.Status == model.PaymentOrderCredited {
@@ -797,4 +818,24 @@ func (r *Repository) UnpaidTopupOrder(userID, productID, providerID string) (*mo
 		return nil, nil
 	}
 	return &order, err
+}
+
+// UserOpenedByGuestPayment 报告这个账号是不是游客付款时新开的。这种账号一开始没有密码。
+func (r *Repository) UserOpenedByGuestPayment(userID string) (bool, error) {
+	if userID == "" {
+		return false, nil
+	}
+	var count int64
+	err := r.db.Model(&model.PaymentOrder{}).Where("user_id = ? AND guest_account_created = ?", userID, true).Count(&count).Error
+	return count > 0, err
+}
+
+// UserOwnsCourse 报告这个账号是否买过课程（编号以 course- 开头的商品，已入账）。
+func (r *Repository) UserOwnsCourse(userID string) (bool, error) {
+	if userID == "" {
+		return false, nil
+	}
+	var count int64
+	err := r.db.Model(&model.PaymentOrder{}).Where("user_id = ? AND status = ? AND product_id LIKE ?", userID, model.PaymentOrderCredited, "course-%").Count(&count).Error
+	return count > 0, err
 }

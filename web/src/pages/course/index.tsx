@@ -1,24 +1,21 @@
 import "@fontsource-variable/space-grotesk/index.css";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { App } from "antd";
-import { ArrowRight, Check, ChevronDown, Eye, Heart, Send, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { ArrowRight, Check, ChevronDown, Clapperboard, Eye, Heart, Megaphone, Send, User, X } from "lucide-react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 
 import { AuthDialog } from "@/components/auth/auth-dialog";
 import { BrandLogo } from "@/components/brand/brand-logo";
 import { LandingMedia } from "@/pages/landing";
-import { createPaymentOrder, getTopupProduct, listPaymentProviders } from "@/services/api/payments";
+import { readReferralCode } from "@/lib/referral";
+import { claimGuestPaymentOrder, createGuestPaymentOrder, getTopupProduct, setGuestPaymentPassword } from "@/services/api/payments";
+import { COURSE_LESSONS as LESSONS, COURSE_ORIGINAL_PRICE as ORIGINAL_PRICE, COURSE_PRODUCT_ID, courseCheckoutUrl } from "./course-shared";
 import { listStudioToolCovers } from "@/services/api/studio";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
 import { useAuthGateStore } from "@/stores/use-auth-gate-store";
 import { useUserStore } from "@/stores/use-user-store";
 import "../landing/landing.css";
 import "./course.css";
-
-/** 后台里课程商品的编号：隐藏商品，只能从这个页面购买。 */
-const COURSE_PRODUCT_ID = "course-599";
-/** 课程原价，页面上划掉显示。 */
-const ORIGINAL_PRICE = 1599;
 
 /** 学完带走的六种作品；画面优先用后台「课程页」栏位上传的素材，没有时退回平台作品。 */
 const WORKS = [
@@ -54,32 +51,59 @@ const SHIFTS = [
     { before: "看到同行的广告爆了，只能看着羡慕", after: "照着那条爆款的拍法，做成你自己产品的版本" },
     { before: "想做短剧、剧情广告，一问报价就放弃", after: "一个点子，自己做出一集短剧" },
     { before: "听说要学一堆指令，打开 AI 不知道从哪里下手", after: "讲清楚你要什么就行，给 AI 看的指令由 AI 自己写" },
+    { before: "看到别人接 AI 视频的单，自己不知道从哪里开始", after: "六种作品都亲手做过，可以帮别的老板做，收服务费" },
 ];
 
-/** 课程表只放每堂课的名字和带走的成果，课堂内容不在页面上展开。 */
-const LESSONS = [
-    { title: "一句话，AI 就开工", take: "你的第一张 AI 图" },
-    { title: "不用拍、不用剪，口播自己出来", take: "一条 30 秒的口播成片" },
-    { title: "像交代员工一样交代 AI", take: "一份照着填就能用的需求清单" },
-    { title: "不花冤枉钱：贵的和便宜的怎么选", take: "知道什么时候用贵的，什么时候用便宜的" },
-    { title: "不露脸，也能一直有内容发", take: "一条不用真人出镜的短片" },
-    { title: "不用找人拍，也有真人感的分享式广告", take: "一条分享式的产品视频" },
-    { title: "一个点子，变成一集短剧", take: "一集你自己的短剧" },
-    { title: "把产品放进故事里：剧情广告", take: "一条你自己产品的剧情广告" },
-    { title: "看到爆款，照着做成你自己的", take: "一条照爆款拍法做的广告" },
-    { title: "学会之后，怎么把它变成钱", take: "一个清楚的下一步" },
+/** 学会了还能接单：每一种服务对应课上亲手做过的作品。只讲能做什么，不写收入数字。 */
+const SERVICES = [
+    { icon: Megaphone, title: "帮商家做产品广告", works: "UGC Video · Drama Ads · Viral Remake" },
+    { icon: User, title: "帮老板做个人 IP 口播", works: "Personal IP" },
+    { icon: Clapperboard, title: "帮品牌做故事内容", works: "Short Drama · Story Animation" },
 ];
 
 const FAQS = [
     { q: "完全没做过 AI 视频，跟得上吗？", a: "可以。这门课就是给没做过的人上的，每一步都带着做。还没有 Claude 账户的话，第一堂课带你开。" },
     { q: "要自己写提示词吗？", a: "不用。给 AI 看的指令由 AI 自己写，你只需要会讲需求。课上会教你怎么讲。" },
     { q: "上课要准备什么？", a: "一台电脑、一个 Claude 账户、一张产品照片，还有一张出镜人物的正面照片（可以是你自己，也可以是你的代言人）。" },
+    { q: "学会了可以帮别人做、收服务费吗？", a: "可以。课上做的六种作品，正是商家花钱请人做的内容。第十堂课会讲怎么开始接单。" },
     { q: "送的 Credit 怎么用？", a: "付款后直接加进你的 OmniMuse 账户，课堂上的练习就用它。用剩的留在账户里，照常使用。" },
 ];
 
+/** 市场价：马来西亚请人做一支同类视频的公开报价里最低的一档（2026 年资料）；Story Animation 和 Drama Ads 的价是 Rexx 定的。用来算接单一个月能收多少。 */
+const MARKET = [
+    { name: "Personal IP", what: "老板口播短视频", unit: "支", price: 500 },
+    { name: "Story Animation", what: "动画短片", unit: "支", price: 300 },
+    { name: "UGC Video", what: "产品实测短视频", unit: "支", price: 150 },
+    { name: "Short Drama", what: "90 秒短剧", unit: "集", price: 750 },
+    { name: "Drama Ads", what: "剧情广告", unit: "支", price: 500 },
+    { name: "Viral Remake", what: "短视频广告", unit: "支", price: 300 },
+];
+const MAX_GIGS = 30;
+
 const two = (value: number) => String(value).padStart(2, "0");
 
-/** 课程报名页：整页只有一个动作，报名。访客点报名先注册，再直接跳到付款页。推广链接 ?ref= 在入口处已记录。 */
+/** 访客不用注册就能付款：浏览器自己生成一个凭证存着，付款回来凭它查订单、进入新开的账号。 */
+const GUEST_ORDER_KEY = "yc_course_guest_order";
+const GUEST_WAIT_UNPAID_MS = 12_000;
+const GUEST_WAIT_PAID_MS = 3 * 60_000;
+
+function newGuestToken() {
+    return Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function readGuestOrder(): { orderId: string; token: string } | undefined {
+    try {
+        const value = JSON.parse(window.localStorage.getItem(GUEST_ORDER_KEY) || "null") as { orderId?: unknown; token?: unknown } | null;
+        return value && typeof value.orderId === "string" && typeof value.token === "string" ? { orderId: value.orderId, token: value.token } : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
+type PaidNotice = { state: "processing" | "slow" } | { state: "done" | "password"; email: string };
+const rm = (value: number) => `RM${value.toLocaleString("en-US")}`;
+
+/** 课程报名页：整页只有一个动作，报名。访客点报名直接去付款，付款时填的邮箱自动成为账号。推广链接 ?ref= 在入口处已记录，随订单带走。 */
 export default function CoursePage() {
     const brandName = useAppearanceStore((state) => state.appearance.brandName) || "OmniMuse";
     const user = useUserStore((state) => state.user);
@@ -88,6 +112,16 @@ export default function CoursePage() {
     const rootRef = useRef<HTMLDivElement>(null);
     const wantsToBuy = useRef(false);
     const [scrolled, setScrolled] = useState(false);
+    const [gigKind, setGigKind] = useState(0);
+    const [gigCount, setGigCount] = useState(8);
+    const [paidNotice, setPaidNotice] = useState<PaidNotice | null>(null);
+    const [newPassword, setNewPassword] = useState("");
+    // 只在进页面时读一次：地址里的订单号要和这台浏览器存的凭证是同一笔。
+    const [returnedOrder] = useState(() => {
+        const saved = readGuestOrder();
+        return saved && saved.orderId === new URLSearchParams(window.location.search).get("paidOrder") ? saved : undefined;
+    });
+    const gig = MARKET[gigKind];
     const coversQuery = useQuery({ queryKey: ["studio", "tool-covers"], queryFn: async () => (await listStudioToolCovers()).covers, staleTime: 10 * 60_000 });
     const productQuery = useQuery({ queryKey: ["course", "product", user?.id || ""], queryFn: async () => (await getTopupProduct(COURSE_PRODUCT_ID)).product, retry: false, staleTime: 60_000 });
     const covers = coversQuery.data || {};
@@ -97,27 +131,83 @@ export default function CoursePage() {
     const joined = Boolean(user && product && !product.canPurchase && product.saleStatus === "purchase_limit");
 
     const checkout = useMutation({
-        mutationFn: async () => {
-            const { product: latest } = await getTopupProduct(COURSE_PRODUCT_ID);
-            const { providers } = await listPaymentProviders();
-            const currency = (latest.currency || "CNY").toUpperCase();
-            const provider = providers.find((item) => item.enabled && item.pluginEnabled && item.configured && item.checkoutMode === "redirect" && (item.currency || "CNY").toUpperCase() === currency);
-            if (!provider) throw new Error("暂时无法付款，请联系我们");
-            const { order } = await createPaymentOrder({ productId: latest.id, providerId: provider.id, idempotencyKey: crypto.randomUUID() });
-            if (order.checkout.mode !== "redirect" || !order.checkout.url) throw new Error("暂时无法付款，请联系我们");
-            return order.checkout.url;
-        },
+        mutationFn: courseCheckoutUrl,
         onSuccess: (url) => window.location.assign(url),
         onError: (error) => message.error(error instanceof Error ? error.message : "创建支付订单失败"),
     });
     const startCheckout = checkout.mutate;
 
+    const guestCheckout = useMutation({
+        mutationFn: async () => {
+            const token = newGuestToken();
+            const { order } = await createGuestPaymentOrder({ productId: COURSE_PRODUCT_ID, idempotencyKey: crypto.randomUUID(), guestToken: token, referralCode: readReferralCode() });
+            if (!order.checkoutUrl) throw new Error("暂时无法付款，请联系我们");
+            window.localStorage.setItem(GUEST_ORDER_KEY, JSON.stringify({ orderId: order.id, token }));
+            return order.checkoutUrl;
+        },
+        onSuccess: (url) => window.location.assign(url),
+        // 游客付款走不通（比如浏览器不让存凭证）时，退回原来的路：先注册，再付款。
+        onError: () => {
+            wantsToBuy.current = true;
+            openAuth({ mode: "register" });
+        },
+    });
+    const startGuestCheckout = guestCheckout.mutate;
+    const paying = checkout.isPending || guestCheckout.isPending;
+
     const buy = () => {
-        if (joined || checkout.isPending) return;
+        if (joined || paying) return;
         if (user) return startCheckout();
-        wantsToBuy.current = true;
-        openAuth({ mode: "register" });
+        startGuestCheckout();
     };
+
+    // 访客付款后回到这里：等订单入账。账号是这笔订单新开的就已经登录，直接进 Studio；
+    // 邮箱原本就有账号的，告诉对方用这个邮箱登录。没付款就回来的，什么都不显示。
+    useEffect(() => {
+        if (!returnedOrder) return;
+        const { orderId, token } = returnedOrder;
+        // 这一步走完才把订单从地址和浏览器里清掉；中途刷新页面可以接着走。
+        const finish = () => {
+            window.localStorage.removeItem(GUEST_ORDER_KEY);
+            window.history.replaceState(null, "", window.location.pathname);
+        };
+        const startedAt = Date.now();
+        let stopped = false;
+        let paid = false;
+        let timer = 0;
+        const check = async () => {
+            try {
+                const { claim } = await claimGuestPaymentOrder(orderId, token);
+                if (stopped) return;
+                if (claim.status === "credited") {
+                    // 新开的账号没有密码：先让对方设一个，再进 Studio。
+                    if (claim.needsPassword) return setPaidNotice({ state: "password", email: claim.email || "" });
+                    finish();
+                    if (claim.signedIn) return window.location.assign("/studio/course");
+                    return setPaidNotice({ state: "done", email: claim.email || "" });
+                }
+                if (claim.status === "closed" || claim.status === "create_failed") {
+                    finish();
+                    return setPaidNotice(null);
+                }
+                if (claim.processing && !paid) {
+                    paid = true;
+                    setPaidNotice({ state: "processing" });
+                }
+            } catch {
+                if (stopped) return;
+            }
+            const waited = Date.now() - startedAt;
+            if (!paid && waited > GUEST_WAIT_UNPAID_MS) return window.history.replaceState(null, "", window.location.pathname);
+            if (paid && waited > GUEST_WAIT_PAID_MS) return setPaidNotice({ state: "slow" });
+            timer = window.setTimeout(check, 2500);
+        };
+        void check();
+        return () => {
+            stopped = true;
+            window.clearTimeout(timer);
+        };
+    }, [returnedOrder]);
 
     // 访客点了报名再注册：注册完成后接着去付款，不用再点一次。
     useEffect(() => {
@@ -125,6 +215,18 @@ export default function CoursePage() {
         wantsToBuy.current = false;
         startCheckout();
     }, [user, startCheckout]);
+
+    const savePassword = useMutation({
+        mutationFn: async () => {
+            if (!returnedOrder) throw new Error("请重新登录");
+            await setGuestPaymentPassword(returnedOrder.orderId, returnedOrder.token, newPassword);
+        },
+        onSuccess: () => {
+            window.localStorage.removeItem(GUEST_ORDER_KEY);
+            window.location.assign("/studio/course");
+        },
+        onError: (error) => message.error(error instanceof Error ? error.message : "密码没有设成功，请再试一次"),
+    });
 
     useEffect(() => {
         document.title = `${brandName} 实战课 · 一台手机，就能做出广告`;
@@ -139,7 +241,7 @@ export default function CoursePage() {
     }, []);
 
     const cover = (work: { covers: string[]; fallback?: string }) => work.covers.map((slot) => covers[slot]).find(Boolean) ?? work.fallback;
-    const buyLabel = joined ? "你已经报名" : checkout.isPending ? "正在前往付款…" : `RM${price} 报名，送 ${credits} Credit`;
+    const buyLabel = joined ? "你已经报名" : paying ? "正在前往付款…" : `RM${price} 报名，送 ${credits} Credit`;
     const heroWorks = [WORKS[3], WORKS[0], WORKS[2]];
     const showcase = (works: ShowcaseWork[]) => (
         <div className="course-works">
@@ -205,7 +307,15 @@ export default function CoursePage() {
                                 <br />
                                 <em>就能做出广告</em>
                             </h1>
-                            <p className="course-hero-lead">5 小时跟着做，带 6 种作品回家。做完那天，你的第一条广告已经可以发出去。</p>
+                            <p className="course-hero-lead">
+                                5 小时跟着做，带 6 种作品回家。自己的广告自己做，学会了
+                                <span className="course-circled">
+                                    还能接单帮别人做
+                                    <svg viewBox="0 0 200 60" preserveAspectRatio="none" aria-hidden>
+                                        <path pathLength={1} d="M22 12C70 2 150 3 184 16C204 26 196 48 150 54C100 60 36 58 12 44C-4 32 8 12 60 7C90 4 130 6 160 10" />
+                                    </svg>
+                                </span>
+                            </p>
                             <ul className="course-ticks">
                                 {["不用拍", "不用剪", "不用写提示词"].map((item) => (
                                     <li key={item}>
@@ -292,6 +402,37 @@ export default function CoursePage() {
                 </section>
 
                 <section className="landing-section">
+                    <div className="landing-wrap">
+                        <div className="course-earn">
+                            <div>
+                                <h2>
+                                    学会了，不只自己用，
+                                    <br />
+                                    <em>还能接单帮别人做</em>
+                                </h2>
+                                <p className="course-earn-lead">课上做的六种作品，正是商家花钱请人做的东西。自己会做，就能帮别人做，收服务费。</p>
+                            </div>
+                            <div>
+                                <ul className="course-earn-list">
+                                    {SERVICES.map((service) => (
+                                        <li key={service.title}>
+                                            <span className="course-earn-icon">
+                                                <service.icon aria-hidden />
+                                            </span>
+                                            <div>
+                                                <strong>{service.title}</strong>
+                                                <span>{service.works}</span>
+                                            </div>
+                                        </li>
+                                    ))}
+                                </ul>
+                                <p className="course-earn-note">第十堂课带你走第一步：怎么开始接单。</p>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <section className="landing-section">
                     <div className="landing-wrap course-lessons-wrap">
                         <div className="course-lessons-head">
                             <h2>十堂课，堂堂有成品</h2>
@@ -322,6 +463,55 @@ export default function CoursePage() {
                             </div>
                         </div>
                         {showcase(USER_WORKS)}
+                    </div>
+                </section>
+
+                <section className="landing-section">
+                    <div className="landing-wrap">
+                        <div className="landing-head">
+                            <div>
+                                <h2>一支视频，市场收多少</h2>
+                                <p>这是马来西亚请人做一支同类视频的市场价。选一种，拉一下数量，看一个月能收多少。</p>
+                            </div>
+                        </div>
+                        <div className="course-gig">
+                            <div className="course-gig-kinds" role="radiogroup" aria-label="作品种类">
+                                {MARKET.map((item, index) => (
+                                    <button key={item.name} type="button" role="radio" aria-checked={index === gigKind} className={index === gigKind ? "course-gig-kind is-active" : "course-gig-kind"} onClick={() => setGigKind(index)}>
+                                        <span className="course-gig-name">
+                                            <strong>{item.name}</strong>
+                                            <small>{item.what}</small>
+                                        </span>
+                                        <span className="course-gig-rate">
+                                            {rm(item.price)}
+                                            <small> / {item.unit}</small>
+                                        </span>
+                                    </button>
+                                ))}
+                            </div>
+                            <div className="course-gig-calc">
+                                <label className="course-gig-count" htmlFor="course-gig-count">
+                                    一个月接
+                                    <strong>{gigCount}</strong>
+                                    {gig.unit}
+                                </label>
+                                <input
+                                    id="course-gig-count"
+                                    type="range"
+                                    min={1}
+                                    max={MAX_GIGS}
+                                    step={1}
+                                    value={gigCount}
+                                    onChange={(event) => setGigCount(Number(event.target.value))}
+                                    style={{ "--fill": `${((gigCount - 1) / (MAX_GIGS - 1)) * 100}%` } as CSSProperties}
+                                />
+                                <p className="course-gig-label">按市场价，一个月可以收</p>
+                                <p className="course-gig-total">{rm(gig.price * gigCount)}</p>
+                                <p className="course-gig-base">
+                                    {gig.name} 市场价 {rm(gig.price)} 一{gig.unit}
+                                </p>
+                            </div>
+                        </div>
                     </div>
                 </section>
 
@@ -435,6 +625,79 @@ export default function CoursePage() {
                     </button>
                 </div>
             )}
+            {paidNotice ? (
+                <div className="course-paid" role="status" aria-live="polite">
+                    <div className="course-paid-card">
+                        {paidNotice.state === "password" ? (
+                            <form
+                                className="course-paid-form"
+                                onSubmit={(event) => {
+                                    event.preventDefault();
+                                    if (newPassword.length >= 8 && !savePassword.isPending) savePassword.mutate();
+                                }}
+                            >
+                                <span className="course-paid-mark">
+                                    <Check aria-hidden />
+                                </span>
+                                <h2>付款成功</h2>
+                                <p>
+                                    {credits} Credit 已经存入 <strong>{paidNotice.email}</strong> 的账户。设一个密码，下次用这个邮箱登录。
+                                </p>
+                                <input type="email" name="username" autoComplete="username" value={paidNotice.email} readOnly hidden />
+                                <input
+                                    type="password"
+                                    name="new-password"
+                                    className="course-paid-input"
+                                    autoComplete="new-password"
+                                    aria-label="密码"
+                                    placeholder="密码，至少 8 位"
+                                    minLength={8}
+                                    value={newPassword}
+                                    onChange={(event) => setNewPassword(event.target.value)}
+                                    autoFocus
+                                    required
+                                />
+                                <button type="submit" className="landing-button is-primary is-large" disabled={newPassword.length < 8 || savePassword.isPending}>
+                                    {savePassword.isPending ? "正在进入…" : `进入 ${brandName}`}
+                                    <ArrowRight aria-hidden />
+                                </button>
+                            </form>
+                        ) : paidNotice.state === "done" ? (
+                            <>
+                                <span className="course-paid-mark">
+                                    <Check aria-hidden />
+                                </span>
+                                <h2>付款成功</h2>
+                                <p>
+                                    {credits} Credit 已经存入 <strong>{paidNotice.email}</strong> 的账户，用这个邮箱登录就能开始。
+                                </p>
+                                <button type="button" className="landing-button is-primary is-large" onClick={() => openAuth({ mode: "login", next: "/studio/course" })}>
+                                    登录
+                                    <ArrowRight aria-hidden />
+                                </button>
+                            </>
+                        ) : paidNotice.state === "slow" ? (
+                            <>
+                                <span className="course-paid-mark">
+                                    <Check aria-hidden />
+                                </span>
+                                <h2>付款已收到</h2>
+                                <p>账户还在开通。过几分钟，用付款时填的邮箱登录就能开始。</p>
+                                <button type="button" className="landing-button is-primary is-large" onClick={() => openAuth({ mode: "login", next: "/studio/course" })}>
+                                    登录
+                                    <ArrowRight aria-hidden />
+                                </button>
+                            </>
+                        ) : (
+                            <>
+                                <span className="course-paid-mark is-waiting" aria-hidden />
+                                <h2>付款成功，正在开通你的账户</h2>
+                                <p>请留在这一页，开通后会直接带你进去。</p>
+                            </>
+                        )}
+                    </div>
+                </div>
+            ) : null}
             <AuthDialog />
         </div>
     );

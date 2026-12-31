@@ -36,7 +36,9 @@ import {
     Forward as IconoirForward,
     Gift as IconoirGift,
     Globe as IconoirGlobe,
+    GraduationCap as IconoirGraduationCap,
     Group as IconoirGroup,
+    Lock as IconoirLock,
     Hd as IconoirHd,
     Headset as IconoirHeadset,
     Heart as IconoirHeart,
@@ -216,6 +218,8 @@ export const PenLine = iconoir(IconoirEditPencil as IconoirComponent, "PenLine")
 export const Pencil = iconoir(IconoirEditPencil as IconoirComponent, "Pencil");
 export const PersonStanding = iconoir(IconoirRunning as IconoirComponent, "PersonStanding");
 export const Pin = iconoir(IconoirPin as IconoirComponent, "Pin");
+export const GraduationCap = iconoir(IconoirGraduationCap as IconoirComponent, "GraduationCap");
+export const Lock = iconoir(IconoirLock as IconoirComponent, "Lock");
 export const Play = iconoir(IconoirPlay as IconoirComponent, "Play");
 export const Plus = iconoir(IconoirPlus as IconoirComponent, "Plus");
 export const RefreshCw = iconoir(IconoirRefresh as IconoirComponent, "RefreshCw");

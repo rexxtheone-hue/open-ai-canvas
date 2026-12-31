@@ -7,6 +7,7 @@ import { Switch } from "@/pages/admin/ui/controls";
 import { listAdminStudioCommunity, listAdminStudioPlans, saveAdminStudioPlan, updateAdminStudioPost, type StudioPlan, type StudioPlanInput, type StudioPost } from "@/services/api/studio";
 import { AdminPageFrame } from "../components/admin-shell";
 import { StudioToolCoversPanel } from "./studio-tool-covers";
+import { StudioCourseVideosPanel } from "./studio-course-videos";
 import { isTenantAdminRole, useUserStore } from "@/stores/use-user-store";
 import { StudioAssistantLogsPanel, StudioFeedbackPanel, StudioSiteContentPanel } from "./studio-help-admin";
 
@@ -124,10 +125,11 @@ export default function StudioAdminPage() {
                     },
                     { key: "community", label: "灵感社区", children: <Table rowKey="id" size="middle" loading={loading} columns={postColumns} dataSource={posts} pagination={false} /> },
                     { key: "covers", label: "工具封面", children: <StudioToolCoversPanel /> },
+                    { key: "course", label: "课程视频", children: <StudioCourseVideosPanel /> },
                     { key: "feedback", label: "用户反馈", children: <StudioFeedbackPanel /> },
                     { key: "assistant-logs", label: "AI 助手记录", children: <StudioAssistantLogsPanel /> },
                     { key: "site-content", label: "帮助与条款", children: <StudioSiteContentPanel /> },
-                ].filter((item) => !tenantView || (item.key !== "plans" && item.key !== "covers"))}
+                ].filter((item) => !tenantView || (item.key !== "plans" && item.key !== "covers" && item.key !== "course"))}
             />
             <Drawer title={editing === "new" ? "新增会员套餐" : "编辑会员套餐"} width={480} open={editing !== null} destroyOnHidden onClose={() => setEditing(null)} extra={<Button type="primary" loading={saving} onClick={() => void savePlan()}>保存</Button>}>
                 <Form form={form} layout="vertical" requiredMark="optional">
