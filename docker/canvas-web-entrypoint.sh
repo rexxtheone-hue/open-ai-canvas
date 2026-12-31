@@ -49,4 +49,6 @@ done
 cleanup
 trap - EXIT HUP INT TERM
 
+# 部署脚本先单独发布文件（旧 nginx 立即改用新文件），再替换容器，缩短网页不可用的时间。
+if test "${CANVAS_WEB_PUBLISH_ONLY:-}" = 1; then exit 0; fi
 exec nginx -g 'daemon off;'

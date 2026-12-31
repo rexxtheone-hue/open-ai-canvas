@@ -121,8 +121,66 @@ start_services() {
     # 标准一键部署已下载完整仓库，直接本地构建可避免公开项目被 GHCR 包可见性阻断。
     docker compose --env-file .env -f "$COMPOSE_FILE" -f "$BUILD_COMPOSE_FILE" build migrate backend web yingce-agent
 
+    if [[ -n "$(compose ps -q backend)" ]]; then
+        rolling_update
+        return
+    fi
+
     step "启动 PostgreSQL、Redis、后端和网页服务"
-    docker compose --env-file .env -f "$COMPOSE_FILE" -f "$BUILD_COMPOSE_FILE" up -d --remove-orphans --wait --wait-timeout 600
+    compose up -d --remove-orphans --wait --wait-timeout 600
+}
+
+compose() {
+    docker compose --env-file .env -f "$COMPOSE_FILE" -f "$BUILD_COMPOSE_FILE" "$@"
+}
+
+backend_ready() {
+    docker exec "$1" wget -qO- http://127.0.0.1:8080/api/health/ready >/dev/null 2>&1
+}
+
+# 已在运行时逐步替换：新后端就绪后旧后端才停止，旧后端停止接收请求后继续把手上的任务做完再退出，
+# nginx 会把请求改发给新后端。网页文件先发布到共享目录，最后才替换网页容器。
+rolling_update() {
+    local old_backends new_backends old_count id waited
+
+    step "更新 PostgreSQL、Redis 和 Agent"
+    compose up -d --no-deps --wait --wait-timeout 600 postgres redis yingce-agent
+
+    step "升级数据库结构"
+    compose run --rm --no-deps migrate
+
+    step "启动新版后端（旧版继续服务）"
+    old_backends="$(compose ps -q backend)"
+    old_count="$(printf '%s\n' "$old_backends" | grep -c . || true)"
+    compose up -d --no-deps --no-recreate --scale "backend=$((old_count * 2))" backend
+    new_backends="$(compose ps -q backend | grep -vxF -f <(printf '%s\n' "$old_backends") || true)"
+    [[ -n "$new_backends" ]] || fail "新版后端没有启动"
+
+    for id in $new_backends; do
+        waited=0
+        until backend_ready "$id"; do
+            if ((waited >= 600)) || [[ "$(docker inspect -f '{{.State.Running}}' "$id" 2>/dev/null)" != "true" ]]; then
+                docker logs --tail 80 "$id" >&2 || true
+                for id in $new_backends; do docker rm -f "$id" >/dev/null 2>&1 || true; done
+                fail "新版后端没有就绪，已撤下新版，旧版继续服务"
+            fi
+            sleep 2
+            waited=$((waited + 2))
+        done
+    done
+
+    # 网页先换：新 nginx 会同时找到新旧后端，之后再停旧后端才不会有请求落空。
+    step "发布新版网页"
+    # 先用新配置起一个临时 nginx，经它访问后端；转发不通就停在这里，正在服务的网页容器不动。
+    compose run --rm --no-deps --entrypoint sh web -c 'nginx && sleep 1 && wget -qO- http://127.0.0.1:3000/api/health/ready >/dev/null' \
+        || fail "新版网页配置无法连到后端，网页未替换"
+    compose run --rm --no-deps -e CANVAS_WEB_PUBLISH_ONLY=1 web
+    compose up -d --no-deps --wait --wait-timeout 120 web
+
+    step "旧版后端停止接收请求，做完手上的任务后退出"
+    for id in $old_backends; do
+        setsid nohup sh -c "docker stop -t 600 $id; docker rm $id" >/dev/null 2>&1 </dev/null &
+    done
 }
 
 print_result() {
