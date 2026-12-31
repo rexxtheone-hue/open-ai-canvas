@@ -272,3 +272,22 @@ func TestStudioSettingsKeepSpecialtyOptions(t *testing.T) {
 		t.Fatalf("unexpected settings %+v", settings)
 	}
 }
+
+func TestStudioReferencesKeepOrderAndSkipInlineData(t *testing.T) {
+	refs := studioReferencesFromInput(`{"referenceAudios":[{"storageKey":"resource:a1","name":"voice.mp3"}],"referenceImages":[{"storageKey":"resource:i1","name":"scene.png","width":800},{"dataUrl":"data:image/png;base64,AAAA"},{"url":"https://cdn.example/i2.jpg"}],"referenceVideos":[{"storageKey":"resource:v1"}]}`)
+	want := []string{"image|resource:i1|", "image||https://cdn.example/i2.jpg", "video|resource:v1|", "audio|resource:a1|"}
+	if len(refs) != len(want) {
+		t.Fatalf("refs = %#v", refs)
+	}
+	for index, ref := range refs {
+		if got := ref.Kind + "|" + ref.StorageKey + "|" + ref.URL; got != want[index] {
+			t.Fatalf("ref %d = %s, want %s", index, got, want[index])
+		}
+	}
+	if refs[0].Name != "scene.png" || refs[0].Width != 800 || refs[3].Name != "voice.mp3" {
+		t.Fatalf("metadata = %#v", refs)
+	}
+	if studioReferencesFromInput(`{"prompt":"x"}`) != nil {
+		t.Fatal("no references must stay empty")
+	}
+}

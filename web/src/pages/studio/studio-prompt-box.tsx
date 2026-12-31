@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
+import { createPortal } from "react-dom";
 import { App, Input, Popover, Switch } from "antd";
 import { useQuery } from "@tanstack/react-query";
 import { Camera, ImagePlus, ImageUp, Loader2, Maximize2, RefreshCw, ScanText, Trash2, WandSparkles } from "./studio-icons";
@@ -8,7 +9,8 @@ import type { CreationAttachment } from "@/pages/create/creation-assets";
 import { listStudioWorks, type StudioKind } from "@/services/api/studio";
 import type { AiConfig } from "@/stores/use-config-store";
 import { studioMediaSrc } from "./studio-library";
-import { splitStudioMentions, type StudioMention } from "./studio-mentions";
+import { splitStudioMentions, studioMentionTarget, type StudioMention } from "./studio-mentions";
+import { MentionPreview } from "./studio-prompt-text";
 import { enhanceStudioPrompt, promptFromImage, studioTextModel } from "./studio-prompt-tools";
 import { studioAttachmentFromMedia, uploadStudioFile } from "./use-studio-tool";
 
@@ -207,6 +209,24 @@ export function StudioPromptBox({ id, label, optional, value, placeholder, onCha
         };
     });
 
+    // 输入框盖在高亮层上面，按鼠标坐标找出停在哪个标记上，再显示对应素材的预览。
+    const [hovered, setHovered] = useState<{ token: string; left: number; top: number } | null>(null);
+    const trackHover = (event: React.MouseEvent<HTMLDivElement>) => {
+        if (!mentions.length) return;
+        let hit: { token: string; left: number; top: number } | null = null;
+        for (const mark of event.currentTarget.querySelectorAll<HTMLElement>(".studio-prompt-backdrop mark")) {
+            for (const rect of mark.getClientRects()) {
+                if (event.clientX >= rect.left && event.clientX <= rect.right && event.clientY >= rect.top && event.clientY <= rect.bottom) hit = { token: mark.textContent || "", left: rect.left + rect.width / 2, top: rect.top };
+            }
+        }
+        setHovered((current) => (current?.token === hit?.token && current?.left === hit?.left && current?.top === hit?.top ? current : hit));
+    };
+    const hoveredSource = (() => {
+        const target = hovered ? studioMentionTarget(hovered.token) : null;
+        const mention = target ? mentions.find((item) => item.kind === target.kind && item.index === target.index) : undefined;
+        return mention ? { kind: mention.kind, src: mention.attachment.previewUrl || "", name: mention.attachment.name } : null;
+    })();
+
     const choose = (mention: StudioMention) => {
         if (!picker) return;
         insertAt(picker.field, picker.at, picker.at + 1, mention.token);
@@ -234,7 +254,15 @@ export function StudioPromptBox({ id, label, optional, value, placeholder, onCha
         const field = big ? "big" : "small";
         const open = picker?.field === field && mentions.length > 0;
         return (
-            <div className={`studio-prompt-field${big ? " is-full" : ""}`}>
+            <div className={`studio-prompt-field${big ? " is-full" : ""}`} onMouseMove={trackHover} onMouseLeave={() => setHovered(null)}>
+                {hovered && hoveredSource && !open
+                    ? createPortal(
+                          <div className="studio-popup studio-mention-floating" style={{ left: hovered.left, top: hovered.top }}>
+                              <MentionPreview token={hovered.token} source={hoveredSource} />
+                          </div>,
+                          document.body,
+                      )
+                    : null}
                 {mentions.length ? <MentionBackdrop value={value} scrollTop={scroll[field]} className={big ? "studio-prompt-full" : undefined} /> : null}
                 <textarea
                     ref={(node) => {

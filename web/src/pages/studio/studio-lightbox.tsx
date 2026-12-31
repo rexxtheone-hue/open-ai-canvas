@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, Download, X } from "./studio-icons";
 import type { StudioMedia, StudioWork } from "@/services/api/studio";
 import { studioWorkTitle } from "./studio-library-model";
+import { StudioPromptText } from "./studio-prompt-text";
 
 /** 作品全屏预览：暗色背景、图片尽量放大；同一次生成的多张图可左右切换。 */
 export function StudioLightbox({ work, media, mediaSrc, onDownload, onClose }: { work: StudioWork; media: StudioMedia; mediaSrc: (media: StudioMedia) => string; onDownload?: (index: number) => void; onClose: () => void }) {
@@ -10,6 +11,8 @@ export function StudioLightbox({ work, media, mediaSrc, onDownload, onClose }: {
     const [index, setIndex] = useState(() => Math.max(0, items.indexOf(media)));
     const current = items[index] || media;
     const multiple = items.length > 1;
+    // 提示词默认显示两行，点一下展开全文。
+    const [captionOpen, setCaptionOpen] = useState(false);
 
     useEffect(() => {
         const onKey = (event: KeyboardEvent) => {
@@ -28,7 +31,7 @@ export function StudioLightbox({ work, media, mediaSrc, onDownload, onClose }: {
 
     const step = (delta: number) => setIndex((value) => (value + delta + items.length) % items.length);
     return createPortal(
-        <div className="studio-lightbox" role="dialog" aria-modal="true" aria-label={studioWorkTitle(work)} onClick={onClose}>
+        <div className="studio-lightbox studio-popup" role="dialog" aria-modal="true" aria-label={studioWorkTitle(work)} onClick={onClose}>
             <div className="studio-lightbox-actions" onClick={(event) => event.stopPropagation()}>
                 {multiple ? <span className="studio-lightbox-count">{index + 1} / {items.length}</span> : null}
                 {onDownload ? <button type="button" aria-label="下载" title="下载" onClick={() => onDownload(work.media.indexOf(current))}><Download aria-hidden /></button> : null}
@@ -41,7 +44,18 @@ export function StudioLightbox({ work, media, mediaSrc, onDownload, onClose }: {
                 <img key={mediaSrc(current)} className="studio-lightbox-media" src={mediaSrc(current)} alt={studioWorkTitle(work)} draggable={false} onClick={(event) => event.stopPropagation()} />
             )}
             {multiple ? <button type="button" className="studio-lightbox-nav is-next" aria-label="下一张" onClick={(event) => { event.stopPropagation(); step(1); }}><ChevronRight aria-hidden /></button> : null}
-            {work.prompt ? <p className="studio-lightbox-caption" onClick={(event) => event.stopPropagation()}>{work.prompt}</p> : null}
+            {work.prompt ? (
+                <StudioPromptText
+                    text={work.prompt}
+                    references={work.references}
+                    mediaSrc={mediaSrc}
+                    className={`studio-lightbox-caption${captionOpen ? " is-open" : ""}`}
+                    onClick={(event) => {
+                        event.stopPropagation();
+                        if (!(event.target as HTMLElement).closest("mark")) setCaptionOpen((value) => !value);
+                    }}
+                />
+            ) : null}
         </div>,
         document.body,
     );

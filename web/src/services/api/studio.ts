@@ -13,6 +13,8 @@ export type StudioMedia = {
     width?: number;
     height?: number;
     durationMs?: number;
+    /** 参考素材的文件名。 */
+    name?: string;
 };
 
 export type StudioWork = Omit<GenerationTask, "inputJson" | "resultJson" | "attempts"> & {
@@ -23,6 +25,8 @@ export type StudioWork = Omit<GenerationTask, "inputJson" | "resultJson" | "atte
     favorite: boolean;
     error?: string;
     media: StudioMedia[];
+    /** 生成时用的参考素材，同类按提交顺序：@图片1 是第一张图片。 */
+    references?: StudioMedia[];
     settings?: Record<string, unknown>;
     attempts?: number;
     /** 所在文件夹；未归类时为空。 */

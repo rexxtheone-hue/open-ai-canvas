@@ -19,6 +19,8 @@ type StudioMedia struct {
 	Width      int    `json:"width,omitempty"`
 	Height     int    `json:"height,omitempty"`
 	DurationMs int64  `json:"durationMs,omitempty"`
+	// Name 只用于参考素材，显示文件名。
+	Name string `json:"name,omitempty"`
 }
 
 // StudioWork 是作品库的一条记录：任务状态、产物、收藏状态，以及「再次生成」所需的设置快照。
@@ -26,14 +28,16 @@ type StudioWork struct {
 	TaskSummary
 	Kind string `json:"kind"`
 	// Source 是作品来自哪个产品：studio 或 canvas。
-	Source   string         `json:"source"`
-	Tool     string         `json:"tool,omitempty"`
-	Favorite bool           `json:"favorite"`
-	Error    string         `json:"error,omitempty"`
-	Media    []StudioMedia  `json:"media"`
-	Settings map[string]any `json:"settings,omitempty"`
-	FolderID string         `json:"folderId,omitempty"`
-	LabelIDs []string       `json:"labelIds,omitempty"`
+	Source   string        `json:"source"`
+	Tool     string        `json:"tool,omitempty"`
+	Favorite bool          `json:"favorite"`
+	Error    string        `json:"error,omitempty"`
+	Media    []StudioMedia `json:"media"`
+	// References 是生成时用的参考素材，同类按提交顺序排列，提示词里的 @图片1 对应第一张图片。
+	References []StudioMedia  `json:"references,omitempty"`
+	Settings   map[string]any `json:"settings,omitempty"`
+	FolderID   string         `json:"folderId,omitempty"`
+	LabelIDs   []string       `json:"labelIds,omitempty"`
 }
 
 type StudioWorkPage struct {
@@ -172,6 +176,7 @@ func studioWorkFromTask(task model.Task, summary TaskSummary, favorite bool) Stu
 		work.Error = truncateRunes(task.Error, 500)
 	}
 	work.Tool, work.Settings = studioSettingsFromInput(task.InputJSON)
+	work.References = studioReferencesFromInput(task.InputJSON)
 	// 带品牌要求的作品，卡片和「再次生成」显示用户自己写的提示词，品牌部分由套件重新拼接。
 	if prompt, ok := work.Settings["studioPrompt"].(string); ok {
 		delete(work.Settings, "studioPrompt")
@@ -294,6 +299,31 @@ func studioSettingsFromInput(raw string) (string, map[string]any) {
 	}
 	tool, _ := input.Metadata["studioTool"].(string)
 	return strings.TrimSpace(tool), settings
+}
+
+// studioReferencesFromInput 取出任务用的参考素材，只给存储键或网址，不下发内嵌的 data: 内容。
+func studioReferencesFromInput(raw string) []StudioMedia {
+	var input struct {
+		ReferenceImages []providerMedia `json:"referenceImages"`
+		ReferenceVideos []providerMedia `json:"referenceVideos"`
+		ReferenceAudios []providerMedia `json:"referenceAudios"`
+	}
+	if strings.TrimSpace(raw) == "" || json.Unmarshal([]byte(raw), &input) != nil {
+		return nil
+	}
+	var refs []StudioMedia
+	for _, group := range []struct {
+		kind  string
+		items []providerMedia
+	}{{"image", input.ReferenceImages}, {"video", input.ReferenceVideos}, {"audio", input.ReferenceAudios}} {
+		for _, item := range group.items {
+			if media, ok := (studioResultMedia{DataURL: item.DataURL, URL: item.URL, StorageKey: item.StorageKey, MimeType: item.MimeType, Width: item.Width, Height: item.Height, DurationMs: item.DurationMs}).toMedia(group.kind); ok {
+				media.Name = truncateRunes(strings.TrimSpace(item.Name), 120)
+				refs = append(refs, media)
+			}
+		}
+	}
+	return refs
 }
 
 func (s *Service) SetStudioFavorite(userID string, taskID string, favorite bool) error {

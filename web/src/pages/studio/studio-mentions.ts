@@ -33,6 +33,14 @@ export function studioMentions(attachments: CreationAttachment[]): StudioMention
     });
 }
 
+/** 标记对应的素材种类和同类序号（从 1 开始）；不是标记时返回 null。 */
+export function studioMentionTarget(token: string): { kind: StudioMentionKind; index: number } | null {
+    const match = /^@(图片|视频|音频|Image|Video|Audio)(\d+)$/i.exec(token.trim());
+    if (!match) return null;
+    const kind = KIND_BY_WORD[match[1].toLowerCase()] || KIND_BY_WORD[match[1]];
+    return kind ? { kind, index: Number(match[2]) } : null;
+}
+
 /** 把提示词切成普通文字和标记两类片段，用于在输入框里高亮标记。 */
 export function splitStudioMentions(text: string): Array<{ text: string; mention: boolean }> {
     const parts: Array<{ text: string; mention: boolean }> = [];

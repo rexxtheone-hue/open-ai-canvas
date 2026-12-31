@@ -15,6 +15,7 @@ import type { StudioKind, StudioLabel, StudioMedia, StudioWork } from "@/service
 import { studioSelectionRange, studioWorkFileName, studioWorkIsActive, studioWorkTitle } from "./studio-library-model";
 import { notifyStudioWorksChanged, useStudioWorks, type StudioWorksFilter } from "./use-studio-works";
 import { StudioLightbox } from "./studio-lightbox";
+import { StudioPromptText } from "./studio-prompt-text";
 import { StudioPublishModal } from "./studio-publish-modal";
 import { StudioSaveCharacterModal } from "./studio-save-character";
 import { StudioFolderSection, StudioLabelDot, StudioLabelFilter, StudioLabelWorks, StudioMoveToFolder, useStudioOrganize } from "./studio-organize";
@@ -570,7 +571,7 @@ function StudioWorkMedia({ work, media, onPreview }: { work: StudioWork; media: 
     if (media.kind === "audio") {
         return (
             <div className="studio-work-media studio-work-audio">
-                <p>{work.prompt}</p>
+                <StudioPromptText text={work.prompt} references={work.references} mediaSrc={studioMediaSrc} />
                 <audio controls preload="none" src={studioMediaSrc(media)} aria-label="播放配音" />
             </div>
         );
