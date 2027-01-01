@@ -585,7 +585,14 @@ func registerWorkflowTools(server *mcp.Server, svc *service.Service) {
 			if len(results) == 0 || results[0].Status != "confirmed" {
 				return toolError(errors.New("media_id is not a confirmed upload"))
 			}
-			return toolJSON(map[string]any{"action": in.Action, "media_id": in.MediaID, "type": results[0].Type, "url": results[0].URL}, "The film is shown to the user. Its link: "+results[0].URL), nil
+			result := toolJSON(map[string]any{"action": in.Action, "media_id": in.MediaID, "type": results[0].Type, "url": results[0].URL}, "The film is shown to the user. Its link: "+results[0].URL)
+			// 结果卡片只认 generations，少了它会一直停在 Loading；正文保持原样。
+			card := map[string]any{"status": "succeeded", "outputs": []map[string]any{{"type": firstNonEmptyString(results[0].Type, "video"), "url": results[0].URL}}}
+			if base, _ := ctx.Value(mcpBaseKey{}).(string); strings.HasPrefix(base, "https://") {
+				card["webUrl"] = strings.TrimRight(base, "/") + "/studio"
+			}
+			result.StructuredContent = map[string]any{"action": in.Action, "media_id": in.MediaID, "type": results[0].Type, "url": results[0].URL, "generations": []map[string]any{card}}
+			return result, nil
 		})
 
 	for _, kind := range []string{"image", "video", "audio"} {
