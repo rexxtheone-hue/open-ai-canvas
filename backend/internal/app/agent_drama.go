@@ -84,6 +84,17 @@ func dramaRoleRequest(style, role string, seconds float64, resolution string) (s
 }
 
 func (s *Service) quoteWorkflowParams(ctx context.Context, user *model.User, kind string, params map[string]any) (float64, string, error) {
+	each, unavailable, _, err := s.quoteWorkflowParamsDetail(ctx, user, kind, params)
+	return each, unavailable, err
+}
+
+// audioQuoteDetail 是按秒计费的音频报价的依据：估计的秒数和每秒单价。
+type audioQuoteDetail struct {
+	Seconds          float64
+	CreditsPerSecond float64
+}
+
+func (s *Service) quoteWorkflowParamsDetail(ctx context.Context, user *model.User, kind string, params map[string]any) (float64, string, *audioQuoteDetail, error) {
 	modelName := paramString(params, "model")
 	clean := map[string]any{}
 	for key, value := range params {
@@ -97,27 +108,30 @@ func (s *Service) quoteWorkflowParams(ctx context.Context, user *model.User, kin
 	}
 	req, _, err := s.workflowRequest(ctx, user, kind, clean)
 	if err != nil {
-		return 0, "", err
+		return 0, "", nil, err
 	}
 	req.Operation = ""
 	quote, err := s.QuoteOpenAPIGeneration(ctx, user, req)
 	if err != nil {
 		if kind == "audio" {
-			return 0, "这个音频模型本站暂时报不出价", nil
+			return 0, "这个音频模型本站暂时报不出价", nil, nil
 		}
-		return 0, "", fmt.Errorf("%s：%w", modelName, err)
+		return 0, "", nil, fmt.Errorf("%s：%w", modelName, err)
 	}
 	each, _ := quote["creditsEach"].(float64)
 	if kind == "audio" && quote["billingMode"] == "per_second" {
 		unit, _ := quote["creditsPerSecond"].(float64)
 		minimum, _ := quote["minCredits"].(float64)
-		each = math.Max(unit*estimatedAudioSeconds(params, req.Prompt), minimum)
+		seconds := estimatedAudioSeconds(params, req.Prompt)
+		each = math.Max(unit*seconds, minimum)
+		return each, "", &audioQuoteDetail{Seconds: seconds, CreditsPerSecond: unit}, nil
 	}
-	return each, "", nil
+	return each, "", nil, nil
 }
 
-// estimatedAudioSeconds 是按秒计费的音频在生成前的估计长度：有 duration 用 duration，
-// 否则按稿子字数算（中文每秒 4.8 字、英文每秒 2.5 词），再按 speech_rate 调整。结算按实际长度。
+// estimatedAudioSeconds 是按秒计费的音频在生成前的估计长度：有 duration 用 duration，否则按稿子字数算。结算按实际长度。
+// 语速按实测：ElevenLabs 读中文每秒约 3.6 字；SeedAudio 用本人声音每秒约 4.4 字，speech_rate 对它不起作用；
+// SeedAudio 预设声音 speech_rate 为 0 时每秒约 4 字（20 时约 4.8 字）。英文每秒 2.5 词。
 func estimatedAudioSeconds(params map[string]any, text string) float64 {
 	if seconds := paramNumber(params["duration"]); seconds > 0 {
 		return math.Ceil(seconds)
@@ -137,13 +151,34 @@ func estimatedAudioSeconds(params map[string]any, text string) float64 {
 			inWord = false
 		}
 	}
-	seconds := float64(han)/4.8 + float64(words)/2.5
-	if rate, ok := params["speech_rate"]; ok {
+	hanRate, ownVoice := 4.0, audioUsesOwnVoice(params)
+	switch {
+	case paramString(params, "model") == "elevenlabs_tts":
+		hanRate = 3.6
+	case ownVoice:
+		hanRate = 4.4
+	}
+	seconds := float64(han)/hanRate + float64(words)/2.5
+	if rate, ok := params["speech_rate"]; ok && !ownVoice {
 		if speed := (paramNumber(rate) + 100) / 100; speed > 0 {
 			seconds /= speed
 		}
 	}
 	return math.Max(1, math.Ceil(seconds))
+}
+
+// audioUsesOwnVoice 判断这条配音是不是用本人声音（声音库里的，或附了参考音频）。
+func audioUsesOwnVoice(params map[string]any) bool {
+	if paramString(params, "voice_type") == "element" {
+		return true
+	}
+	medias, _ := params["medias"].([]any)
+	for _, item := range medias {
+		if media, ok := item.(map[string]any); ok && strings.HasPrefix(paramString(media, "role"), "audio") {
+			return true
+		}
+	}
+	return false
 }
 
 // EstimateWorkflowCost 是 estimate_image_cost / estimate_video_cost / estimate_audio_cost：一项请求的报价，不生成任何东西。
@@ -166,11 +201,16 @@ func (s *Service) EstimateWorkflowCost(ctx context.Context, user *model.User, ki
 	if count < 1 {
 		count = 1
 	}
-	each, unavailable, err := s.quoteWorkflowParams(ctx, user, kind, withoutKeys(params, "get_cost", "run_id", "count"))
+	each, unavailable, detail, err := s.quoteWorkflowParamsDetail(ctx, user, kind, withoutKeys(params, "get_cost", "run_id", "count"))
 	if err != nil {
 		return nil, err
 	}
 	out := map[string]any{"model": paramString(params, "model"), "count": count, "credits_each": roundCredits(each), "credits": roundCredits(each * count)}
+	if detail != nil {
+		out["estimated_seconds"] = detail.Seconds
+		out["credits_per_second"] = detail.CreditsPerSecond
+		out["note"] = "An estimate from the text length. Speech is charged per second of the finished audio, so the final charge follows the actual length: say so when you quote it."
+	}
 	if unavailable != "" {
 		out["unavailable"] = unavailable
 	}

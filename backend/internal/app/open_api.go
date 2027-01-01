@@ -785,6 +785,10 @@ func (s *Service) openAPIGeneration(ctx context.Context, userID string, task *mo
 	if task.BillingOrderID != "" {
 		if order, err := s.repo.BillingOrder(task.BillingOrderID); err == nil {
 			net := order.AmountMicrocredits - order.RefundedAmountMicrocredits
+			// 按实际用量结算的订单（按秒的配音、按 Token 的）显示结算后的数，不是提交时预扣的那一笔。
+			if order.Status == model.BillingStatusSettled && order.ActualAmountMicrocredits > 0 {
+				net = order.ActualAmountMicrocredits
+			}
 			if order.WalletID != "" {
 				g.PriceMYR = formatRinggit(net)
 			} else {

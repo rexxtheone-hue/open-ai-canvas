@@ -560,6 +560,8 @@ func registerWorkflowTools(server *mcp.Server, svc *service.Service) {
 				statuses := svc.WorkflowJobStatuses(ctx, user, in.Jobs)
 				summary := fmt.Sprintf("%s: %d jobs shown to the user.", firstNonEmptyString(in.Stage, "Generations"), len(statuses))
 				result := withPreviews(svc, user, toolJSON(map[string]any{"stage": in.Stage, "jobs": statuses}, summary), generations...)
+				// 卡片只认 generations，少了它会一直停在 Loading；正文保持原样。
+				result.StructuredContent = map[string]any{"stage": in.Stage, "jobs": statuses, "generations": mcpWidgetData(generations...)["generations"]}
 				return result, nil
 			})
 	}
