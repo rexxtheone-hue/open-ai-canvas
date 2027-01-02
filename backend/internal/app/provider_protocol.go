@@ -33,10 +33,13 @@ func declarativeProtocolPollPolicy(mode string) videoPollPolicy {
 	if mode == "video" {
 		return defaultVideoPollPolicy()
 	}
+	// 图片、音频上游已接单后，轮询遇到 5xx/429/超时只是查询失败，任务本身可能已成功；
+	// 继续轮询而不是判失败退款，否则上游照样扣费、作品却丢了。
 	return videoPollPolicy{
 		Interval:          2500 * time.Millisecond,
 		MaxNotFoundMisses: 1,
 		MaxDownloadTries:  3,
+		RetryTransient:    true,
 		Sleep:             sleepContext,
 	}
 }

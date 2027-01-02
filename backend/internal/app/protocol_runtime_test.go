@@ -391,8 +391,8 @@ func TestDeclarativeProtocolPollingPolicyOnlyChangesVideoBehavior(t *testing.T) 
 	}
 
 	image := declarativeProtocolPollPolicy("image")
-	if image.InitialDelay != 0 || image.Interval != 2500*time.Millisecond || image.RetryTransient {
-		t.Fatalf("image polling policy = %#v, want legacy immediate fail-fast polling", image)
+	if image.InitialDelay != 0 || image.Interval != 2500*time.Millisecond || !image.RetryTransient || image.MaxNotFoundMisses != 1 {
+		t.Fatalf("image polling policy = %#v, want immediate polling that survives gateway errors", image)
 	}
 }
 

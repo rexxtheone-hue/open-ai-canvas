@@ -88,3 +88,17 @@ func TestGenericVideoUsageRequiresPositiveFinalIntegerTokens(t *testing.T) {
 		}
 	}
 }
+
+func TestPollErrorRequestIDDoesNotReplaceProviderTaskID(t *testing.T) {
+	body := `{"contract_version":"2026-09-14.1","error":{"code":"task_query_failed","message":"任务状态查询失败，请稍后重新查询，勿重复生成。"},"request_id":"202701020621135136871038268d9d6sZBbp7g5"}`
+	log := &model.ApiCallLog{Capability: "image", RequestKind: "poll", Path: "/v1/tasks/task_Vt2fdW9m8mVfJzYex8bg", Status: model.ApiCallStatusFailed, StatusCode: 502, ProviderRequestID: "task_Vt2fdW9m8mVfJzYex8bg"}
+	(&Service{}).EnrichAPICallLog(log, []byte(body))
+	if log.ProviderRequestID != "task_Vt2fdW9m8mVfJzYex8bg" {
+		t.Fatalf("provider request id = %q, want the original task id", log.ProviderRequestID)
+	}
+	created := &model.ApiCallLog{Capability: "image", RequestKind: "create", Path: "/v1/images/generations", Status: model.ApiCallStatusSucceeded, StatusCode: 200}
+	(&Service{}).EnrichAPICallLog(created, []byte(`{"id":"task_new","status":"queued","request_id":"req-1"}`))
+	if created.ProviderRequestID != "task_new" {
+		t.Fatalf("create provider request id = %q, want task_new", created.ProviderRequestID)
+	}
+}

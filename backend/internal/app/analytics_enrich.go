@@ -159,7 +159,12 @@ func (s *Service) enrichAPICallLogPayload(log *model.ApiCallLog, payload map[str
 		}
 		log.CachedTokens = firstInt64(usageMetadata, "cachedContentTokenCount")
 	}
-	if extracted, err := firstJSONString(payload, "task_id", "id", "request_id", "name"); err == nil {
+	if log.Status == model.ApiCallStatusFailed || payload["error"] != nil {
+		// 错误响应里的 request_id 是网关追踪号，不是上游任务 ID；覆盖后任务就查不回来了。
+		if extracted, err := firstJSONString(payload, "task_id", "id"); err == nil {
+			log.ProviderRequestID = firstNonEmpty(nestedTaskID, log.ProviderRequestID, extracted)
+		}
+	} else if extracted, err := firstJSONString(payload, "task_id", "id", "request_id", "name"); err == nil {
 		log.ProviderRequestID = firstNonEmpty(nestedTaskID, extracted, log.ProviderRequestID)
 	} else {
 		log.ProviderRequestID = firstNonEmpty(nestedTaskID, log.ProviderRequestID)
