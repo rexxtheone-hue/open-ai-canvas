@@ -12,8 +12,9 @@ import (
 // MCP Apps 结果卡片：ChatGPT（以及支持 MCP Apps 的客户端）用它在对话里直接显示生成的图片和视频，
 // 不再由模型自己找图。改动 HTML 时换一个新的 URI，客户端按 URI 缓存。
 const (
-	mcpWidgetURI  = "ui://omnimuse/result-v1.html"
-	mcpWidgetMIME = "text/html;profile=mcp-app"
+	mcpWidgetURI    = "ui://omnimuse/result-v2.html"
+	mcpWidgetOldURI = "ui://omnimuse/result-v1.html"
+	mcpWidgetMIME   = "text/html;profile=mcp-app"
 )
 
 type mcpBaseKey struct{}
@@ -44,15 +45,19 @@ func mcpWidgetData(generations ...*service.OpenAPIGeneration) map[string]any {
 }
 
 func registerMCPWidget(server *mcp.Server) {
-	server.AddResource(&mcp.Resource{URI: mcpWidgetURI, Name: "omnimuse-result", Title: "OmniMuse result", MIMEType: mcpWidgetMIME},
-		func(ctx context.Context, _ *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
-			domains := []string{"https://*.r2.cloudflarestorage.com"}
-			if base, _ := ctx.Value(mcpBaseKey{}).(string); strings.HasPrefix(base, "https://") {
-				domains = append([]string{base}, domains...)
-			}
-			meta := mcp.Meta{"ui": map[string]any{"prefersBorder": true, "csp": map[string]any{"connectDomains": []string{}, "resourceDomains": domains}}}
-			return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{URI: mcpWidgetURI, MIMEType: mcpWidgetMIME, Text: mcpWidgetHTML, Meta: meta}}}, nil
-		})
+	// 旧对话里的卡片还指着上一个地址，两个地址都给同一张卡片。
+	for _, uri := range []string{mcpWidgetURI, mcpWidgetOldURI} {
+		uri := uri
+		server.AddResource(&mcp.Resource{URI: uri, Name: "omnimuse-result", Title: "OmniMuse result", MIMEType: mcpWidgetMIME},
+			func(ctx context.Context, _ *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
+				domains := []string{"https://*.r2.cloudflarestorage.com"}
+				if base, _ := ctx.Value(mcpBaseKey{}).(string); strings.HasPrefix(base, "https://") {
+					domains = append([]string{base}, domains...)
+				}
+				meta := mcp.Meta{"ui": map[string]any{"prefersBorder": true, "csp": map[string]any{"connectDomains": []string{}, "resourceDomains": domains}}}
+				return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{URI: uri, MIMEType: mcpWidgetMIME, Text: mcpWidgetHTML, Meta: meta}}}, nil
+			})
+	}
 }
 
 const mcpWidgetHTML = `<!doctype html>
@@ -80,6 +85,20 @@ const mcpWidgetHTML = `<!doctype html>
   .note { color: var(--muted); font-size: 13px; }
   .bar { height: 6px; border-radius: 99px; background: var(--chip); overflow: hidden; margin: 8px 0 4px; max-width: 360px; }
   .bar span { display: block; height: 100%; background: var(--accent); }
+  .media.audio { padding: 10px; }
+  .media audio { display: block; width: 100%; }
+  .cmp { display: grid; gap: 10px; align-items: start; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); }
+  .cmp.many { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .cmp .media img, .cmp .media video { max-height: 440px; }
+  .cap { margin-top: 8px; font-size: 13px; font-weight: 600; text-align: center; overflow-wrap: anywhere; }
+  button.pick { display: block; width: 100%; min-height: 36px; margin-top: 8px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--fg); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; overflow-wrap: anywhere; }
+  button.pick:hover { background: var(--chip); }
+  button.pick:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button.pick.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  button.pick:disabled { cursor: default; }
+  button.pick:disabled:not(.on) { opacity: .5; }
+  .err { margin: 8px 0 0; color: #c0392b; font-size: 13px; }
+  .err:empty { display: none; }
 </style>
 </head>
 <body>
@@ -89,10 +108,57 @@ const mcpWidgetHTML = `<!doctype html>
   var root = document.getElementById("root");
   function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
   function safeUrl(u) { return typeof u === "string" && /^https:\/\//i.test(u) ? u : ""; }
+  function mediaNode(g, o) {
+    var url = safeUrl(o.url), preview = safeUrl(o.previewUrl) || url;
+    if (!url) return null;
+    var media = el("div", "media");
+    if (o.type === "video") {
+      var v = el("video"); v.controls = true; v.playsInline = true; v.preload = "metadata"; v.src = url; media.appendChild(v);
+    } else if (o.type === "audio") {
+      media.className = "media audio";
+      var au = el("audio"); au.controls = true; au.preload = "metadata"; au.src = url; media.appendChild(au);
+    } else {
+      var a = el("a"); a.href = url; a.target = "_blank"; a.rel = "noopener";
+      var img = el("img"); img.src = preview; img.alt = g.label || g.prompt || "Generated image"; img.loading = "lazy"; a.appendChild(img); media.appendChild(a);
+    }
+    return media;
+  }
+  function send(text) {
+    if (window.openai && window.openai.sendFollowUpMessage) return Promise.resolve(window.openai.sendFollowUpMessage({ prompt: text }));
+    var id = nextId++;
+    return new Promise(function (resolve, reject) { pending[id] = { resolve: resolve, reject: reject }; post({ jsonrpc: "2.0", id: id, method: "ui/message", params: { role: "user", content: [{ type: "text", text: text }] } }); }).then(function (r) { if (r && r.isError) throw new Error("rejected"); });
+  }
+  function renderCompare(gens, pick) {
+    var box = el("section", "gen"), head = el("div", "head"), buttons = [], sent = false;
+    head.appendChild(el("span", "brand", "OmniMuse"));
+    box.appendChild(head);
+    var grid = el("div", "cmp" + (gens.length > 4 ? " many" : ""));
+    grid.style.setProperty("--n", String(gens.length));
+    var err = el("p", "err"); err.setAttribute("role", "alert");
+    gens.forEach(function (g) {
+      var cell = el("div", "cell"), outs = Array.isArray(g.outputs) ? g.outputs : [];
+      var node = g.status === "succeeded" && outs.length ? mediaNode(g, outs[0]) : null;
+      if (node) cell.appendChild(node);
+      else cell.appendChild(el("p", "note", g.status === "failed" || g.status === "cancelled" ? (g.error || "The generation did not finish.") + " Credits are refunded automatically." : "Still generating."));
+      if (g.label && pick && node) {
+        var b = el("button", "pick", g.label); b.type = "button"; buttons.push(b); cell.appendChild(b);
+        b.addEventListener("click", function () {
+          if (sent) return;
+          sent = true; err.textContent = ""; b.className = "pick on";
+          buttons.forEach(function (x) { x.disabled = true; });
+          send(g.label).catch(function () { sent = false; b.className = "pick"; buttons.forEach(function (x) { x.disabled = false; }); err.textContent = "Could not send. Please type your choice in the chat. / 没有发出去，请直接在对话里回复。"; notifySize(); });
+        });
+      } else if (g.label) cell.appendChild(el("div", "cap", g.label));
+      grid.appendChild(cell);
+    });
+    box.appendChild(grid); box.appendChild(err);
+    root.appendChild(box);
+  }
   function render(data) {
     var gens = data && Array.isArray(data.generations) ? data.generations : null;
     if (!gens) return;
     root.textContent = "";
+    if (data.compare && gens.length) { renderCompare(gens, !!data.pick); notifySize(); return; }
     gens.forEach(function (g) {
       var box = el("section", "gen");
       var head = el("div", "head");
@@ -104,18 +170,7 @@ const mcpWidgetHTML = `<!doctype html>
       var outs = Array.isArray(g.outputs) ? g.outputs : [];
       if (g.status === "succeeded" && outs.length) {
         var grid = el("div", "grid" + (outs.length === 1 ? " single" : ""));
-        outs.forEach(function (o) {
-          var url = safeUrl(o.url), preview = safeUrl(o.previewUrl) || url;
-          if (!url) return;
-          var media = el("div", "media");
-          if (o.type === "video") {
-            var v = el("video"); v.controls = true; v.playsInline = true; v.preload = "metadata"; v.src = url; media.appendChild(v);
-          } else {
-            var a = el("a"); a.href = url; a.target = "_blank"; a.rel = "noopener";
-            var img = el("img"); img.src = preview; img.alt = g.prompt || "Generated image"; img.loading = "lazy"; a.appendChild(img); media.appendChild(a);
-          }
-          grid.appendChild(media);
-        });
+        outs.forEach(function (o) { var media = mediaNode(g, o); if (media) grid.appendChild(media); });
         box.appendChild(grid);
         var actions = el("div", "actions");
         outs.forEach(function (o, i) { var u = safeUrl(o.url); if (!u) return; var a = el("a", "btn", outs.length > 1 ? "Download " + (i + 1) : "Download original"); a.href = u; a.target = "_blank"; a.rel = "noopener"; actions.appendChild(a); });
@@ -131,7 +186,7 @@ const mcpWidgetHTML = `<!doctype html>
     });
     notifySize();
   }
-  var nextId = 1;
+  var nextId = 1, pending = {};
   function post(msg) { try { window.parent.postMessage(msg, "*"); } catch (e) {} }
   function notifySize() { post({ jsonrpc: "2.0", method: "ui/notifications/size-changed", params: { width: document.documentElement.scrollWidth, height: document.documentElement.scrollHeight } }); }
   function fromResult(r) { return r && (r.structuredContent || r); }
@@ -140,6 +195,7 @@ const mcpWidgetHTML = `<!doctype html>
     var m = event.data;
     if (!m || m.jsonrpc !== "2.0") return;
     if (m.id === 1 && (m.result || m.error)) { post({ jsonrpc: "2.0", method: "ui/notifications/initialized" }); return; }
+    if (m.id != null && pending[m.id]) { var p = pending[m.id]; delete pending[m.id]; if (m.error) p.reject(new Error(m.error.message || "Request failed")); else p.resolve(m.result); return; }
     if (m.method === "ui/notifications/tool-result") render(fromResult(m.params));
   });
   post({ jsonrpc: "2.0", id: nextId++, method: "ui/initialize", params: { protocolVersion: "2026-01-26", appInfo: { name: "omnimuse-result", version: "1" }, appCapabilities: {} } });

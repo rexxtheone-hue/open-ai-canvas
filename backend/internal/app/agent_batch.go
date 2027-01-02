@@ -27,6 +27,7 @@ var workflowModelKeys = map[string]string{
 	"gpt_image_2_6":           "gpt-image-2.6-sunburst",
 	"nano_banana_2":           "",
 	"nano_banana_2_1":         "MODEL_000382",
+	"nano_banana_3":           "MODEL_000403",
 	"wan_3_0":                 "MODEL_000049",
 	"wan3_0_prime":            "MODEL_000063",
 	"seed_audio":              "seed-audio-1.0-or",

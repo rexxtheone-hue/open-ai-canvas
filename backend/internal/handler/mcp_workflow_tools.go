@@ -47,7 +47,7 @@ func batchSchema(kind string) string {
 	} else {
 		extra = `,"resolution":{"type":"string"},"quality":{"type":"string"}`
 	}
-	params := `{"type":"object","properties":{"model":{"type":"string","description":"Model id (seedance_2_5, seedream_5_5, seedream_v5_pro, gpt_image_2_6, gpt_image_2_6_flare, elevenlabs_tts, seed_audio) or an OmniMuse model id from list_models."},"prompt":{"description":"Text, or {\"ref\": \"sandbox:<path>\"} for a checked prompt file in the sandbox.","anyOf":[{"type":"string"},` + refSchema + `]},"count":{"type":"number","const":1},"aspect_ratio":{"type":"string"},"drama_ads_id":{"description":"The drama_ads_id get_drama_ads_config returned; repeat it on every item of the drama."},"medias":` + mediasSchema + extra + `},"required":["model"],"additionalProperties":{}}`
+	params := `{"type":"object","properties":{"model":{"type":"string","description":"Model id (seedance_2_5, seedream_5_5, seedream_v5_pro, gpt_image_2_6, gpt_image_2_6_flare, nano_banana_3, elevenlabs_tts, seed_audio) or an OmniMuse model id from list_models."},"prompt":{"description":"Text, or {\"ref\": \"sandbox:<path>\"} for a checked prompt file in the sandbox.","anyOf":[{"type":"string"},` + refSchema + `]},"count":{"type":"number","const":1},"aspect_ratio":{"type":"string"},"drama_ads_id":{"description":"The drama_ads_id get_drama_ads_config returned; repeat it on every item of the drama."},"medias":` + mediasSchema + extra + `},"required":["model"],"additionalProperties":{}}`
 	return `{"type":"object","properties":{"requests":{"anyOf":[{"minItems":1,"maxItems":12,"type":"array","items":{"type":"object","properties":{"index":{"type":"integer","minimum":0,"description":"Caller-provided stable index, such as the scene number."},"params":{"anyOf":[` + params + `,` + refSchema + `]}},"required":["index","params"],"additionalProperties":false},"description":"Ordered generation requests. Response jobs keep the provided indices."},` + refSchema + `],"description":"Ordered requests, or {\"ref\": \"sandbox:<path>#/requests\"} naming a sandbox JSON file that holds them."}},"required":["requests"]}`
 }
 
@@ -55,7 +55,7 @@ func audioParamsSchema() string {
 	return `{"type":"object","properties":{"model":{"type":"string","description":"Audio model id: elevenlabs_tts (speech, the default, with a preset voice_id), seed_audio (speech in the voice of a recording), mirelo_text_to_audio (one sound effect, set duration) or elevenlabs_music (ElevenLabs Music, the music model to use for every music bed, instrumental or with vocals; write the length in the prompt, e.g. \"Length: 80 seconds.\"; charged per second)."},"duration":{"type":"integer","minimum":1,"description":"Seconds, for mirelo_text_to_audio."},"prompt":{"description":"The words to speak or the sound or music to make, or {\"ref\": \"sandbox:<path>\"}.","anyOf":[{"type":"string","minLength":1},` + refSchema + `]},"count":{"type":"number","const":1},"voice_type":{"type":"string","enum":["preset","element"]},"voice_id":{"type":"string"},"format":{"type":"string","enum":["mp3","wav","ogg_opus","pcm"]},"speech_rate":{"type":"number","minimum":-50,"maximum":100},"medias":` + mediasSchema + `},"required":["model","prompt"],"additionalProperties":{}}`
 }
 
-const jobsSchema = `{"minItems":1,"maxItems":%d,"type":"array","items":{"type":"object","properties":{"index":{"type":"integer","minimum":0,"description":"Stable index returned by the batch generation tool."},"job_id":{"type":"string"}},"required":["index","job_id"],"additionalProperties":false}}`
+const jobsSchema = `{"minItems":1,"maxItems":%d,"type":"array","items":{"type":"object","properties":{"index":{"type":"integer","minimum":0,"description":"Stable index returned by the batch generation tool."},"job_id":{"type":"string"},"label":{"type":"string","maxLength":40,"description":"Optional short name shown under this result in show_generation_by_ids, such as A · Polished."}},"required":["index","job_id"],"additionalProperties":false}}`
 
 func rawSchema(text string) json.RawMessage {
 	return json.RawMessage(text)
@@ -531,7 +531,7 @@ func registerWorkflowTools(server *mcp.Server, svc *service.Service) {
 
 	stageOrGallery := func(name, title, description string, max int) {
 		server.AddTool(&mcp.Tool{Name: name, Title: title, Meta: mcpWidgetToolMeta("Loading…", "Shown"), Description: description,
-			InputSchema: rawSchema(`{"type":"object","properties":{"stage":{"type":"string","maxLength":60,"description":"The stage's name, as the approval question names it."},"jobs":` + fmt.Sprintf(jobsSchema, max) + `,"drama_ads_id":{"description":"The drama_ads_id get_drama_ads_config returned for this film."}},"required":["jobs"]}`)},
+			InputSchema: rawSchema(`{"type":"object","properties":{"stage":{"type":"string","maxLength":60,"description":"The stage's name, as the approval question names it."},"jobs":` + fmt.Sprintf(jobsSchema, max) + `,"pick":{"type":"boolean","description":"With labels: put a button under each result that sends its label back to the chat as the user's choice."},"drama_ads_id":{"description":"The drama_ads_id get_drama_ads_config returned for this film."}},"required":["jobs"]}`)},
 			func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 				user, err := mcpUser(ctx)
 				if err != nil {
@@ -540,33 +540,60 @@ func registerWorkflowTools(server *mcp.Server, svc *service.Service) {
 				var in struct {
 					Stage string                `json:"stage"`
 					Jobs  []service.WorkflowJob `json:"jobs"`
+					Pick  bool                  `json:"pick"`
+				}
+				var named struct {
+					Jobs []struct {
+						Label string `json:"label"`
+					} `json:"jobs"`
 				}
 				if err := json.Unmarshal(req.Params.Arguments, &in); err != nil {
 					return toolError(err)
 				}
+				_ = json.Unmarshal(req.Params.Arguments, &named)
 				if len(in.Jobs) == 0 || len(in.Jobs) > max {
 					return toolError(fmt.Errorf("jobs must hold 1-%d items", max))
 				}
 				generations := []*service.OpenAPIGeneration{}
-				for _, job := range in.Jobs {
+				labels := []string{}
+				compare := false
+				for i, job := range in.Jobs {
 					id, err := svc.ResolveWorkflowJobID(user, job.JobID)
 					if err != nil {
 						continue
 					}
 					if g, err := svc.OpenAPIGeneration(ctx, user, id); err == nil {
+						label := ""
+						if i < len(named.Jobs) {
+							label = strings.TrimSpace(named.Jobs[i].Label)
+						}
+						compare = compare || label != ""
 						generations = append(generations, g)
+						labels = append(labels, label)
 					}
 				}
 				statuses := svc.WorkflowJobStatuses(ctx, user, in.Jobs)
 				summary := fmt.Sprintf("%s: %d jobs shown to the user.", firstNonEmptyString(in.Stage, "Generations"), len(statuses))
 				result := withPreviews(svc, user, toolJSON(map[string]any{"stage": in.Stage, "jobs": statuses}, summary), generations...)
 				// 卡片只认 generations，少了它会一直停在 Loading；正文保持原样。
-				result.StructuredContent = map[string]any{"stage": in.Stage, "jobs": statuses, "generations": mcpWidgetData(generations...)["generations"]}
+				cards, _ := mcpWidgetData(generations...)["generations"].([]map[string]any)
+				for i := range cards {
+					if i < len(labels) && labels[i] != "" {
+						cards[i]["label"] = labels[i]
+					}
+				}
+				structured := map[string]any{"stage": in.Stage, "jobs": statuses, "generations": cards}
+				// 带名字的一组并排显示，方便比较；pick 时每项下面有按钮，点了把名字发回对话。
+				if compare {
+					structured["compare"] = true
+					structured["pick"] = in.Pick
+				}
+				result.StructuredContent = structured
 				return result, nil
 			})
 	}
 	stageOrGallery("ads_studio_story_stage", "Drama stage", "Show one stage of a /drama-ads film as one grid: pass the stage name and the indexed jobs the batch tools returned; call it once right after each send, as the last call before the approval question; never show_generation_by_ids for a stage.", 24)
-	stageOrGallery("show_generation_by_ids", "Show generations", "Render exactly 1-60 requested generation jobs in one gallery, ordered by index. Use once every jobs_wait group is terminal. Pass the complete indexed set collected from the batch tools.", 60)
+	stageOrGallery("show_generation_by_ids", "Show generations", "Render exactly 1-60 requested generation jobs in one gallery, ordered by index. Use once every jobs_wait group is terminal. Pass the complete indexed set collected from the batch tools. To let the user compare candidates, give each job a label: the results then sit side by side under their labels, and with pick true each gets a button that sends its label back as the user's choice.", 60)
 
 	server.AddTool(&mcp.Tool{Name: "show_result", Title: "Show final video", Meta: mcpWidgetToolMeta("Loading…", "Shown"),
 		Description: "Display a final completed video with preview and download. Call after verifying the final export. Include a nonempty action string, optionally meta as any JSON object, and media_id (a confirmed owned video). Never pass a job ID, local path or unfinished render.",

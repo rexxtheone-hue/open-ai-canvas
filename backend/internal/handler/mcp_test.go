@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -145,6 +146,23 @@ func TestMCPOAuthFlowListsToolsAndRotatesRefreshTokens(t *testing.T) {
 	}
 	if bad := mcpCall(router, tokens.AccessToken, `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"choice_widget","arguments":{"questions":[{"question":"清晰度","options":[{"label":"720p"}]}],"submit_label":"开始"}}}`); !strings.Contains(bad.Body.String(), `"isError":true`) {
 		t.Fatalf("a question with one option must be rejected: %s", bad.Body.String())
+	}
+	question := `{"question":"Q%d","options":[{"label":"a"},{"label":"b"}]}`
+	asked := func(n int) string {
+		items := make([]string, n)
+		for i := range items {
+			items[i] = fmt.Sprintf(question, i)
+		}
+		return mcpCall(router, tokens.AccessToken, `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"choice_widget","arguments":{"questions":[`+strings.Join(items, ",")+`],"submit_label":"ok"}}}`).Body.String()
+	}
+	if body := asked(6); !strings.Contains(body, `"mode":"choice"`) {
+		t.Fatalf("six questions must be accepted: %s", body)
+	}
+	if body := asked(7); !strings.Contains(body, `"isError":true`) {
+		t.Fatalf("seven questions must be rejected: %s", body)
+	}
+	if old := mcpCall(router, tokens.AccessToken, `{"jsonrpc":"2.0","id":9,"method":"resources/read","params":{"uri":"`+mcpWidgetOldURI+`"}}`); !strings.Contains(old.Body.String(), "ui/notifications/tool-result") {
+		t.Fatalf("cards of earlier chats must still load: %.400s", old.Body.String())
 	}
 	if panel := mcpCall(router, tokens.AccessToken, `{"jsonrpc":"2.0","id":6,"method":"resources/read","params":{"uri":"`+mcpChoiceWidgetURI+`"}}`); !strings.Contains(panel.Body.String(), "ui/notifications/tool-result") {
 		t.Fatalf("choice panel body=%.400s", panel.Body.String())
