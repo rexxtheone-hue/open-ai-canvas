@@ -18,8 +18,7 @@ import (
 )
 
 // onetake、video-montage 是我们自己用的工作流，只给管理员；顾客做口播用 promo-reel。
-// viral（照参考视频复刻）还在试，先只给管理员。
-var mcpAdminOnlyWorkflows = map[string]bool{"onetake": true, "video-montage": true, "viral": true}
+var mcpAdminOnlyWorkflows = map[string]bool{"onetake": true, "video-montage": true}
 
 func mcpWorkflowAllowed(ctx context.Context, name string) bool {
 	if !mcpAdminOnlyWorkflows[strings.TrimSpace(name)] {
@@ -465,7 +464,7 @@ func registerWorkflowTools(server *mcp.Server, svc *service.Service) {
 		})
 
 	server.AddTool(&mcp.Tool{Name: "get_workflow_instructions", Title: "Load a workflow", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
-		Description: "Load 'drama-ads' when the user selected /drama-ads (micro drama ad), 'ugc-video' for /ugc-video, 'short-drama' for /short-drama (a short drama episode from a script or an idea), 'promo-reel' for /promo-reel (a finished talking-presenter reel, from an idea to the edited video), and 'story-animation' for /story-animation (a faceless what-if short drawn in code). Call with NO argument to list available workflows. Call with a workflow name to load that workflow's full SKILL.md plus the list of files readable via get_workflow_bundle_file.",
+		Description: "Load 'drama-ads' when the user selected /drama-ads (micro drama ad), 'ugc-video' for /ugc-video, 'short-drama' for /short-drama (a short drama episode from a script or an idea), 'promo-reel' for /promo-reel (a finished talking-presenter reel, from an idea to the edited video), 'story-animation' for /story-animation (a faceless what-if short drawn in code), and 'viral' for /viral (one video remade shot for shot from a reference video the user gives). Call with NO argument to list available workflows. Call with a workflow name to load that workflow's full SKILL.md plus the list of files readable via get_workflow_bundle_file.",
 		InputSchema: rawSchema(`{"type":"object","properties":{"workflow":{"type":"string","minLength":1,"description":"Workflow name. Omit to list all available workflows."}}}`)},
 		func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			var in struct {

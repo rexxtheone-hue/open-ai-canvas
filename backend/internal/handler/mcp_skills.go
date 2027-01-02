@@ -280,6 +280,7 @@ var mcpWorkflowPrompts = []mcpSkill{
 	{Name: "story-animation", Title: "Story animation", Summary: "A faceless what-if short, about 60 seconds, every frame drawn in code, with one voiceover", Argument: "the what-if topic, and optionally a style"},
 	{Name: "drama-ads", Title: "Micro drama ad", Summary: "A short drama ad for your product", Argument: "the product and the story you want"},
 	{Name: "ugc-video", Title: "UGC video", Summary: "A finished UGC video: creator review, voiceover, unboxing, try-on, tutorial or website tour", Argument: "the product and the kind of UGC video"},
+	{Name: "viral", Title: "Viral remake", Summary: "Remake a video that works, shot for shot, with your own product, words and people", Argument: "the reference video link, and what to promote"},
 }
 
 func firstNonEmptyString(values ...string) string {

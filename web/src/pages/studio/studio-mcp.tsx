@@ -83,6 +83,7 @@ const WORKFLOWS = [
     { name: "onetake", title: "口播短片", text: "一位 AI 主持人对着镜头讲你的主题或稿子，剪成带标题和画面的成片", ask: "用我的稿子做一条口播短片" },
     { name: "story-animation", title: "故事动画", text: "不露脸的「如果……会怎样」短片，画面全部用程序画，只有配音要花积分", ask: "做一支故事动画：如果马来西亚所有提款机停摆三天" },
     { name: "ugc-video", title: "UGC 带货成片", text: "达人测评、开箱、试穿、教程或网站导览的完整成片", ask: "为我的产品做一条 UGC 带货视频" },
+    { name: "viral", title: "爆款复刻", text: "给一条 TikTok、Instagram 或 Facebook 视频，照它的拍法一镜一镜复刻，换成你的产品、文案和人物", ask: "复刻一条爆款视频，换成我的产品" },
     { name: "product-photoshoot", title: "产品图一套", text: "把一张产品照做成棚拍、生活场景、模特、横幅等一整套图", ask: "把我的产品照做成一套电商和广告用的图" },
     { name: "ugc-ad", title: "达人带货视频", text: "真人口吻的测评、开箱、教程、试穿视频，嘴型对上台词", ask: "为我的产品做一条达人口播带货视频" },
     { name: "static-ads", title: "广告图套装", text: "按不同卖点各做一张带标题的广告图，方便测试", ask: "为我的产品做一组 Facebook 广告图，每张一个卖点" },
