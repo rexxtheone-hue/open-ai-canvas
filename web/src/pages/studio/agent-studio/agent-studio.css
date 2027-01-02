@@ -1,0 +1,345 @@
+/* 智能体 Studio 页：版面照 Higgs 的 Studio（居中大字、两个开始按钮、下面是作品墙），颜色用 OmniMuse Studio 的。 */
+.as-page {
+    --as-card: #121314;
+    --as-chip: #1e2023;
+    --as-chip-hover: #26282b;
+    --as-line: rgba(214, 225, 255, 0.08);
+    --as-line-strong: rgba(214, 225, 255, 0.16);
+    --as-muted: rgba(214, 225, 255, 0.56);
+    --as-accent: var(--studio-accent, #d65cff);
+    --as-display: "Space Grotesk Variable", "Space Grotesk", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+    color-scheme: dark;
+    color: #fff;
+    padding: 0 0 64px;
+}
+
+.as-hero {
+    position: relative;
+    overflow: hidden;
+    min-height: 440px;
+    display: grid;
+    place-items: center;
+    border-radius: 24px;
+    border: 1px solid var(--as-line);
+    background: #0c0d0e;
+    isolation: isolate;
+}
+
+.as-hero-bg {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+}
+
+.as-hero-bg > img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center;
+}
+
+.as-hero-bg::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background:
+        radial-gradient(ellipse 40% 66% at 50% 50%, rgba(9, 10, 10, 0.72), rgba(9, 10, 10, 0) 100%),
+        linear-gradient(180deg, rgba(9, 10, 10, 0.15) 0%, rgba(9, 10, 10, 0) 40%, rgba(9, 10, 10, 0.55) 100%);
+}
+
+.as-hero-inner {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 56px 24px;
+    text-align: center;
+}
+
+.as-mark {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    font-family: var(--as-display);
+    line-height: 0.92;
+}
+
+.as-mark span {
+    font-size: clamp(48px, 6.4vw, 96px);
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    color: #fff;
+    text-shadow: 0 8px 40px rgba(0, 0, 0, 0.45);
+}
+
+.as-mark small {
+    margin-top: 14px;
+    padding-left: 0.6em;
+    font-size: 18px;
+    font-weight: 600;
+    letter-spacing: 0.6em;
+    color: var(--as-accent);
+}
+
+.as-hero-inner > p {
+    max-width: 520px;
+    margin: 20px 0 28px;
+    font-size: 16px;
+    line-height: 24px;
+    color: rgba(236, 240, 255, 0.9);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9), 0 2px 16px rgba(0, 0, 0, 0.85);
+}
+
+.as-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 12px;
+}
+
+.as-btn {
+    height: 44px;
+    padding: 0 20px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    border-radius: 12px;
+    border: 1px solid var(--as-line-strong);
+    background: rgba(30, 32, 35, 0.72);
+    backdrop-filter: blur(12px);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.as-btn:hover {
+    background: rgba(38, 40, 43, 0.9);
+    color: #fff;
+}
+
+.as-btn.is-primary {
+    border-color: transparent;
+    background: #fff;
+    color: #0b0b0c;
+}
+
+.as-btn.is-primary:hover {
+    background: #e6e7e9;
+    color: #0b0b0c;
+}
+
+.as-how-link {
+    margin-top: 16px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 0;
+    background: none;
+    color: rgba(236, 240, 255, 0.72);
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.as-how-link:hover {
+    color: #fff;
+}
+
+.as-how-link svg {
+    width: 16px;
+    height: 16px;
+}
+
+.as-works,
+.as-examples {
+    margin-top: 40px;
+}
+
+.as-works h2,
+.as-examples h2 {
+    margin: 0 0 16px;
+    font-size: 18px;
+    font-weight: 600;
+}
+
+.as-work-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 12px;
+}
+
+.as-work {
+    position: relative;
+    overflow: hidden;
+    aspect-ratio: 9 / 16;
+    border-radius: 16px;
+    border: 1px solid var(--as-line);
+    background: var(--as-card);
+    color: #fff;
+    text-decoration: none;
+}
+
+.as-work-media {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 0.4s ease;
+}
+
+a.as-work:hover .as-work-media {
+    transform: scale(1.03);
+}
+
+.as-work-meta {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: 40px 14px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    background: linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.72));
+}
+
+.as-work-meta b {
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.as-work-meta > span {
+    display: flex;
+    gap: 14px;
+}
+
+.as-work-meta i {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-style: normal;
+    font-size: 13px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.as-work-meta svg {
+    width: 14px;
+    height: 14px;
+}
+
+.as-example-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.as-example {
+    height: 40px;
+    padding: 0 16px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    border-radius: 999px;
+    border: 1px solid var(--as-line);
+    background: var(--as-card);
+    color: rgba(236, 240, 255, 0.88);
+    font-size: 14px;
+    text-decoration: none;
+}
+
+.as-example:hover {
+    background: var(--as-chip);
+    border-color: var(--as-line-strong);
+    color: #fff;
+}
+
+.as-note {
+    margin: 16px 0 0;
+    font-size: 13px;
+    color: var(--as-muted);
+}
+
+.as-note a {
+    color: #fff;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.as-how {
+    margin: 8px 0 0;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.as-how li {
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    border-radius: 16px;
+    border: 1px solid var(--studio-line, rgba(214, 225, 255, 0.08));
+    background: var(--studio-chip, #1e2023);
+}
+
+.as-how b {
+    width: 28px;
+    height: 28px;
+    display: grid;
+    place-items: center;
+    border-radius: 999px;
+    background: var(--studio-accent, #d65cff);
+    color: var(--studio-accent-ink, #0b0b0c);
+    font-size: 13px;
+}
+
+.as-how strong {
+    margin-top: 4px;
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.as-how small {
+    font-size: 13px;
+    line-height: 20px;
+    color: var(--studio-muted, rgba(214, 225, 255, 0.56));
+}
+
+.as-how a {
+    margin-top: auto;
+    font-size: 13px;
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.as-how-actions {
+    margin-top: 20px;
+    display: flex;
+    justify-content: center;
+}
+
+@media (max-width: 760px) {
+    .as-hero {
+        min-height: 380px;
+    }
+
+    .as-work-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .as-how {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .as-work-media {
+        transition: none;
+    }
+
+}

@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "react-router";
-import { ChevronDown, ChevronRight, Clapperboard, Compass, Crown, FolderOpen, GraduationCap, Grid2x2, Home, Layers, LayoutTemplate, Library, Megaphone, Hourglass, Palette, PanelLeft, Pin, UserPen, UserRound, Users, Wand2, X } from "./studio-icons";
+import { ChevronDown, ChevronRight, Clapperboard, Compass, Crown, Flame, FolderOpen, GraduationCap, Grid2x2, Home, Layers, LayoutTemplate, Library, Megaphone, Hourglass, Mic, Palette, PanelLeft, PenLine, Pin, UserPen, UserRound, Users, Wand2, X } from "./studio-icons";
 
 import "@fontsource-variable/space-grotesk/index.css";
 
@@ -24,6 +24,14 @@ import { STUDIO_TOOL_TABS, STUDIO_TOOLS, studioToolById } from "./studio-tools";
 import { useStudioPins, useStudioToolCovers } from "./use-studio-tool-meta";
 import "./studio.css";
 import { StudioVideoTrimHost } from "./studio-video-trim";
+
+const STUDIO_AGENTS = [
+    { to: "/studio/promo-reel", title: "Promo Reel Studio", text: "AI 主持人讲你的稿子", icon: Mic },
+    { to: "/studio/story-animation", title: "Story Animation Studio", text: "不出镜的动画短片", icon: PenLine },
+    { to: "/studio/ugc-video", title: "UGC Video Studio", text: "AI 人物出镜带货", icon: UserRound },
+    { to: "/studio/short-drama", title: "Short Drama Studio", text: "把剧本做成整部短剧", icon: Clapperboard },
+    { to: "/studio/viral", title: "Viral Remake Studio", text: "照爆款的拍法复刻", icon: Flame },
+];
 
 export function StudioBrandName() {
     return <>{useAppearanceStore((state) => state.appearance.brandName)}</>;
@@ -177,15 +185,17 @@ export function StudioShell({ title, subtitle, children }: { title?: string; sub
                             "agents",
                             "智能体",
                             <div className="studio-side-cards">
-                                <Link to="/studio/short-drama" className="studio-side-card" aria-current={pathname.startsWith("/studio/short-drama") ? "page" : undefined}>
-                                    <span className="studio-side-card-icon">
-                                        <Clapperboard aria-hidden />
-                                    </span>
-                                    <span>
-                                        <b>Short Drama Studio</b>
-                                        <small>在 Claude 或 ChatGPT 里做整部短剧</small>
-                                    </span>
-                                </Link>
+                                {STUDIO_AGENTS.map((agent) => (
+                                    <Link key={agent.to} to={agent.to} className="studio-side-card" aria-current={pathname.startsWith(agent.to) ? "page" : undefined}>
+                                        <span className="studio-side-card-icon">
+                                            <agent.icon aria-hidden />
+                                        </span>
+                                        <span>
+                                            <b>{agent.title}</b>
+                                            <small>{agent.text}</small>
+                                        </span>
+                                    </Link>
+                                ))}
                             </div>,
                         )}
                         {section(

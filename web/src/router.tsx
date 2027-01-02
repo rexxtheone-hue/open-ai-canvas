@@ -70,6 +70,7 @@ const StudioDirectorPage = lazy(() => import("@/pages/studio/studio-director-pag
 const StudioDirectorWorkspace = lazy(() => import("@/pages/studio/studio-director-workspace"));
 const ShortDramaHomePage = lazy(() => import("@/pages/studio/short-drama/short-drama-home"));
 const ShortDramaProjectPage = lazy(() => import("@/pages/studio/short-drama/short-drama-project"));
+const AgentStudioPage = lazy(() => import("@/pages/studio/agent-studio/agent-studio"));
 const StudioCharactersPage = lazy(() => import("@/pages/studio/studio-characters-page"));
 const StudioBrandPage = lazy(() => import("@/pages/studio/studio-brand"));
 const StudioInspirePage = lazy(() => import("@/pages/studio/studio-inspire"));
@@ -185,6 +186,7 @@ export const router = createBrowserRouter([
             { path: "/studio/marketer", element: <Navigate to="/studio" replace /> },
             { path: "/studio/short-drama", element: <RequireAuth>{deferred(<ShortDramaHomePage />)}</RequireAuth> },
             { path: "/studio/short-drama/:projectId", element: <RequireAuth>{deferred(<ShortDramaProjectPage />)}</RequireAuth> },
+            ...["promo-reel", "story-animation", "ugc-video", "viral"].map((agent) => ({ path: `/studio/${agent}`, element: <RequireAuth>{deferred(<AgentStudioPage slug={agent} />)}</RequireAuth> })),
             { path: "/studio/tools", element: <RequireAuth>{deferred(<StudioToolsPage />)}</RequireAuth> },
             { path: "/studio/tools/:toolId", element: <RequireAuth>{deferred(<StudioSpecialtyToolRoute />)}</RequireAuth> },
             ...(["video", "image", "audio", "character"] as const).map((tab) => ({ path: `/studio/${tab}`, element: <RequireAuth>{deferred(<StudioToolsBrowser />)}</RequireAuth> })),

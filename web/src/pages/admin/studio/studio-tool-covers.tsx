@@ -48,6 +48,12 @@ const SITE_SLOTS = [
     ].map(([genre, label]) => ({ id: `site-case-${genre}`, label: `应用场景 · ${label}` })),
     { id: "site-final", label: "收尾画面" },
     ...["Personal IP", "Story Animation", "UGC Video", "Short Drama", "Drama Ads", "Viral Remake"].map((label, index) => ({ id: `site-course-${index + 1}`, label: `课程页 · ${label}（竖屏 9:16）` })),
+    ...[
+        ["promo-reel", "Promo Reel"],
+        ["story-animation", "Story Animation"],
+        ["ugc-video", "UGC Video"],
+        ["viral", "Viral Remake"],
+    ].flatMap(([slug, label]) => Array.from({ length: 10 }, (_, index) => ({ id: `agent-${slug}-${index + 1}`, label: `${label} Studio 作品 ${index + 1}（竖屏 9:16）` }))),
 ];
 
 /**
