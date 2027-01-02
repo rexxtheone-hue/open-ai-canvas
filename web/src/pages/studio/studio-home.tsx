@@ -20,7 +20,7 @@ export default function StudioHomePage() {
         queryKey: ["studio", "home-templates"],
         queryFn: async () => {
             const pool = (await loadGalleryPool()).filter((item) => (item.mode === "image" || item.mode === "video") && item.image);
-            return [...pool.filter((item) => item.featured), ...pool.filter((item) => !item.featured)].slice(0, 10);
+            return [...pool.filter((item) => item.featured), ...pool.filter((item) => !item.featured)].slice(0, 12);
         },
         staleTime: 30 * 60_000,
     });
@@ -42,7 +42,7 @@ export default function StudioHomePage() {
 
     return (
         <StudioShell title="首页">
-            <div className="studio-home">
+            <div className="studio-home is-wide">
                 <section className="studio-hero" aria-labelledby="studio-hero-title">
                     <div className="studio-section-head">
                         <h1 id="studio-hero-title">今天想做什么？</h1>
