@@ -13,6 +13,9 @@ import { Lock, Play } from "./studio-icons";
 import { StudioShell } from "./studio-shell";
 import "./studio-course.css";
 
+/** 封面是放在 web/public/course-covers 里的图：大图给播放器，-s 小图给课程表。 */
+const coverUrl = (slot: number | "intro", small = false) => `/course-covers/${slot}${small ? "-s" : ""}.jpg`;
+
 const WORKS = ["Personal IP", "Story Animation", "UGC Video", "Short Drama", "Drama Ads", "Viral Remake"];
 
 /** 实战课：没报名的看介绍视频和报名入口，报名了的在这里上 10 堂课。公司（Agency）账户没有这一页。 */
@@ -46,9 +49,9 @@ export default function StudioCoursePage() {
         retried.current = url;
         void courseQuery.refetch();
     };
-    const player = (url: string | undefined, waiting: string) =>
+    const player = (url: string | undefined, waiting: string, poster: string) =>
         url ? (
-            <video key={url} className="studio-course-video" src={url} controls playsInline preload="metadata" controlsList="nodownload" disablePictureInPicture onContextMenu={(event) => event.preventDefault()} onError={() => refreshOnce(url)} />
+            <video key={url} className="studio-course-video" src={url} poster={poster} controls playsInline preload="metadata" controlsList="nodownload" disablePictureInPicture onContextMenu={(event) => event.preventDefault()} onError={() => refreshOnce(url)} />
         ) : (
             <div className="studio-course-video is-empty">
                 <Play aria-hidden />
@@ -77,7 +80,7 @@ export default function StudioCoursePage() {
                 {course?.owned ? (
                     <div className="studio-course-watch">
                         <div className="studio-course-stage">
-                            {player(current.url, "这堂课的视频上线后在这里观看")}
+                            {player(current.url, "这堂课的视频上线后在这里观看", coverUrl(current.number))}
                             <div className="studio-course-now">
                                 <small>第 {current.number} 堂</small>
                                 <h3>{current.title}</h3>
@@ -88,7 +91,7 @@ export default function StudioCoursePage() {
                             {lessons.map((lesson) => (
                                 <li key={lesson.number}>
                                     <button type="button" className="studio-course-item" aria-current={lesson.number === current.number ? "true" : undefined} onClick={() => setPicked(lesson.number)}>
-                                        <span className="studio-course-num">{lesson.number}</span>
+                                        <img className="studio-course-thumb" src={coverUrl(lesson.number, true)} alt="" width={480} height={270} loading="lazy" />
                                         <span className="studio-course-item-text">
                                             <strong>{lesson.title}</strong>
                                             <small>{lesson.url ? (lesson.durationMs ? formatDuration(lesson.durationMs) : "可以观看") : "即将上线"}</small>
@@ -103,7 +106,7 @@ export default function StudioCoursePage() {
                 {course && !course.owned ? (
                     <>
                         <div className="studio-course-pitch">
-                            <div className="studio-course-stage">{player(course.introUrl, "课程介绍")}</div>
+                            <div className="studio-course-stage">{player(course.introUrl, "课程介绍", coverUrl("intro"))}</div>
                             <aside className="studio-course-offer">
                                 <h3>
                                     一台手机，
@@ -128,8 +131,8 @@ export default function StudioCoursePage() {
                         <ol className="studio-course-grid" aria-label="课程表">
                             {lessons.map((lesson) => (
                                 <li key={lesson.number} className="studio-course-card">
-                                    <div className="studio-course-card-top">
-                                        <span className="studio-course-num">{lesson.number}</span>
+                                    <div className="studio-course-card-cover">
+                                        <img src={coverUrl(lesson.number, true)} alt="" width={480} height={270} loading="lazy" />
                                         <Lock aria-hidden />
                                     </div>
                                     <strong>{lesson.title}</strong>

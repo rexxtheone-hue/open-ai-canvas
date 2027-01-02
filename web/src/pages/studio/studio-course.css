@@ -10,7 +10,7 @@
 .studio-course-now p { margin: 8px 0 0; color: var(--studio-soft); font-size: 13px; }
 
 .studio-course-list { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 8px; list-style: none; border-radius: var(--studio-radius); background: var(--studio-panel); box-shadow: inset 0 0 0 1px var(--studio-line); }
-.studio-course-item { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 12px; border: 0; border-radius: var(--studio-radius-sm); background: transparent; color: var(--studio-fg); text-align: left; cursor: pointer; }
+.studio-course-item { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px; border: 0; border-radius: var(--studio-radius-sm); background: transparent; color: var(--studio-fg); text-align: left; cursor: pointer; }
 .studio-course-item:hover { background: var(--studio-hover); }
 .studio-course-item:focus-visible, .studio-course-buy:focus-visible, .studio-course-retry:focus-visible { outline: 2px solid var(--studio-accent); outline-offset: 2px; }
 .studio-course-item[aria-current="true"] { background: var(--studio-chip); box-shadow: inset 0 0 0 1px var(--studio-line-strong); }
@@ -19,8 +19,8 @@
 .studio-course-item-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 .studio-course-item-text strong { font-size: 13px; font-weight: 500; line-height: 1.4; }
 .studio-course-item-text small { color: var(--studio-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-.studio-course-num { display: grid; place-items: center; width: 28px; height: 28px; flex: 0 0 auto; border-radius: 8px; background: var(--studio-chip); color: var(--studio-soft); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.studio-course-item[aria-current="true"] .studio-course-num { background: var(--studio-accent); color: var(--studio-accent-ink); }
+.studio-course-thumb { display: block; width: 104px; height: auto; aspect-ratio: 16 / 9; flex: 0 0 auto; border-radius: 8px; background: var(--studio-chip); object-fit: cover; }
+.studio-course-item[aria-current="true"] .studio-course-thumb { box-shadow: 0 0 0 2px var(--studio-accent); }
 
 .studio-course-offer { display: flex; flex-direction: column; padding: 24px; border-radius: var(--studio-radius); background: var(--studio-panel); box-shadow: inset 0 0 0 1px var(--studio-line-strong); }
 .studio-course-offer h3 { margin: 0; font-family: var(--studio-display); font-size: 28px; font-weight: 600; line-height: 1.25; letter-spacing: -0.01em; }
@@ -37,11 +37,12 @@
 .studio-course-retry { height: 32px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--studio-chip); color: var(--studio-fg); font-size: 13px; cursor: pointer; }
 
 .studio-course-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin: 8px 0 0; padding: 0; list-style: none; }
-.studio-course-card { display: flex; flex-direction: column; gap: 8px; padding: 16px; border-radius: var(--studio-radius-sm); background: var(--studio-panel); box-shadow: inset 0 0 0 1px var(--studio-line); }
-.studio-course-card-top { display: flex; align-items: center; justify-content: space-between; }
-.studio-course-card-top svg { width: 16px; height: 16px; color: var(--studio-muted); }
-.studio-course-card strong { font-size: 14px; font-weight: 500; line-height: 1.45; }
-.studio-course-card small { color: var(--studio-muted); font-size: 12px; line-height: 1.5; }
+.studio-course-card { display: flex; flex-direction: column; gap: 8px; padding: 8px 8px 16px; border-radius: var(--studio-radius-sm); background: var(--studio-panel); box-shadow: inset 0 0 0 1px var(--studio-line); }
+.studio-course-card-cover { position: relative; margin-bottom: 4px; }
+.studio-course-card-cover img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 8px; background: var(--studio-chip); object-fit: cover; }
+.studio-course-card-cover svg { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; padding: 6px; border-radius: 8px; background: rgba(9, 10, 10, 0.72); color: #fff; }
+.studio-course-card strong { padding: 0 8px; font-size: 14px; font-weight: 500; line-height: 1.45; }
+.studio-course-card small { padding: 0 8px; color: var(--studio-muted); font-size: 12px; line-height: 1.5; }
 
 @media (max-width: 1100px) {
     .studio-course-watch, .studio-course-pitch { grid-template-columns: minmax(0, 1fr); }
