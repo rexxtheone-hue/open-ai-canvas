@@ -52,6 +52,8 @@ const SITE_SLOTS = [
         ["promo-reel", "Promo Reel"],
         ["story-animation", "Story Animation"],
         ["ugc-video", "UGC Video"],
+        ["short-drama", "Short Drama"],
+        ["drama-ads", "Drama Ads"],
         ["viral", "Viral Remake"],
     ].flatMap(([slug, label]) => Array.from({ length: 10 }, (_, index) => ({ id: `agent-${slug}-${index + 1}`, label: `${label} Studio 作品 ${index + 1}（竖屏 9:16）` }))),
 ];

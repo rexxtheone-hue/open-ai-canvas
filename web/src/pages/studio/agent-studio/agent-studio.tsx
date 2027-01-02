@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Link, Navigate } from "react-router";
 
 import { StudioShell } from "../studio-shell";
@@ -80,6 +80,43 @@ export const AGENT_STUDIOS: Agent[] = [
         ],
     },
     {
+        slug: "short-drama",
+        title: "Short Drama Studio",
+        mark: ["SHORT", "DRAMA"],
+        intro: "把剧本做成一整部短剧，从角色、场景到每一集成片",
+        ask: "Use /short-drama to turn my script into a cinematic episodic series. Ask me to upload my script first. Break it into episodes and shots with a consistent cast and visual style. Plan the dialogue, camera movement, and action, and end each episode with strong cliffhangers. Show me the adaptation plan for approval before generating any scenes.",
+        steps: [
+            ["把剧本交给它", "贴上文字或传文件，它先给你看改编方案，你确认后才开始生成。"],
+            ["回来这里看成果", "角色、场景和每一集都会出现在这一页的「我的项目」。"],
+        ],
+        examples: ["把我的剧本做成一部 5 集短剧", "写一部短剧：夜市面摊老板娘和来收地的开发商", "把这个故事点子做成短剧第一集"],
+        works: [
+            { id: "pohwin", src: "/course-works/pohwin.jpg", name: "Poh Win Jewellers", views: "3.68 万", likes: "1,107", url: "https://www.instagram.com/reel/DfELgrho6SH/" },
+            { id: "kelvin-father-son", src: "/course-works/kelvin-father-son.jpg", name: "吴忠齐", views: "2,423", likes: "72", url: "https://www.instagram.com/reel/DhMvqpcPVQ-/" },
+            { id: "rexx-dinding", src: "/course-works/rexx-dinding.jpg", name: "Rexx Law", likes: "35", url: "https://www.instagram.com/reels/DgeMcsWPd_s/" },
+            { id: "site-case-short-drama", slot: "site-case-short-drama" },
+            { id: "quick-short-drama", slot: "quick-short-drama" },
+        ],
+    },
+    {
+        slug: "drama-ads",
+        title: "Drama Ads Studio",
+        mark: ["DRAMA", "ADS"],
+        intro: "把你的产品放进一段故事，拍成角色亲口说台词的短剧广告",
+        ask: "Use /drama-ads to make a short drama ad for my product. Ask me for my product photos or link first, let me pick a story, and show me the script, the cast and the price before generating.",
+        steps: [
+            ["告诉它你卖什么", "传产品照或网址，从几个故事里挑一个。它先写剧本，给你看人物和场景。"],
+            ["确认后开拍", "角色亲口说台词，剪成有字幕和音乐的短剧广告成片。"],
+        ],
+        examples: ["为我的护肤品拍一支短剧广告", "拍一支短剧广告：主角因为我的产品翻身", "为我的餐厅拍一支家庭剧风格的广告"],
+        works: [
+            { id: "ahmaholiao", src: "/course-works/ahmaholiao.jpg", name: "阿嬷好料 Ah Ma Ho Liao", views: "1,947", likes: "20", url: "https://www.instagram.com/reel/Dhc_USJBxT4/" },
+            { id: "rexx-wrong-god", src: "/course-works/rexx-wrong-god.jpg", name: "Rexx Law", likes: "76", url: "https://www.instagram.com/reel/DfBi8CdFuv9/" },
+            { id: "site-case-product-ad", slot: "site-case-product-ad" },
+            { id: "quick-product-ad", slot: "quick-product-ad" },
+        ],
+    },
+    {
         slug: "viral",
         title: "Viral Remake Studio",
         mark: ["VIRAL", "REMAKE"],
@@ -105,7 +142,7 @@ function Media({ src, className }: { src: string; className?: string }) {
 }
 
 /** 智能体 Studio 页：这些智能体只能在 Claude / ChatGPT 里通过 MCP 使用。版面照 Higgs 的 Studio：大字标题、两个开始按钮，下面是作品。 */
-export default function AgentStudioPage({ slug }: { slug: string }) {
+export default function AgentStudioPage({ slug, children }: { slug: string; children?: ReactNode }) {
     const brand = useAppearanceStore((state) => state.appearance.brandName) || "OmniMuse";
     const covers = useStudioToolCovers();
     const [howOpen, setHowOpen] = useState(false);
@@ -160,6 +197,8 @@ If the ${brand} plugin is not installed, ask me to [add ${brand}](${origin}/stud
                         </button>
                     </div>
                 </section>
+
+                {children}
 
                 <section className="as-works" aria-labelledby="as-works-title">
                     <h2 id="as-works-title">用户作品</h2>

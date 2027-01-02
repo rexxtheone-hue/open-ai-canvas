@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "react-router";
-import { ChevronDown, ChevronRight, Clapperboard, Compass, Crown, Flame, FolderOpen, GraduationCap, Grid2x2, Home, Layers, LayoutTemplate, Library, Megaphone, Hourglass, Mic, Palette, PanelLeft, PenLine, Pin, UserPen, UserRound, Users, Wand2, X } from "./studio-icons";
+import { ChevronDown, ChevronRight, Clapperboard, Compass, Crown, FolderOpen, GraduationCap, Grid2x2, Home, Layers, LayoutTemplate, Library, Megaphone, Hourglass, Palette, PanelLeft, Pin, UserPen, UserRound, Users, Wand2, X } from "./studio-icons";
 
 import "@fontsource-variable/space-grotesk/index.css";
 
@@ -26,11 +26,12 @@ import "./studio.css";
 import { StudioVideoTrimHost } from "./studio-video-trim";
 
 const STUDIO_AGENTS = [
-    { to: "/studio/promo-reel", title: "Promo Reel Studio", text: "AI 主持人讲你的稿子", icon: Mic },
-    { to: "/studio/story-animation", title: "Story Animation Studio", text: "不出镜的动画短片", icon: PenLine },
-    { to: "/studio/ugc-video", title: "UGC Video Studio", text: "AI 人物出镜带货", icon: UserRound },
-    { to: "/studio/short-drama", title: "Short Drama Studio", text: "把剧本做成整部短剧", icon: Clapperboard },
-    { to: "/studio/viral", title: "Viral Remake Studio", text: "照爆款的拍法复刻", icon: Flame },
+    { slug: "promo-reel", title: "Promo Reel", text: "AI 主持人讲你的稿子" },
+    { slug: "story-animation", title: "Story Animation", text: "不出镜的动画短片" },
+    { slug: "ugc-video", title: "UGC Video", text: "AI 人物出镜带货" },
+    { slug: "short-drama", title: "Short Drama", text: "把剧本做成整部短剧" },
+    { slug: "drama-ads", title: "Drama Ads", text: "把产品拍进短剧广告" },
+    { slug: "viral", title: "Viral Remake", text: "照爆款的拍法复刻" },
 ];
 
 export function StudioBrandName() {
@@ -186,10 +187,8 @@ export function StudioShell({ title, subtitle, children }: { title?: string; sub
                             "智能体",
                             <div className="studio-side-cards">
                                 {STUDIO_AGENTS.map((agent) => (
-                                    <Link key={agent.to} to={agent.to} className="studio-side-card" aria-current={pathname.startsWith(agent.to) ? "page" : undefined}>
-                                        <span className="studio-side-card-icon">
-                                            <agent.icon aria-hidden />
-                                        </span>
+                                    <Link key={agent.slug} to={`/studio/${agent.slug}`} className="studio-side-card" aria-current={pathname.startsWith(`/studio/${agent.slug}`) ? "page" : undefined}>
+                                        <img className="studio-side-card-thumb" src={`/agent-studio/thumbs/${agent.slug}.jpg`} alt="" />
                                         <span>
                                             <b>{agent.title}</b>
                                             <small>{agent.text}</small>

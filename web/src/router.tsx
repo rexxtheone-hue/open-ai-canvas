@@ -186,7 +186,7 @@ export const router = createBrowserRouter([
             { path: "/studio/marketer", element: <Navigate to="/studio" replace /> },
             { path: "/studio/short-drama", element: <RequireAuth>{deferred(<ShortDramaHomePage />)}</RequireAuth> },
             { path: "/studio/short-drama/:projectId", element: <RequireAuth>{deferred(<ShortDramaProjectPage />)}</RequireAuth> },
-            ...["promo-reel", "story-animation", "ugc-video", "viral"].map((agent) => ({ path: `/studio/${agent}`, element: <RequireAuth>{deferred(<AgentStudioPage slug={agent} />)}</RequireAuth> })),
+            ...["promo-reel", "story-animation", "ugc-video", "drama-ads", "viral"].map((agent) => ({ path: `/studio/${agent}`, element: <RequireAuth>{deferred(<AgentStudioPage slug={agent} />)}</RequireAuth> })),
             { path: "/studio/tools", element: <RequireAuth>{deferred(<StudioToolsPage />)}</RequireAuth> },
             { path: "/studio/tools/:toolId", element: <RequireAuth>{deferred(<StudioSpecialtyToolRoute />)}</RequireAuth> },
             ...(["video", "image", "audio", "character"] as const).map((tab) => ({ path: `/studio/${tab}`, element: <RequireAuth>{deferred(<StudioToolsBrowser />)}</RequireAuth> })),

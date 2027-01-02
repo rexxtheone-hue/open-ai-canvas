@@ -72,14 +72,14 @@
 .studio-side-section { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
 .studio-side-heading { display: flex; align-items: center; gap: 4px; height: 24px; padding: 0 6px; border: 0; background: transparent; color: var(--studio-muted); font-size: 12px; font-weight: 500; cursor: pointer; text-align: left; }
 .studio-side-heading svg { width: 12px; height: 12px; }
-.studio-side-cards { display: flex; flex-direction: column; gap: 6px; }
-.studio-side-card { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: var(--studio-chip); color: var(--studio-fg); text-decoration: none; }
+.studio-side-cards { display: flex; flex-direction: column; gap: 2px; }
+.studio-side-card { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 8px; border-radius: 10px; color: var(--studio-fg); text-decoration: none; }
 .studio-side-card:hover { background: var(--studio-hover); }
-.studio-side-card[aria-current="page"] { box-shadow: inset 0 0 0 1px var(--studio-line-strong); }
-.studio-side-card-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: rgba(214, 225, 255, 0.08); flex: 0 0 auto; }
-.studio-side-card-icon svg { width: 17px; height: 17px; }
-.studio-side-card b { display: block; font-size: 13px; font-weight: 600; }
-.studio-side-card small { display: block; color: var(--studio-muted); font-size: 11px; }
+.studio-side-card-thumb { width: 32px; height: 32px; border-radius: 8px; object-fit: cover; flex: 0 0 auto; outline: 1px solid rgba(214, 225, 255, 0.08); outline-offset: -1px; }
+.studio-side-card > span { flex: 1 1 auto; min-width: 0; }
+.studio-side-card b, .studio-side-card small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.studio-side-card b { font-size: 13px; font-weight: 500; line-height: 18px; }
+.studio-side-card small { color: var(--studio-muted); font-size: 11px; line-height: 16px; }
 .studio-side-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .studio-side-tools a { display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 10px; border-radius: 8px; background: var(--studio-chip); color: var(--studio-fg); font-size: 13px; font-weight: 600; text-decoration: none; }
 .studio-side-tools a svg { width: 15px; height: 15px; }
@@ -1599,7 +1599,7 @@ button.studio-entry-tile { font: inherit; font-size: 13.5px; font-weight: 600; c
 .studio-block-title { font-size: 14px; font-weight: 600; }
 .studio-block-title em, .studio-slot-label em { font-size: 11px; font-weight: 500; }
 .studio-side-link { font-size: 12px; font-weight: 500; letter-spacing: 0.05px; }
-.studio-side-card b { font-size: 12px; font-weight: 600; letter-spacing: 0.05px; }
+.studio-side-card b { font-size: 12px; font-weight: 500; letter-spacing: 0.05px; }
 .studio-side-card small { font-size: 11px; font-weight: 400; letter-spacing: 0.1px; }
 .studio-tools-head strong { font-size: 14px; font-weight: 600; }
 .studio-topbar-title strong, .studio-topbar-title span { font-size: 12px; }
