@@ -11,8 +11,8 @@ import MinimaxLogo from "@lobehub/icons/es/Minimax/components/Mono";
 import OpenAILogo from "@lobehub/icons/es/OpenAI/components/Mono";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Check, Copy, Hand, ImageIcon, Languages, Menu, MousePointer2, Plus, SquareTerminal, Type, Video, X } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
-import { Link, useNavigate } from "react-router";
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { Link } from "react-router";
 
 import { BrandLogo } from "@/components/brand/brand-logo";
 import { currentLocale, setLocale } from "@/lib/i18n/runtime";
@@ -485,11 +485,9 @@ export default function LandingPage() {
     // 代理商网站显示中性版本：不用平台的作品和封面、价格政策问答，只保留通用介绍和品牌名。
     const isPlatform = useAppearanceStore((state) => state.appearance.isPlatform !== false);
     const brandName = useAppearanceStore((state) => state.appearance.brandName) || (isPlatform ? "OmniMuse" : "");
-    const navigate = useNavigate();
     const [menuOpen, setMenuOpen] = useState(false);
     const [scrolled, setScrolled] = useState(false);
     const [heroIndex, setHeroIndex] = useState(0);
-    const [prompt, setPrompt] = useState("");
     const origin = typeof window === "undefined" ? "https://omnimuse.io" : window.location.origin;
     const rootRef = useRef<HTMLDivElement>(null);
     const stripRef = useRef<HTMLDivElement>(null);
@@ -514,12 +512,6 @@ export default function LandingPage() {
         root.addEventListener("scroll", update, { passive: true });
         return () => root.removeEventListener("scroll", update);
     }, []);
-
-    const submitPrompt = (event: FormEvent) => {
-        event.preventDefault();
-        const text = prompt.trim();
-        navigate(register(text ? `/studio/agents?q=${encodeURIComponent(text)}` : "/studio"));
-    };
 
     const nav = [
         { href: "#video", label: "视频" },
@@ -577,16 +569,15 @@ export default function LandingPage() {
                             <span>拍出你的广告大片</span>
                         </h1>
                         <p className="landing-hero-lead">Seedance、Kling、Wan、Nano Banana 等顶级模型都在一个账号里。产品广告、真人口播、看房视频、短剧，说一句话就开拍。</p>
-                        <form className="landing-prompt" onSubmit={submitPrompt}>
-                            <label htmlFor="landing-prompt-input" className="landing-sr-only">
-                                描述你想做的视频
-                            </label>
-                            <input id="landing-prompt-input" value={prompt} onChange={(event) => setPrompt(event.target.value)} placeholder="例如：给我的榴莲千层做一条 15 秒 TikTok 广告" autoComplete="off" />
-                            <button type="submit" className="landing-button is-primary">
-                                开始生成
+                        <div className="landing-hero-actions">
+                            <Link className="landing-button is-primary is-large" to={register("/studio")}>
+                                {signupLabel}
                                 <ArrowRight aria-hidden />
-                            </button>
-                        </form>
+                            </Link>
+                            <a className="landing-button is-large" href="#agents">
+                                在 Claude / ChatGPT 里用
+                            </a>
+                        </div>
                         <p className="landing-hero-note">{bonus > 0 ? `${signupLabel}，不用绑卡` : "注册不用绑卡"}</p>
                     </div>
                 </section>

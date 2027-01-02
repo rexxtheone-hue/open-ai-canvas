@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { App, Popover, Spin } from "antd";
-import { Check, ChevronDown, Download, Filter, Folder, FolderOpen, ImagePlus, Layers, LayoutGrid, LayoutTemplate, Loader2, RefreshCw, Search, Share2, SlidersHorizontal, Star, Trash2, UserPlus, Wand2, MessageSquarePlus } from "./studio-icons";
+import { Check, ChevronDown, Download, Filter, Folder, FolderOpen, ImagePlus, Layers, LayoutGrid, LayoutTemplate, Loader2, RefreshCw, Search, Share2, SlidersHorizontal, Star, Trash2, UserPlus, Wand2 } from "./studio-icons";
 import { Link, useNavigate } from "react-router";
 import type { InsertAssetPayload } from "@/components/canvas/asset-picker-modal";
 import { studioCanvasHandoffPath } from "@/lib/canvas/studio-canvas-handoff";
@@ -65,11 +65,9 @@ type StudioLibraryProps = {
     kind?: StudioKind;
     onUseAsReference?: (work: StudioWork, media: StudioMedia) => void;
     onReuseSettings?: (work: StudioWork) => void;
-    /** 对话模式：把选中的作品加入对话作为素材。 */
-    onAddToChat?: (works: StudioWork[]) => void;
 };
 
-export function StudioLibrary({ kind, onUseAsReference, onReuseSettings, onAddToChat }: StudioLibraryProps) {
+export function StudioLibrary({ kind, onUseAsReference, onReuseSettings }: StudioLibraryProps) {
     const { message, modal } = App.useApp();
     const navigate = useNavigate();
     const openInCanvas = (work: StudioWork) => {
@@ -383,20 +381,6 @@ export function StudioLibrary({ kind, onUseAsReference, onReuseSettings, onAddTo
             {selected.size ? (
                 <div className="studio-selection-bar">
                     <span>已选 {selected.size} 个</span>
-                    {onAddToChat ? (
-                        <button
-                            type="button"
-                            className="studio-mini-button is-primary"
-                            disabled={!selectedWorks.some((work) => work.status === "succeeded" && work.media.length)}
-                            onClick={() => {
-                                onAddToChat(selectedWorks.filter((work) => work.status === "succeeded" && work.media.length));
-                                setSelected(new Set());
-                            }}
-                        >
-                            <MessageSquarePlus aria-hidden />
-                            加入对话
-                        </button>
-                    ) : null}
                     <button
                         type="button"
                         className="studio-mini-button"

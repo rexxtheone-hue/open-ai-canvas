@@ -1,68 +1,18 @@
-import { useMemo, useRef, useState } from "react";
+import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { requireUser } from "@/stores/use-auth-gate-store";
-import { ArrowRight, ArrowUp, Clapperboard, Film, ImageIcon, LayoutGrid, MessageSquareText, Music, Sparkles, Wand2 } from "./studio-icons";
-import { Link, useNavigate } from "react-router";
+import { ArrowRight, Film, ImageIcon, LayoutGrid } from "./studio-icons";
+import { Link } from "react-router";
 
 import { modelDisplayName, selectableModelsByCapability, useEffectiveConfig } from "@/stores/use-config-store";
-import { useUserStore } from "@/stores/use-user-store";
 import { loadGalleryPool } from "@/services/inspiration-catalog";
 import { StudioPosterCard } from "./studio-poster-card";
 import { StudioShell } from "./studio-shell";
-import { StudioSelect } from "./studio-select";
 import { useStudioTemplateLauncher } from "./studio-templates";
 import { useAvailableStudioTools } from "./use-available-tools";
 import { useStudioToolCovers } from "./use-studio-tool-meta";
 
-const SUGGESTIONS = [
-    { icon: Clapperboard, text: "做一条 15 秒的产品广告" },
-    { icon: ImageIcon, text: "设计一张新店开业海报" },
-    { icon: Music, text: "为美食视频配一段轻快音乐" },
-];
-
-type AgentMode = "chat" | "director";
-
-const RUN_KEYS: Record<AgentMode, { key: string; options: Array<{ value: string; label: string; hint?: string }> }> = {
-    chat: { key: "studio.chat.run-mode.v1", options: [{ value: "ask", label: "先问我", hint: "先给出生成计划，确认后再生成" }, { value: "auto", label: "直接做", hint: "直接按计划生成" }] },
-    director: { key: "studio.director.run-mode.v1", options: [{ value: "guide", label: "引导我", hint: "每一步生成前先问你" }, { value: "auto", label: "直接做", hint: "写完分镜后自动生成成片" }] },
-};
-
-function readLocal(key: string, fallback: string) {
-    try {
-        return window.localStorage.getItem(key) || fallback;
-    } catch {
-        return fallback;
-    }
-}
-
-function writeLocal(key: string, value: string) {
-    try {
-        window.localStorage.setItem(key, value);
-    } catch {
-        // 浏览器存储不可用时只在本页生效。
-    }
-}
-
-const HOME_MODE_KEY = "studio.home.mode.v1";
-
-export default function StudioHomePage({ initialMode = "agents" }: { initialMode?: "agents" | "tools" }) {
-    const navigate = useNavigate();
+export default function StudioHomePage() {
     const config = useEffectiveConfig();
-    const user = useUserStore((state) => state.user);
-    // 记住上次选的模式；手机上直接用工具的人多，没选过时默认显示工具。
-    const [mode, setModeState] = useState<"agents" | "tools">(() => {
-        const saved = readLocal(HOME_MODE_KEY, "");
-        if (saved === "agents" || saved === "tools") return saved;
-        return typeof window !== "undefined" && window.matchMedia?.("(max-width: 720px)").matches ? "tools" : initialMode;
-    });
-    const setMode = (value: "agents" | "tools") => {
-        writeLocal(HOME_MODE_KEY, value);
-        setModeState(value);
-    };
-    const [agent, setAgent] = useState<AgentMode>("chat");
-    const [runModes, setRunModes] = useState<Record<AgentMode, string>>(() => ({ chat: readLocal(RUN_KEYS.chat.key, "ask"), director: readLocal(RUN_KEYS.director.key, "guide") }));
-    const [prompt, setPrompt] = useState("");
-    const inputRef = useRef<HTMLTextAreaElement>(null);
     const tools = useAvailableStudioTools();
     const covers = useStudioToolCovers();
     // 热门模板取自 AI Canvas 的模板库（首页用较小的画廊池，精选的排前面）。
@@ -90,85 +40,17 @@ export default function StudioHomePage({ initialMode = "agents" }: { initialMode
         });
     }, [config]);
 
-    const fill = (text: string) => {
-        setPrompt(text);
-        window.requestAnimationFrame(() => {
-            inputRef.current?.focus();
-            inputRef.current?.setSelectionRange(text.length, text.length);
-        });
-    };
-
-    const changeRun = (value: string) => {
-        writeLocal(RUN_KEYS[agent].key, value);
-        setRunModes((current) => ({ ...current, [agent]: value }));
-    };
-
-    /** 首页的需求交给对话模式或导演模式，进入后自动开始。 */
-    const send = () => {
-        const text = prompt.trim();
-        if (!text) return;
-        const target = agent === "chat" ? `/studio/agents?q=${encodeURIComponent(text)}` : `/studio/director?q=${encodeURIComponent(text)}`;
-        if (!requireUser({ next: target })) return;
-        navigate(target);
-    };
-
-
     return (
         <StudioShell title="首页">
             <div className="studio-home">
                 <section className="studio-hero" aria-labelledby="studio-hero-title">
                     <h1 id="studio-hero-title">今天想做什么？</h1>
-                    <div className="studio-segment" role="group" aria-label="创作方式">
-                        <button type="button" aria-pressed={mode === "agents"} onClick={() => setMode("agents")}><Sparkles aria-hidden />Agents</button>
-                        <button type="button" aria-pressed={mode === "tools"} onClick={() => setMode("tools")}><Wand2 aria-hidden />工具</button>
+                    <div className="studio-poster-grid is-compact">
+                        {tools.filter((tool) => !tool.specialty).map((tool) => (
+                            <StudioPosterCard key={tool.id} to={tool.path} title={tool.label} icon={tool.icon} gradient={tool.gradient} cover={covers[tool.id]} />
+                        ))}
+                        <Link to="/studio/video" className="studio-poster studio-poster-more"><LayoutGrid aria-hidden /><span>全部工具</span><ArrowRight aria-hidden /></Link>
                     </div>
-                    {mode === "agents" ? (
-                        <>
-                            <div className="studio-composer is-hero">
-                                <textarea
-                                    ref={inputRef}
-                                    id="studio-home-prompt"
-                                    value={prompt}
-                                    placeholder={agent === "chat" ? "说说你想做的内容，AI 会帮你规划并生成。" : "说说你想拍的视频：产品、故事、风格、给谁看……"}
-                                    aria-label="创作需求"
-                                    onChange={(event) => setPrompt(event.target.value)}
-                                    onKeyDown={(event) => {
-                                        if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-                                            event.preventDefault();
-                                            send();
-                                        }
-                                    }}
-                                />
-                                <div className="studio-composer-bar">
-                                    <StudioSelect
-                                        ariaLabel="智能体"
-                                        value={agent}
-                                        icon={agent === "chat" ? <MessageSquareText aria-hidden /> : <Film aria-hidden />}
-                                        options={[
-                                            { value: "chat", label: "对话模式", hint: "说一句话，AI 帮你做" },
-                                        ]}
-                                        onChange={(value) => setAgent(value as AgentMode)}
-                                        placement="bottomLeft"
-                                    />
-                                    <span style={{ flex: 1 }} />
-                                    <StudioSelect ariaLabel="执行方式" value={runModes[agent]} options={RUN_KEYS[agent].options} onChange={changeRun} placement="bottomRight" />
-                                    <button type="button" className="studio-send-orb" aria-label="发送" disabled={!prompt.trim()} onClick={send}>
-                                        <ArrowUp aria-hidden />
-                                    </button>
-                                </div>
-                            </div>
-                            <div className="studio-suggestions">
-                                {SUGGESTIONS.map((item) => <button key={item.text} type="button" onClick={() => fill(item.text)}><item.icon aria-hidden />{item.text}</button>)}
-                            </div>
-                        </>
-                    ) : (
-                        <div className="studio-poster-grid is-compact">
-                            {tools.filter((tool) => !tool.specialty).map((tool) => (
-                                <StudioPosterCard key={tool.id} to={tool.path} title={tool.label} icon={tool.icon} gradient={tool.gradient} cover={covers[tool.id]} />
-                            ))}
-                            <Link to="/studio/video" className="studio-poster studio-poster-more"><LayoutGrid aria-hidden /><span>全部工具</span><ArrowRight aria-hidden /></Link>
-                        </div>
-                    )}
                 </section>
 
 

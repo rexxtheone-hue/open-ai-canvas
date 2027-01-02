@@ -32,7 +32,7 @@ import { describeStudioRegions, StudioRegionMarker, type StudioRegion } from "./
 import { StudioShell } from "./studio-shell";
 import { studioToolById, STUDIO_TOOLS } from "./studio-tools";
 import { studioAttachmentFromMedia, uploadStudioFile, useStudioTool } from "./use-studio-tool";
-import { StudioPanelFooter, StudioPanelTabs, StudioToolSwitcher } from "./studio-workspace";
+import { StudioPanelTabs, StudioToolSwitcher } from "./studio-workspace";
 import { StudioToolThumb } from "./studio-tool-thumb";
 import { StudioModelCard, StudioModelPanel } from "./studio-model-panel";
 import { studioVideoSeconds, studioFrameRatioNotice, studioImagesPerRequest, studioImageDefaultRatio, studioImageRatioSupported, studioModelSupportsSpecialty } from "./studio-generation";
@@ -851,7 +851,6 @@ export default function StudioToolPage({ toolId }: { toolId: string }) {
                             ) : studio.creditsEstimated ? "价格为预估值，以实际结算为准" : ""}
                         </p>
                     </div>
-                    <StudioPanelFooter />
                 </section>
                 <div className="studio-right-panel">
                 {switcherOpen ? <StudioToolSwitcher toolId={tool.id} onClose={() => setSwitcherOpen(false)} /> : null}

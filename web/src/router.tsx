@@ -68,8 +68,6 @@ const StudioSpecialtyToolRoute = lazy(() => import("@/pages/studio/studio-pages"
 const StudioToolsBrowser = lazy(() => import("@/pages/studio/studio-workspace").then((module) => ({ default: module.StudioToolsBrowser })));
 const StudioDirectorPage = lazy(() => import("@/pages/studio/studio-director-page"));
 const StudioDirectorWorkspace = lazy(() => import("@/pages/studio/studio-director-workspace"));
-const StudioChatPage = lazy(() => import("@/pages/studio/studio-chat-page"));
-const StudioMarketerPage = lazy(() => import("@/pages/studio/studio-marketer-page"));
 const ShortDramaHomePage = lazy(() => import("@/pages/studio/short-drama/short-drama-home"));
 const ShortDramaProjectPage = lazy(() => import("@/pages/studio/short-drama/short-drama-project"));
 const StudioCharactersPage = lazy(() => import("@/pages/studio/studio-characters-page"));
@@ -183,8 +181,8 @@ export const router = createBrowserRouter([
         children: [
             { path: "/create", element: deferred(<CreatePage />) },
             { path: "/studio", element: <RequireAuth>{deferred(<StudioHomePage />)}</RequireAuth> },
-            { path: "/studio/agents", element: <RequireAuth>{deferred(<StudioChatPage />)}</RequireAuth> },
-            { path: "/studio/marketer", element: <RequireAuth>{deferred(<StudioMarketerPage />)}</RequireAuth> },
+            { path: "/studio/agents", element: <Navigate to="/studio" replace /> },
+            { path: "/studio/marketer", element: <Navigate to="/studio" replace /> },
             { path: "/studio/short-drama", element: <RequireAuth>{deferred(<ShortDramaHomePage />)}</RequireAuth> },
             { path: "/studio/short-drama/:projectId", element: <RequireAuth>{deferred(<ShortDramaProjectPage />)}</RequireAuth> },
             { path: "/studio/tools", element: <RequireAuth>{deferred(<StudioToolsPage />)}</RequireAuth> },

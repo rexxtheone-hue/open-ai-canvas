@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "react-router";
-import { ChatFill, ChevronDown, ChevronRight, Clapperboard, Compass, Crown, FolderOpen, GraduationCap, Grid2x2, Home, Layers, LayoutTemplate, Library, Megaphone, MessageSquareText, Hourglass, Palette, PanelLeft, Pin, UserPen, UserRound, Users, Wand2, X } from "./studio-icons";
+import { ChevronDown, ChevronRight, Clapperboard, Compass, Crown, FolderOpen, GraduationCap, Grid2x2, Home, Layers, LayoutTemplate, Library, Megaphone, Hourglass, Palette, PanelLeft, Pin, UserPen, UserRound, Users, Wand2, X } from "./studio-icons";
 
 import "@fontsource-variable/space-grotesk/index.css";
 
@@ -150,7 +150,6 @@ export function StudioShell({ title, subtitle, children }: { title?: string; sub
                     <div className="studio-rail-list">
                         {[
                             { to: "/studio", label: "首页", icon: Home, active: isActive(pathname, search, "/studio") },
-                            { to: "/studio/agents", label: "智能体", icon: MessageSquareText, active: pathname.startsWith("/studio/agents") || pathname.startsWith("/studio/director") },
                             { to: "/studio/short-drama", label: "短剧", icon: Clapperboard, active: pathname.startsWith("/studio/short-drama") },
                             { to: "/studio/video", label: "工具", icon: Wand2, active: Boolean(activeTab) },
                             { to: "/studio/canvas", label: "无限画布", icon: Layers, active: pathname.startsWith("/studio/canvas") },
@@ -178,22 +177,13 @@ export function StudioShell({ title, subtitle, children }: { title?: string; sub
                             "agents",
                             "智能体",
                             <div className="studio-side-cards">
-                                <Link to="/studio/agents" className="studio-side-card" aria-current={pathname.startsWith("/studio/agents") ? "page" : undefined}>
-                                    <span className="studio-side-card-icon">
-                                        <ChatFill aria-hidden />
-                                    </span>
-                                    <span>
-                                        <b>聊天模式</b>
-                                        <small>说一句话，AI 帮你做</small>
-                                    </span>
-                                </Link>
                                 <Link to="/studio/short-drama" className="studio-side-card" aria-current={pathname.startsWith("/studio/short-drama") ? "page" : undefined}>
                                     <span className="studio-side-card-icon">
                                         <Clapperboard aria-hidden />
                                     </span>
                                     <span>
                                         <b>Short Drama Studio</b>
-                                        <small>上传剧本，做成整部短剧</small>
+                                        <small>在 Claude 或 ChatGPT 里做整部短剧</small>
                                     </span>
                                 </Link>
                             </div>,

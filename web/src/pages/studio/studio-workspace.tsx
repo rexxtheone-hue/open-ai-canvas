@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { AudioLines, ChatFill, Globe, LayoutGrid, Library, List, MessageSquareText, Mic, Pin, Plus, ToolsFill, UserRound, Wand2, X } from "./studio-icons";
+import { AudioLines, Globe, LayoutGrid, Library, List, MessageSquareText, Mic, Pin, Plus, UserRound, Wand2, X } from "./studio-icons";
 import { Link, Navigate, useLocation, useNavigate } from "react-router";
 
 import type { StudioWork } from "@/services/api/studio";
@@ -25,17 +25,6 @@ export function StudioPanelTabs() {
                 <Link key={tab.id} to={tab.path} aria-current={active === tab.id ? "page" : undefined}>{tab.label}</Link>
             ))}
         </nav>
-    );
-}
-
-/** 面板底部「对话 / 工具」切换。 */
-export function StudioPanelFooter({ active = "tools" }: { active?: "chat" | "tools" }) {
-    const tab = useStudioActiveTab();
-    return (
-        <div className="studio-panel-switch" role="group" aria-label="创作方式">
-            <Link to="/studio/agents" aria-current={active === "chat" ? "page" : undefined}><ChatFill aria-hidden />对话</Link>
-            <Link to={studioToolTab(tab)?.path || "/studio/video"} aria-current={active === "tools" ? "page" : undefined}><ToolsFill aria-hidden />工具</Link>
-        </div>
     );
 }
 
@@ -113,13 +102,12 @@ export function StudioToolSwitcher({ toolId, onClose }: { toolId: string; onClos
 }
 
 /** 左面板 + 右作品库的两栏工作区。 */
-export function StudioWorkspace({ panel, footer = true, library }: { panel: ReactNode; footer?: boolean; library: ReactNode }) {
+export function StudioWorkspace({ panel, library }: { panel: ReactNode; library: ReactNode }) {
     return (
         <div className="studio-workspace">
             <section className="studio-left-panel">
                 <StudioPanelTabs />
                 <div className="studio-left-scroll">{panel}</div>
-                {footer ? <StudioPanelFooter /> : null}
             </section>
             <div className="studio-right-panel">{library}</div>
         </div>

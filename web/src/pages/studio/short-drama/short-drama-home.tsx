@@ -1,31 +1,23 @@
-import { useRef, useState } from "react";
 import { App } from "antd";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "react-router";
+import { Link } from "react-router";
 
-import { createShortDramaProject, deleteShortDramaProject, listShortDramaProjects } from "@/services/api/short-drama";
-import { readScriptFile, SCRIPT_ACCEPT } from "@/lib/short-drama/script-import";
-import { requireUser } from "@/stores/use-auth-gate-store";
+import { deleteShortDramaProject, listShortDramaProjects } from "@/services/api/short-drama";
 import { useUserStore } from "@/stores/use-user-store";
 import { StudioShell } from "../studio-shell";
-import { Clapperboard, FileText, Loader2, Trash2, Upload } from "../studio-icons";
+import { Clapperboard, FileText, Trash2 } from "../studio-icons";
 import { shortDramaStyle } from "./short-drama-styles";
 import { ShortDramaShowcase } from "./short-drama-showcase";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
-import { currentLocale } from "@/lib/i18n/runtime";
 import ClaudeLogo from "@lobehub/icons/es/Claude/components/Mono";
 import OpenAILogo from "@lobehub/icons/es/OpenAI/components/Mono";
 import "./short-drama.css";
 
-/** Short Drama Studio 首页：上传剧本建项目，下面是我的项目。 */
+/** Short Drama Studio 首页：只能在 Claude / ChatGPT 里通过 MCP 开始，这里看我的项目。 */
 export default function ShortDramaHomePage() {
-    const { message, modal } = App.useApp();
-    const navigate = useNavigate();
+    const { modal } = App.useApp();
     const queryClient = useQueryClient();
     const user = useUserStore((state) => state.user);
-    const inputRef = useRef<HTMLInputElement>(null);
-    const [busy, setBusy] = useState(false);
-    const [dragging, setDragging] = useState(false);
     const projectsQuery = useQuery({ queryKey: ["short-drama", "projects"], queryFn: async () => (await listShortDramaProjects()).items, enabled: Boolean(user) });
     const projects = projectsQuery.data || [];
     const brand = useAppearanceStore((state) => state.appearance.brandName) || "OmniMuse";
@@ -40,21 +32,6 @@ If ${brand} is not connected, ask me to [connect ${brand}](https://claude.ai/cus
 ${ask}
 
 If the ${brand} plugin is not installed, ask me to [add ${brand}](${origin}/studio/mcp#chatgpt) using ${origin}/mcp before continuing.`)}`;
-
-    const startFromFile = async (file: File | undefined) => {
-        if (!file || busy) return;
-        if (!requireUser()) return;
-        setBusy(true);
-        try {
-            const scriptText = await readScriptFile(file);
-            const project = await createShortDramaProject({ scriptText, scriptFileName: file.name, locale: currentLocale });
-            void queryClient.invalidateQueries({ queryKey: ["short-drama", "projects"] });
-            navigate(`/studio/short-drama/${encodeURIComponent(project.id)}`);
-        } catch (cause) {
-            message.error(cause instanceof Error ? cause.message : "读取剧本失败，请换一个文件");
-            setBusy(false);
-        }
-    };
 
     const remove = (id: string, title: string) => {
         modal.confirm({
@@ -80,51 +57,42 @@ If the ${brand} plugin is not installed, ask me to [add ${brand}](${origin}/stud
                             <span>DRAMA</span>
                             <small>STUDIO</small>
                         </div>
-                        <p>把你的剧本做成一整部短剧，从角色、场景到每一集成片。</p>
-                        <button
-                            type="button"
-                            className={`sd-dropzone${dragging ? " is-dragging" : ""}`}
-                            disabled={busy}
-                            onClick={() => inputRef.current?.click()}
-                            onDragOver={(event) => {
-                                event.preventDefault();
-                                setDragging(true);
-                            }}
-                            onDragLeave={() => setDragging(false)}
-                            onDrop={(event) => {
-                                event.preventDefault();
-                                setDragging(false);
-                                void startFromFile(event.dataTransfer.files[0]);
-                            }}
-                        >
-                            <span className="sd-dropzone-icon">{busy ? <Loader2 className="sd-spin" aria-hidden /> : <Upload aria-hidden />}</span>
-                            <strong>{busy ? "正在读取剧本…" : "上传剧本"}</strong>
-                            <span>PDF、DOCX、FDX、TXT 或 MD · 最大 10 MB</span>
-                        </button>
-                        <input
-                            ref={inputRef}
-                            type="file"
-                            accept={SCRIPT_ACCEPT}
-                            hidden
-                            onChange={(event) => {
-                                const file = event.target.files?.[0];
-                                event.target.value = "";
-                                void startFromFile(file);
-                            }}
-                        />
-                        <div className="sd-home-or">
-                            <span>或</span>
-                        </div>
+                        <p>在 Claude 或 ChatGPT 里把剧本做成一整部短剧，从角色、场景到每一集成片。</p>
                         <div className="sd-home-try">
-                            <a href={claudeLink} target="_blank" rel="noopener noreferrer" className="sd-home-alt">
+                            <a href={claudeLink} target="_blank" rel="noopener noreferrer" className="sd-home-alt is-primary">
                                 <ClaudeLogo size={16} />
-                                在 Claude 里试
+                                在 Claude 里开始
                             </a>
                             <a href={chatgptLink} target="_blank" rel="noopener noreferrer" className="sd-home-alt">
                                 <OpenAILogo size={16} />
-                                在 ChatGPT 里试
+                                在 ChatGPT 里开始
                             </a>
                         </div>
+                        <ol className="sd-home-how">
+                            <li>
+                                <b>1</b>
+                                <span>
+                                    <strong>连上 {brand}</strong>
+                                    <small>
+                                        第一次用，先在 Claude 或 ChatGPT 加上 {brand}。<Link to="/studio/mcp">看连接教程</Link>
+                                    </small>
+                                </span>
+                            </li>
+                            <li>
+                                <b>2</b>
+                                <span>
+                                    <strong>把剧本交给它</strong>
+                                    <small>贴上文字或传文件，它先给你看改编方案，你确认后才开始生成。</small>
+                                </span>
+                            </li>
+                            <li>
+                                <b>3</b>
+                                <span>
+                                    <strong>回来这里看成果</strong>
+                                    <small>角色、场景和每一集都会出现在下面的「我的项目」。</small>
+                                </span>
+                            </li>
+                        </ol>
                     </div>
                     <ShortDramaShowcase />
                 </section>
@@ -142,10 +110,11 @@ If the ${brand} plugin is not installed, ask me to [add ${brand}](${origin}/stud
                                 <Clapperboard aria-hidden />
                             </span>
                             <strong>{projectsQuery.isLoading ? "正在读取…" : "还没有项目"}</strong>
-                            <p>上传一个剧本，做成一整部短剧：从角色、场景到每一集成片。</p>
-                            <button type="button" className="sd-btn is-light" disabled={busy} onClick={() => inputRef.current?.click()}>
-                                建立第一个项目
-                            </button>
+                            <p>在 Claude 或 ChatGPT 里开始的短剧，会自动出现在这里。</p>
+                            <a href={claudeLink} target="_blank" rel="noopener noreferrer" className="sd-btn is-light">
+                                <ClaudeLogo size={16} />
+                                在 Claude 里开始
+                            </a>
                         </div>
                     ) : (
                         <div className="sd-project-grid">
