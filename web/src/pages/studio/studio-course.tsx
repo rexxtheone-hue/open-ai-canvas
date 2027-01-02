@@ -18,6 +18,7 @@ const coverUrl = (slot: number | "intro", small = false) => `/course-covers/${sl
 
 const WORKS = ["Personal IP", "Story Animation", "UGC Video", "Short Drama", "Drama Ads", "Viral Remake"];
 
+// i18n-ignore-file：这是中文课，这一页在英文界面也全部显示中文。
 /** 实战课：没报名的看介绍视频和报名入口，报名了的在这里上 10 堂课。公司（Agency）账户没有这一页。 */
 export default function StudioCoursePage() {
     const { message } = App.useApp();

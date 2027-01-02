@@ -21,8 +21,10 @@ export function shouldTransform(id) {
     return true;
 }
 
+const IGNORE_FILE_MARK = "i18n-ignore-file";
+
 export function transformI18n(code, id, options = {}) {
-    if (!HAN.test(code)) return null;
+    if (!HAN.test(code) || code.includes(IGNORE_FILE_MARK)) return null;
     const file = id.split("?")[0];
     const isTs = /\.tsx?$/.test(file);
     const isJsx = /\.(tsx|jsx)$/.test(file);
