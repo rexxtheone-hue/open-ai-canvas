@@ -25,7 +25,7 @@ import { useStudioPins, useStudioToolCovers } from "./use-studio-tool-meta";
 import "./studio.css";
 import { StudioVideoTrimHost } from "./studio-video-trim";
 
-const STUDIO_AGENTS = [
+export const STUDIO_AGENTS = [
     { slug: "promo-reel", title: "Promo Reel", text: "AI 主持人讲你的稿子" },
     { slug: "story-animation", title: "Story Animation", text: "不出镜的动画短片" },
     { slug: "ugc-video", title: "UGC Video", text: "AI 人物出镜带货" },

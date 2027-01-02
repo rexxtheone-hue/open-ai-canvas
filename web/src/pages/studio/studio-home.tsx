@@ -1,12 +1,12 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Film, ImageIcon, LayoutGrid } from "./studio-icons";
+import { ArrowRight, Film, ImageIcon } from "./studio-icons";
 import { Link } from "react-router";
 
 import { modelDisplayName, selectableModelsByCapability, useEffectiveConfig } from "@/stores/use-config-store";
 import { loadGalleryPool } from "@/services/inspiration-catalog";
 import { StudioPosterCard } from "./studio-poster-card";
-import { StudioShell } from "./studio-shell";
+import { STUDIO_AGENTS, StudioShell } from "./studio-shell";
 import { useStudioTemplateLauncher } from "./studio-templates";
 import { useAvailableStudioTools } from "./use-available-tools";
 import { useStudioToolCovers } from "./use-studio-tool-meta";
@@ -20,7 +20,7 @@ export default function StudioHomePage() {
         queryKey: ["studio", "home-templates"],
         queryFn: async () => {
             const pool = (await loadGalleryPool()).filter((item) => (item.mode === "image" || item.mode === "video") && item.image);
-            return [...pool.filter((item) => item.featured), ...pool.filter((item) => !item.featured)].slice(0, 8);
+            return [...pool.filter((item) => item.featured), ...pool.filter((item) => !item.featured)].slice(0, 10);
         },
         staleTime: 30 * 60_000,
     });
@@ -44,15 +44,23 @@ export default function StudioHomePage() {
         <StudioShell title="首页">
             <div className="studio-home">
                 <section className="studio-hero" aria-labelledby="studio-hero-title">
-                    <h1 id="studio-hero-title">今天想做什么？</h1>
-                    <div className="studio-poster-grid is-compact">
-                        {tools.filter((tool) => !tool.specialty).map((tool) => (
-                            <StudioPosterCard key={tool.id} to={tool.path} title={tool.label} icon={tool.icon} gradient={tool.gradient} cover={covers[tool.id]} />
+                    <div className="studio-section-head">
+                        <h1 id="studio-hero-title">今天想做什么？</h1>
+                        <span className="studio-hero-note">智能体在 Claude 或 ChatGPT 里从头做到成片</span>
+                    </div>
+                    <div className="studio-agent-grid">
+                        {STUDIO_AGENTS.map((agent) => (
+                            <Link key={agent.slug} to={`/studio/${agent.slug}`} className="studio-agent-card">
+                                <img src={`/agent-studio/cards/${agent.slug}.jpg`} alt="" loading="lazy" />
+                                <span className="studio-agent-card-body">
+                                    <strong>{agent.title}</strong>
+                                    <small>{agent.text}</small>
+                                </span>
+                                <ArrowRight aria-hidden className="studio-agent-card-arrow" />
+                            </Link>
                         ))}
-                        <Link to="/studio/video" className="studio-poster studio-poster-more"><LayoutGrid aria-hidden /><span>全部工具</span><ArrowRight aria-hidden /></Link>
                     </div>
                 </section>
-
 
                 {templates.length ? (
                     <section className="studio-section" aria-labelledby="studio-templates-title">

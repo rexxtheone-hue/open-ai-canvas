@@ -10086,6 +10086,7 @@
   "景别：{0}": "Shot size: {0}",
   "智能体": "Agent",
   "智能体和工具有什么区别？": "What's the difference between agents and tools?",
+  "智能体在 Claude 或 ChatGPT 里从头做到成片": "Agents take it from idea to finished video in Claude or ChatGPT",
   "智能分镜": "Smart Shot",
   "智能创作需要系统受管模型，请选择系统模型；自定义渠道和本机模型仍可使用原直接生成入口": "Smart creation requires a system-managed model. Select a system model; custom channels and local models can still use the original direct generation entry",
   "智能匹配当前输入": "Smart match for current input",
