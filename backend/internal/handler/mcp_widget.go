@@ -12,7 +12,7 @@ import (
 // MCP Apps 结果卡片：ChatGPT（以及支持 MCP Apps 的客户端）用它在对话里直接显示生成的图片和视频，
 // 不再由模型自己找图。改动 HTML 时换一个新的 URI，客户端按 URI 缓存。
 const (
-	mcpWidgetURI    = "ui://omnimuse/result-v2.html"
+	mcpWidgetURI    = "ui://omnimuse/result-v3.html"
 	mcpWidgetOldURI = "ui://omnimuse/result-v1.html"
 	mcpWidgetMIME   = "text/html;profile=mcp-app"
 )
@@ -46,7 +46,7 @@ func mcpWidgetData(generations ...*service.OpenAPIGeneration) map[string]any {
 
 func registerMCPWidget(server *mcp.Server) {
 	// 旧对话里的卡片还指着上一个地址，两个地址都给同一张卡片。
-	for _, uri := range []string{mcpWidgetURI, mcpWidgetOldURI} {
+	for _, uri := range []string{mcpWidgetURI, mcpWidgetOldURI, "ui://omnimuse/result-v2.html"} {
 		uri := uri
 		server.AddResource(&mcp.Resource{URI: uri, Name: "omnimuse-result", Title: "OmniMuse result", MIMEType: mcpWidgetMIME},
 			func(ctx context.Context, _ *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
@@ -69,6 +69,8 @@ const mcpWidgetHTML = `<!doctype html>
   :root { color-scheme: light dark; --fg: #16181b; --muted: #6b7078; --line: rgba(0,0,0,.1); --chip: rgba(0,0,0,.05); --bg: transparent; --accent: #b23fe0; }
   @media (prefers-color-scheme: dark) { :root { --fg: #f2f3f5; --muted: #9aa0a8; --line: rgba(255,255,255,.12); --chip: rgba(255,255,255,.07); --accent: #d98cff; } }
   * { box-sizing: border-box; }
+  html { scrollbar-width: none; }
+  html::-webkit-scrollbar { display: none; }
   body { margin: 0; padding: 12px; background: var(--bg); color: var(--fg); font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
   .gen + .gen { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
   .head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 10px; }
@@ -113,13 +115,13 @@ const mcpWidgetHTML = `<!doctype html>
     if (!url) return null;
     var media = el("div", "media");
     if (o.type === "video") {
-      var v = el("video"); v.controls = true; v.playsInline = true; v.preload = "metadata"; v.src = url; media.appendChild(v);
+      var v = el("video"); v.controls = true; v.playsInline = true; v.preload = "metadata"; v.addEventListener("loadedmetadata", notifySize); v.src = url; media.appendChild(v);
     } else if (o.type === "audio") {
       media.className = "media audio";
       var au = el("audio"); au.controls = true; au.preload = "metadata"; au.src = url; media.appendChild(au);
     } else {
       var a = el("a"); a.href = url; a.target = "_blank"; a.rel = "noopener";
-      var img = el("img"); img.src = preview; img.alt = g.label || g.prompt || "Generated image"; img.loading = "lazy"; a.appendChild(img); media.appendChild(a);
+      var img = el("img"); img.addEventListener("load", notifySize); img.addEventListener("error", notifySize); img.src = preview; img.alt = g.label || g.prompt || "Generated image"; a.appendChild(img); media.appendChild(a);
     }
     return media;
   }
@@ -188,7 +190,7 @@ const mcpWidgetHTML = `<!doctype html>
   }
   var nextId = 1, pending = {};
   function post(msg) { try { window.parent.postMessage(msg, "*"); } catch (e) {} }
-  function notifySize() { post({ jsonrpc: "2.0", method: "ui/notifications/size-changed", params: { width: document.documentElement.scrollWidth, height: document.documentElement.scrollHeight } }); }
+  function notifySize() { var h = document.body.offsetHeight; if (h) post({ jsonrpc: "2.0", method: "ui/notifications/size-changed", params: { width: document.documentElement.scrollWidth, height: h } }); }
   function fromResult(r) { return r && (r.structuredContent || r); }
   window.addEventListener("message", function (event) {
     if (event.source !== window.parent) return;
@@ -203,6 +205,8 @@ const mcpWidgetHTML = `<!doctype html>
   tryOpenAI();
   window.addEventListener("openai:set_globals", tryOpenAI);
   window.addEventListener("load", notifySize);
+  window.addEventListener("resize", notifySize);
+  if (window.ResizeObserver) new ResizeObserver(notifySize).observe(document.body);
 })();
 </script>
 </body>
