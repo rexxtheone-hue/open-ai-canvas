@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "react-router";
-import { ChevronDown, ChevronRight, Clapperboard, Compass, Crown, FolderOpen, GraduationCap, Grid2x2, Home, Layers, LayoutTemplate, Library, Megaphone, Hourglass, Palette, PanelLeft, Pin, UserPen, UserRound, Users, Wand2, X } from "./studio-icons";
+import { ChevronDown, ChevronRight, Compass, Crown, FolderOpen, GraduationCap, Grid2x2, Home, Layers, LayoutTemplate, Library, Megaphone, Hourglass, Palette, PanelLeft, Pin, UserPen, UserRound, Users, Wand2, X } from "./studio-icons";
 
 import "@fontsource-variable/space-grotesk/index.css";
 
@@ -159,18 +159,28 @@ export function StudioShell({ title, subtitle, children }: { title?: string; sub
                     <div className="studio-rail-list">
                         {[
                             { to: "/studio", label: "首页", icon: Home, active: isActive(pathname, search, "/studio") },
-                            { to: "/studio/short-drama", label: "短剧", icon: Clapperboard, active: pathname.startsWith("/studio/short-drama") },
+                            null,
                             { to: "/studio/video", label: "工具", icon: Wand2, active: Boolean(activeTab) },
                             { to: "/studio/canvas", label: "无限画布", icon: Layers, active: pathname.startsWith("/studio/canvas") },
                             { to: "/studio/skills", label: "Skill 库", icon: Library, active: pathname.startsWith("/studio/skills") },
                             { to: "/studio/media", label: "素材", icon: FolderOpen, active: ["/studio/media", "/studio/characters", "/studio/brand"].some((path) => pathname.startsWith(path)) },
                             { to: "/studio/inspire", label: "灵感", icon: Compass, active: pathname.startsWith("/studio/inspire") || pathname.startsWith("/studio/pricing") },
-                        ].map((item) => (
-                            <Link key={item.to} to={item.to} className="studio-rail-item" aria-current={item.active ? "page" : undefined}>
-                                <item.icon aria-hidden />
-                                <span>{item.label}</span>
-                            </Link>
-                        ))}
+                        ].map((item) =>
+                            item ? (
+                                <Link key={item.to} to={item.to} className="studio-rail-item" aria-current={item.active ? "page" : undefined}>
+                                    <item.icon aria-hidden />
+                                    <span>{item.label}</span>
+                                </Link>
+                            ) : (
+                                <div key="agents" className="studio-rail-agents" role="group" aria-label="智能体">
+                                    {STUDIO_AGENTS.map((agent) => (
+                                        <Link key={agent.slug} to={`/studio/${agent.slug}`} className="studio-rail-pin" title={agent.title} aria-label={agent.title} aria-current={pathname.startsWith(`/studio/${agent.slug}`) ? "page" : undefined}>
+                                            <img className="studio-side-card-thumb" src={`/agent-studio/thumbs/${agent.slug}.jpg`} alt="" />
+                                        </Link>
+                                    ))}
+                                </div>
+                            ),
+                        )}
                         {pinnedTools.length ? <span className="studio-rail-divider" aria-hidden /> : null}
                         {pinnedTools.map((tool) => (
                             <Link key={tool.id} to={tool.path} className="studio-rail-pin" title={tool.label} aria-label={tool.label} aria-current={pathname === tool.path ? "page" : undefined}>
