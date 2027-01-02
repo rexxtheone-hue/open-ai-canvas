@@ -151,6 +151,9 @@ func (s *Service) AdminRecoverVideoByURL(ctx context.Context, actor *model.User,
 	if strings.TrimSpace(providerRequestID) != "" {
 		task.ProviderRequestID = strings.TrimSpace(providerRequestID)
 	}
+	if err := s.ensureProviderRequestIDUnclaimed(task); err != nil {
+		return nil, err
+	}
 	if task.ProviderRequestID == "" {
 		task.ProviderRequestID = strings.TrimSpace(log.ProviderRequestID)
 	}
@@ -285,6 +288,22 @@ func (s *Service) billingSettled(task *model.Task) bool {
 	return err == nil && order.Status == model.BillingStatusSettled
 }
 
+// ensureProviderRequestIDUnclaimed 拒绝已属于其他任务的上游任务 ID：人工填错 ID 时会把别人的作品接过来并重新扣费。
+func (s *Service) ensureProviderRequestIDUnclaimed(task *model.Task) error {
+	id := strings.TrimSpace(task.ProviderRequestID)
+	if id == "" {
+		return nil
+	}
+	other, err := s.repo.OtherTaskIDByProviderRequestID(id, task.ID)
+	if err != nil {
+		return err
+	}
+	if other != "" {
+		return BadAuthRequest("上游任务 " + id + " 已属于另一个任务 " + other + "，请核对任务 ID，避免把别的作品接到这个任务上")
+	}
+	return nil
+}
+
 func (s *Service) settleRecoveredBilling(task *model.Task, providerRequestID string) error {
 	if task == nil || task.BillingOrderID == "" {
 		return nil
@@ -352,6 +371,9 @@ func (s *Service) queryFailedVideoTask(ctx context.Context, task *model.Task, cl
 	providerRequestID := strings.TrimSpace(task.ProviderRequestID)
 	if providerRequestID == "" {
 		return nil, BadAuthRequest("该任务没有可恢复的上游任务 ID")
+	}
+	if err := s.ensureProviderRequestIDUnclaimed(task); err != nil {
+		return nil, err
 	}
 	if task.BillingOrderID != "" {
 		order, err := s.repo.BillingOrder(task.BillingOrderID)

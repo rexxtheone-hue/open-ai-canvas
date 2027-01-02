@@ -135,3 +135,18 @@ func TestRetryableProtocolMediaDownload(t *testing.T) {
 		}
 	}
 }
+
+func TestProviderRecoveryRejectsUpstreamIDOwnedByAnotherTask(t *testing.T) {
+	svc, db := newStudioTestService(t)
+	createStudioTestTask(t, db, model.Task{ID: "task-owner", UserID: "user-1", ProviderRequestID: "task_Sz7", InputJSON: `{}`})
+	failed := createStudioTestTask(t, db, model.Task{ID: "task-failed", UserID: "user-1", Status: model.TaskStatusFailed, ProviderRequestID: "task_Sz7", InputJSON: `{}`})
+	_, err := svc.queryFailedVideoTask(context.Background(), &failed, "")
+	if err == nil || !strings.Contains(err.Error(), "task-owner") {
+		t.Fatalf("queryFailedVideoTask() error = %v, want rejection naming the owning task", err)
+	}
+	createStudioTestTask(t, db, model.Task{ID: "task-solo", UserID: "user-1", ProviderRequestID: "task_solo", InputJSON: `{}`})
+	own := model.Task{ID: "task-solo", ProviderRequestID: "task_solo"}
+	if err := svc.ensureProviderRequestIDUnclaimed(&own); err != nil {
+		t.Fatalf("own upstream id rejected: %v", err)
+	}
+}

@@ -32,6 +32,16 @@ func (r *Repository) TaskForUser(userID string, id string) (*model.Task, error) 
 	return &task, nil
 }
 
+// OtherTaskIDByProviderRequestID 返回已经占用这个上游任务 ID 的其他任务，人工恢复前用来防止把别人的结果接到本任务上。
+func (r *Repository) OtherTaskIDByProviderRequestID(providerRequestID string, excludeTaskID string) (string, error) {
+	var ids []string
+	err := r.db.Model(&model.Task{}).Where("provider_request_id = ? AND id <> ?", providerRequestID, excludeTaskID).Limit(1).Pluck("id", &ids).Error
+	if err != nil || len(ids) == 0 {
+		return "", err
+	}
+	return ids[0], nil
+}
+
 func (r *Repository) ActiveTaskCountForUser(userID string) (int64, error) {
 	return countActiveTasks(r.db, userID)
 }
